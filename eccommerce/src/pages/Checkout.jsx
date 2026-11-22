@@ -304,7 +304,7 @@ export default function Checkout() {
     return createdId;
   };
 
-  const finishVerifiedPayment = async (verification, internalOrderId) => {
+  const finishVerifiedPayment = async (verification) => {
     if (!verification.confirmed) {
       setPaymentPhase("processing");
       setPaymentError(
@@ -315,11 +315,12 @@ export default function Checkout() {
 
     sessionStorage.removeItem(PENDING_ORDER_KEY);
     setPendingOrder(null);
-    await refreshCart();
-    navigate(`/order-successful?orderId=${internalOrderId}`, {
-      replace: true,
-      state: { order: verification.order },
-    });
+    try {
+      await refreshCart();
+    } catch {
+      // Payment verification succeeded, so a cart refresh must not delay the redirect.
+    }
+    navigate("/orders", { replace: true });
   };
 
   const discardStalePendingOrder = async () => {
@@ -396,7 +397,7 @@ export default function Checkout() {
       const checkout = paymentResponse.data;
 
       if (checkout.reconciled) {
-        await finishVerifiedPayment(checkout, internalOrder.id);
+        await finishVerifiedPayment(checkout);
         return;
       }
 
@@ -425,7 +426,7 @@ export default function Checkout() {
               razorpayOrderId: result.razorpay_order_id,
               razorpaySignature: result.razorpay_signature,
             });
-            await finishVerifiedPayment(response.data, internalOrder.id);
+            await finishVerifiedPayment(response.data);
           } catch (error) {
             setPaymentPhase("failed");
             setPaymentError(error.message);

@@ -8,10 +8,11 @@ const HEADER_ENTERING = FadeIn.duration(220).reduceMotion(ReduceMotion.System);
 
 type ScreenHeaderProps = {
   accessory?: ReactNode;
+  leading?: ReactNode;
   title: string;
 };
 
-export function ScreenHeader({ accessory, title }: ScreenHeaderProps) {
+export function ScreenHeader({ accessory, leading, title }: ScreenHeaderProps) {
   const theme = useTheme();
   const isLight = theme.background === '#F8F7F4';
 
@@ -25,7 +26,9 @@ export function ScreenHeader({ accessory, title }: ScreenHeaderProps) {
           borderBottomColor: isLight ? '#E7E5E0' : '#323438',
         },
       ]}>
+      {leading ? <View style={styles.accessory}>{leading}</View> : null}
       <Text
+        accessibilityRole="header"
         maxFontSizeMultiplier={1.35}
         numberOfLines={1}
         style={[styles.title, { color: theme.text }]}>

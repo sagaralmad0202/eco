@@ -158,9 +158,7 @@ export default function BagScreen() {
         return;
       }
 
-      Toast.success('Cart validated! Order ready for payment.', 2);
-      // Route to profile or checkout
-      router.push('/profile');
+      router.push('/checkout');
     } catch (err: any) {
       Toast.fail(err.message || 'Checkout unavailable right now', 2);
     } finally {
@@ -238,7 +236,7 @@ export default function BagScreen() {
       >
         {/* Cart Items List */}
         {items.map((item, index) => {
-          const product = item.variant?.product;
+          const product = item.product ?? item.variant?.product;
           const productName = product?.name || 'Product';
           const meta = item.variant?.title || 'Black / One Size';
           const stock = item.variant?.stock;

@@ -129,7 +129,7 @@ export default function ProfileScreen() {
               <TouchableOpacity
                 key={tab}
                 style={[styles.segTab, activeTab === tab ? { backgroundColor: theme.text } : { backgroundColor: isLight ? '#EAE8E3' : '#2D2D30' }]}
-                onPress={() => setActiveTab(tab)}
+                onPress={() => tab === 'Orders' ? router.push(isAuthenticated ? '/orders' : '/login') : setActiveTab(tab)}
                 activeOpacity={0.8}
               >
                 <Text style={[styles.segTabText, activeTab === tab ? { color: theme.backgroundElement } : { color: theme.textSecondary }]}>{tab}</Text>
@@ -205,7 +205,12 @@ export default function ProfileScreen() {
               <View style={styles.menuSection}>
                 <Text style={[styles.menuSectionTitle, { color: theme.text }]}>Quick Links</Text>
                 {MENU_ITEMS.map((item, index) => (
-                  <TouchableOpacity key={index} style={[styles.menuRow, { borderBottomColor: isLight ? '#EAE8E3' : '#2D2D30' }]} activeOpacity={0.7}>
+                  <TouchableOpacity
+                    key={index}
+                    style={[styles.menuRow, { borderBottomColor: isLight ? '#EAE8E3' : '#2D2D30' }]}
+                    activeOpacity={0.7}
+                    onPress={item.screen === 'orders' ? () => router.push(isAuthenticated ? '/orders' : '/login') : undefined}
+                  >
                     <View style={[styles.menuIconWrap, { backgroundColor: isLight ? '#F5F5F7' : '#222' }]}>
                       <Text style={styles.menuIcon}>{item.icon}</Text>
                     </View>

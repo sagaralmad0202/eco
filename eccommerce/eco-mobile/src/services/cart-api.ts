@@ -25,6 +25,9 @@ export interface CartItem {
   unitPrice: string;
   lineTotal: string;
   variant?: CartItemVariant;
+  product?: CartItemVariant['product'];
+  unavailable?: boolean;
+  exceedsStock?: boolean;
 }
 
 export interface Cart {
