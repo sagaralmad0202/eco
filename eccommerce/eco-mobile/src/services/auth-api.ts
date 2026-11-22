@@ -144,8 +144,39 @@ export const authStorage = {
   },
 };
 
-async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  await initializeTokenStorage();
+let isRefreshing = false;
+let refreshPromise: Promise<boolean> | null = null;
+
+async function tryRefreshToken(): Promise<boolean> {
+  const currentRefresh = refreshToken;
+  if (!currentRefresh) return false;
+
+  if (isRefreshing && refreshPromise) return refreshPromise;
+
+  isRefreshing = true;
+  refreshPromise = (async () => {
+    try {
+      const result = await rawRequest<TokenResponse>('/auth/refresh', {
+        method: 'POST',
+        body: JSON.stringify({ refreshToken: currentRefresh }),
+      });
+      if (result.data?.accessToken && result.data.refreshToken) {
+        await authStorage.setTokens(result.data.accessToken, result.data.refreshToken);
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      isRefreshing = false;
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+}
+
+async function rawRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -160,10 +191,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   const method = options.method || 'GET';
   console.log(`📡 [NETWORK REQ] ${method} ${url}`);
 
-  const response = await fetch(url, {
-    ...options,
-    headers,
-  });
+  const response = await fetch(url, { ...options, headers });
 
   console.log(`✅ [NETWORK RES] ${response.status} ${method} ${url}`);
 
@@ -193,6 +221,33 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   }
 
   return data as T;
+}
+
+async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  await initializeTokenStorage();
+
+  try {
+    return await rawRequest<T>(endpoint, options);
+  } catch (error: any) {
+    // If we got a 401 and it's not the refresh endpoint itself, try refreshing
+    // the access token and retry the original request once.
+    if (
+      error?.status === 401 &&
+      !endpoint.includes('/auth/refresh') &&
+      !endpoint.includes('/auth/login') &&
+      !endpoint.includes('/auth/register') &&
+      refreshToken
+    ) {
+      console.log('🔄 [AUTH] Access token expired, attempting refresh...');
+      const refreshed = await tryRefreshToken();
+      if (refreshed) {
+        console.log('✅ [AUTH] Token refreshed, retrying request...');
+        return rawRequest<T>(endpoint, options);
+      }
+      console.log('❌ [AUTH] Token refresh failed');
+    }
+    throw error;
+  }
 }
 
 export const authApi = {
@@ -247,7 +302,7 @@ export const authApi = {
     const currentRefreshToken = authStorage.getRefreshToken();
     if (!currentRefreshToken) throw new Error('No refresh token is available.');
 
-    const result = await request<TokenResponse>('/auth/refresh', {
+    const result = await rawRequest<TokenResponse>('/auth/refresh', {
       method: 'POST',
       body: JSON.stringify({ refreshToken: currentRefreshToken }),
     });

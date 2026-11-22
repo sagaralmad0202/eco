@@ -38,8 +38,9 @@ async function checkSlidingWindow(
       resetTime: Number(result[3]),
     };
   } catch {
-    const isDev = env.NODE_ENV !== "production";
-    const allow = isDev || failOpen;
+    // Respect each policy in every environment. Tests must exercise the same
+    // fail-open/fail-closed behavior as production instead of masking outages.
+    const allow = Boolean(failOpen);
     return {
       allowed: allow,
       limit,

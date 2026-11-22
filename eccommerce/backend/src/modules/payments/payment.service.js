@@ -79,6 +79,14 @@ async function claimPaymentAttempt(userId, orderId) {
       include: { payments: { orderBy: { createdAt: "desc" } } },
     });
 
+    if (
+      order &&
+      (order.status === "CONFIRMED" ||
+        order.payments.some((payment) => payment.status === "PAID"))
+    ) {
+      return { order, alreadyPaid: true };
+    }
+
     assertPayableOrder(order);
 
     const reusable = order.payments.find(
@@ -159,6 +167,25 @@ function createOrderResponse(order, payment, providerOrderId, created) {
 
 async function createRazorpayOrder(userId, orderId) {
   const claimed = await claimPaymentAttempt(userId, orderId);
+
+  if (claimed.alreadyPaid && claimed.order.status === "CONFIRMED") {
+    const order = await prisma.order.findUnique({
+      where: { id: claimed.order.id },
+      include: completeOrderInclude,
+    });
+    return {
+      created: false,
+      reconciled: true,
+      confirmed: true,
+      order: serialiseOrder(order),
+    };
+  }
+
+  if (claimed.alreadyPaid) {
+    throw ApiError.conflict(
+      "Payment was received and is still being reconciled. Please check your order status before trying again.",
+    );
+  }
 
   if (claimed.existing) {
     const reconciled = await reconcileCapturedPayment(claimed.payment);
@@ -376,9 +403,10 @@ async function finalizeCapturedPayment({
         });
       }
 
-      // This conditional update is the idempotency claim. A callback and a
-      // webhook racing each other serialize on this row; only one can change
-      // it from PENDING/FAILED to PAID.
+      // This conditional update is the idempotency claim. Concurrent client
+      // verification requests serialize on this row; only one can change it
+      // from PENDING/FAILED to PAID. Webhook processing shares this guard and
+      // uses its event ledger for provider-event deduplication.
       const claimed = await tx.payment.updateMany({
         where: { id: payment.id, status: { in: ["PENDING", "FAILED"] } },
         data: {
@@ -564,5 +592,6 @@ module.exports = {
   createRazorpayOrder,
   verifyRazorpayPayment,
   verifyCheckoutSignature,
+  assertGatewayPayment,
   finalizeCapturedPayment,
 };

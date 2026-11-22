@@ -1,407 +1,217 @@
-import React, { useState, useRef } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import {
-  StyleSheet,
-  View,
-  Text,
-  ScrollView,
   Image,
-  Dimensions,
-  TouchableOpacity,
   Modal,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native';
+import { Card } from '@ant-design/react-native';
+import { ThemeContext } from '@ant-design/react-native/lib/style';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '@/hooks/use-theme';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-const { width } = Dimensions.get('window');
+function GalleryImage({
+  uri,
+  thumbnail = false,
+  expanded = false,
+}: {
+  uri?: string;
+  thumbnail?: boolean;
+  expanded?: boolean;
+}) {
+  const [failed, setFailed] = useState(false);
+  const ui = useContext(ThemeContext);
 
-interface ProductGalleryProps {
-  images: string[];
-  productName?: string;
-  tag?: string | null;
-  isLiked?: boolean;
-  onToggleWishlist?: () => void;
+  if (!uri || failed) {
+    return (
+      <View style={styles.placeholder}>
+        <Ionicons name="image-outline" size={thumbnail ? 18 : 32} color={expanded ? "#FFFFFF" : ui.color_text_caption} />
+        {!thumbnail && <Text style={{ color: expanded ? "#FFFFFF" : ui.color_text_caption }}>Image unavailable</Text>}
+      </View>
+    );
+  }
+
+  return (
+    <Image
+      source={{ uri }}
+      style={styles.image}
+      resizeMode={expanded ? 'contain' : 'cover'}
+      onError={() => setFailed(true)}
+      accessible={false}
+    />
+  );
 }
-
-const LOCAL_ASSETS_MAP: Record<string, any> = {
-  '1': require('@/assets/images/p1.webp'),
-  '2': require('@/assets/images/p2.webp'),
-  '3': require('@/assets/images/p3.webp'),
-  '4': require('@/assets/images/p4.webp'),
-  '5': require('@/assets/images/p5.webp'),
-  '6': require('@/assets/images/p6.webp'),
-  '7': require('@/assets/images/p7.webp'),
-  '8': require('@/assets/images/p8.webp'),
-};
 
 export default function ProductGallery({
   images,
-  productName = 'Product',
+  productName,
   tag,
-  isLiked = false,
-  onToggleWishlist,
-}: ProductGalleryProps) {
-  const theme = useTheme();
-  const isLight = theme.background === '#F8F7F4';
+}: {
+  images: string[];
+  productName: string;
+  tag?: string | null;
+}) {
+  const ui = useContext(ThemeContext);
+  const [width, setWidth] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [previewModalVisible, setPreviewModalVisible] = useState(false);
-  const [previewImgUrl, setPreviewImgUrl] = useState<string>('');
-  const scrollRef = useRef<ScrollView>(null);
+  const [preview, setPreview] = useState<string>();
+  const slides = useRef<ScrollView>(null);
+  const thumbnails = useRef<ScrollView>(null);
+  const selectedIndex = useRef(0);
+  const hasPhotos = images.length > 1;
+  const badge = tag?.replace('🔥', '').replace(/hot/i, 'Popular').trim();
 
-  const galleryImages =
-    images && images.length > 0
-      ? images
-      : [
-          'https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p1.webp',
-        ];
+  useEffect(() => {
+    slides.current?.scrollTo({ x: selectedIndex.current * width, animated: false });
+  }, [width]);
 
-  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const slide = Math.round(event.nativeEvent.contentOffset.x / width);
-    if (slide !== activeIndex && slide >= 0 && slide < galleryImages.length) {
-      setActiveIndex(slide);
-    }
-  };
+  function selectImage(index: number) {
+    selectedIndex.current = index;
+    setActiveIndex(index);
+    thumbnails.current?.scrollTo({ x: Math.max(0, (index - 1) * 68), animated: true });
+  }
 
-  const jumpToSlide = (idx: number) => {
-    setActiveIndex(idx);
-    scrollRef.current?.scrollTo({
-      x: idx * width,
-      animated: true,
-    });
-  };
-
-  const openPreview = (url: string) => {
-    setPreviewImgUrl(url);
-    setPreviewModalVisible(true);
-  };
+  function finishSwipe(event: NativeSyntheticEvent<NativeScrollEvent>) {
+    if (!width) return;
+    const index = Math.round(event.nativeEvent.contentOffset.x / width);
+    if (index >= 0 && index < images.length) selectImage(index);
+  }
 
   return (
-    <View style={styles.container}>
-      {/* Main Swipeable Carousel */}
-      <View style={styles.carouselWrap}>
-        <ScrollView
-          ref={scrollRef}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          onScroll={handleScroll}
-          scrollEventThrottle={16}
-          style={styles.carouselScroll}
-        >
-          {galleryImages.map((imgUrl, index) => (
-            <TouchableOpacity
-              key={index}
-              activeOpacity={0.95}
-              onPress={() => openPreview(imgUrl)}
-              style={[
-                styles.slideItem,
-                {
-                  backgroundColor: isLight ? '#f9fafb' : '#1c1c1e',
-                  borderColor: isLight ? '#EAE8E3' : '#2D2D30',
-                },
-              ]}
+    <View style={styles.gallery}>
+      <Card style={{ borderRadius: ui.radius_lg, overflow: 'hidden', paddingBottom: 0 }}>
+        <View style={styles.stage} onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
+          {width > 0 && (
+            <ScrollView
+              ref={slides}
+              horizontal
+              pagingEnabled
+              scrollEnabled={hasPhotos}
+              showsHorizontalScrollIndicator={false}
+              onMomentumScrollEnd={finishSwipe}
+              style={StyleSheet.absoluteFill}
             >
-              <Image
-                source={
-                  typeof imgUrl === 'string' && imgUrl.startsWith('http')
-                    ? { uri: imgUrl }
-                    : LOCAL_ASSETS_MAP['1']
-                }
-                style={styles.mainImage}
-                resizeMode="cover"
-              />
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-
-        {/* Floating Heart / Wishlist Button */}
-        {onToggleWishlist && (
-          <TouchableOpacity
-            style={[
-              styles.wishlistBtn,
-              {
-                backgroundColor: isLight ? 'rgba(255, 255, 255, 0.92)' : 'rgba(30, 30, 32, 0.92)',
-              },
-            ]}
-            onPress={onToggleWishlist}
-            activeOpacity={0.8}
-            hitSlop={8}
-          >
-            <Ionicons
-              name={isLiked ? 'heart' : 'heart-outline'}
-              size={20}
-              color={isLiked ? '#ef4444' : theme.text}
-            />
-          </TouchableOpacity>
-        )}
-
-        {/* Badge overlay */}
-        {tag && (
-          <View
-            style={[
-              styles.badge,
-              tag.includes('🔥') ? styles.badgeHot : styles.badgeNew,
-            ]}
-          >
-            <Text
-              style={[
-                styles.badgeText,
-                tag.includes('🔥') && styles.badgeHotText,
-              ]}
-            >
-              {tag}
-            </Text>
+              {(images.length ? images : [undefined]).map((uri, index) => (
+                <TouchableOpacity
+                  key={`${uri}-${index}`}
+                  style={[styles.slide, { width }]}
+                  onPress={() => setPreview(uri)}
+                  disabled={!uri}
+                  activeOpacity={0.94}
+                  accessibilityRole={uri ? 'button' : undefined}
+                  accessibilityLabel={uri ? `Enlarge photo ${index + 1} of ${productName}` : undefined}
+                >
+                  <GalleryImage uri={uri} />
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          )}
+          <View pointerEvents="none" style={styles.overlays}>
+            {badge ? <Text style={[styles.badge, styles.tag]}>{badge}</Text> : <View />}
+            {hasPhotos && (
+              <Text style={styles.badge} accessibilityLabel={`Photo ${activeIndex + 1} of ${images.length}`}>
+                {activeIndex + 1} / {images.length}
+              </Text>
+            )}
           </View>
-        )}
-
-        {/* Image index counter */}
-        {galleryImages.length > 1 && (
-          <View
-            style={[
-              styles.imageCounterBadge,
-              {
-                backgroundColor: isLight ? 'rgba(255, 255, 255, 0.9)' : 'rgba(20, 20, 22, 0.9)',
-                borderColor: isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.12)',
-              },
-            ]}
-          >
-            <Text style={[styles.imageCounterText, { color: theme.text }]}>
-              {activeIndex + 1}/{galleryImages.length}
-            </Text>
-          </View>
-        )}
-
-        {/* Dots indicator */}
-        {galleryImages.length > 1 && (
-          <View style={styles.dotsRow}>
-            {galleryImages.map((_, i) => (
-              <View
-                key={i}
-                style={[
-                  styles.dot,
-                  activeIndex === i
-                    ? [styles.activeDot, { backgroundColor: theme.text }]
-                    : [styles.inactiveDot, { backgroundColor: isLight ? '#d1d5db' : '#52525b' }],
-                ]}
-              />
-            ))}
-          </View>
-        )}
-      </View>
-
-      {/* Thumbnails row */}
-      {galleryImages.length > 1 && (
+        </View>
+      </Card>
+      {hasPhotos && (
         <ScrollView
+          ref={thumbnails}
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.thumbsContainer}
+          contentContainerStyle={styles.thumbnails}
         >
-          {galleryImages.map((imgUrl, i) => (
+          {images.map((uri, index) => (
             <TouchableOpacity
-              key={i}
-              onPress={() => jumpToSlide(i)}
+              key={`${uri}-${index}`}
+              accessibilityRole="button"
+              accessibilityLabel={`Show photo ${index + 1}`}
+              accessibilityState={{ selected: activeIndex === index }}
               activeOpacity={0.8}
-              style={[
-                styles.thumbBox,
-                {
-                  backgroundColor: isLight ? '#f9fafb' : '#1c1c1e',
-                  borderColor:
-                    activeIndex === i
-                      ? theme.text
-                      : isLight
-                      ? '#EAE8E3'
-                      : '#2D2D30',
-                  borderWidth: activeIndex === i ? 2 : 1,
-                },
-              ]}
+              style={[styles.thumbnail, { borderColor: activeIndex === index ? ui.brand_primary : ui.border_color_base }]}
+              onPress={() => {
+                selectImage(index);
+                slides.current?.scrollTo({ x: index * width, animated: false });
+              }}
             >
-              <Image
-                source={
-                  typeof imgUrl === 'string' && imgUrl.startsWith('http')
-                    ? { uri: imgUrl }
-                    : LOCAL_ASSETS_MAP['1']
-                }
-                style={styles.thumbImage}
-                resizeMode="cover"
-              />
+              <GalleryImage uri={uri} thumbnail />
             </TouchableOpacity>
           ))}
         </ScrollView>
       )}
-
-      {/* Fullscreen Preview Modal */}
-      <Modal
-        visible={previewModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPreviewModalVisible(false)}
-      >
-        <View style={styles.modalBg}>
+      <Modal visible={!!preview} animationType="fade" onRequestClose={() => setPreview(undefined)}>
+        <SafeAreaView style={styles.fullscreen}>
           <TouchableOpacity
-            style={styles.modalCloseBtn}
-            onPress={() => setPreviewModalVisible(false)}
-            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Close photo preview"
+            style={styles.closePhoto}
+            onPress={() => setPreview(undefined)}
           >
-            <Ionicons name="close" size={26} color="#ffffff" />
+            <Ionicons name="close" size={24} color="#fff" />
           </TouchableOpacity>
-          <View style={styles.modalContent}>
-            {!!previewImgUrl && (
-              <Image
-                source={{ uri: previewImgUrl }}
-                style={styles.fullscreenImg}
-                resizeMode="contain"
-              />
-            )}
+          <View style={styles.previewFrame}>
+            {preview && <GalleryImage key={preview} uri={preview} expanded />}
           </View>
-        </View>
+        </SafeAreaView>
       </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    marginBottom: 18,
-  },
-  carouselWrap: {
-    position: 'relative',
-    width: '100%',
-    aspectRatio: 0.95,
-  },
-  carouselScroll: {
-    width: '100%',
-    height: '100%',
-  },
-  slideItem: {
-    width: width,
-    height: '100%',
-    borderRadius: 0,
-    overflow: 'hidden',
-    borderWidth: 0,
-  },
-  mainImage: {
-    width: '100%',
-    height: '100%',
-  },
-  wishlistBtn: {
+  gallery: { gap: 12 },
+  stage: { aspectRatio: 1.12, backgroundColor: '#F1F1F1' },
+  slide: { height: '100%' },
+  image: { width: '100%', height: '100%' },
+  placeholder: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 8 },
+  overlays: {
     position: 'absolute',
-    top: 16,
-    left: 16,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 6,
-    elevation: 3,
+    top: 12,
+    left: 12,
+    right: 12,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
   },
   badge: {
-    position: 'absolute',
-    top: 16,
-    right: 16,
-    paddingHorizontal: 12,
+    paddingHorizontal: 9,
     paddingVertical: 5,
-    borderRadius: 2,
-    letterSpacing: 0.5,
-  },
-  badgeNew: {
-    backgroundColor: '#000000',
-  },
-  badgeHot: {
-    backgroundColor: '#dc2626',
-  },
-  badgeText: {
-    color: '#ffffff',
-    fontSize: 10,
-    fontWeight: '800',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-  badgeHotText: {
-    color: '#ffffff',
-  },
-  imageCounterBadge: {
-    position: 'absolute',
-    top: 16,
-    right: 16,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    borderWidth: 1,
-  },
-  imageCounterText: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  dotsRow: {
-    position: 'absolute',
-    bottom: 14,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 6,
-  },
-  dot: {
-    height: 6,
-    borderRadius: 3,
-  },
-  activeDot: {
-    width: 22,
-    borderRadius: 3,
-  },
-  inactiveDot: {
-    width: 6,
-    borderRadius: 3,
-  },
-  thumbsContainer: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 14,
-    paddingHorizontal: 16,
-  },
-  thumbBox: {
-    width: 68,
-    height: 78,
     borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    color: '#272727',
+    fontSize: 11,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  tag: { textTransform: 'uppercase', letterSpacing: 0.7, flexShrink: 1 },
+  thumbnails: { gap: 8 },
+  thumbnail: {
+    width: 60,
+    height: 58,
+    borderRadius: 10,
+    borderWidth: 2,
     overflow: 'hidden',
+    backgroundColor: '#F1F1F1',
   },
-  thumbImage: {
-    width: '100%',
-    height: '100%',
-  },
-  modalBg: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.94)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalCloseBtn: {
-    position: 'absolute',
-    top: 50,
-    right: 20,
-    zIndex: 10,
+  fullscreen: { flex: 1, backgroundColor: '#151515' },
+  previewFrame: { flex: 1, padding: 12 },
+  closePhoto: {
+    alignSelf: 'flex-end',
     width: 44,
     height: 44,
+    margin: 12,
     borderRadius: 22,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    backgroundColor: '#333333',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  modalContent: {
-    width: '100%',
-    height: '80%',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  fullscreenImg: {
-    width: '95%',
-    height: '95%',
+    zIndex: 1,
   },
 });

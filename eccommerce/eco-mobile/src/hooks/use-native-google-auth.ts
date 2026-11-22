@@ -133,6 +133,14 @@ export function useNativeGoogleAuth() {
         }
       }
 
+      // On iOS simulators the native Google Sign-In sheet can fail with a
+      // keychain error because no real Google account is provisioned.  Fall back
+      // to the browser-based OAuth flow instead of surfacing the error.
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (errMsg.includes('keychain') || errMsg.includes('oneTapStartFailed')) {
+        return { available: false, success: false };
+      }
+
       return {
         available: true,
         success: false,

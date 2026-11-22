@@ -10,14 +10,15 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
    npm install
    ```
 
-2. Build and install the native app for native Google sign-in
+2. Build and install the native app for Google sign-in and Razorpay checkout
 
    ```bash
    npm run ios
    ```
 
 For Android, use `npm run android` instead. Native Google sign-in uses the
-app-specific development build.
+app-specific development build. Razorpay checkout also uses native iOS/Android
+modules, so it is available in this installed development build and not Expo Go.
 
 3. Start the development server
 

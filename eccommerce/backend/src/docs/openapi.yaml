@@ -14,9 +14,9 @@ paths:
       tags:
         - System
       responses:
-        '200':
+        "200":
           description: API is healthy and connected to database
-        '503':
+        "503":
           description: Database disconnected or degraded
   /auth/register:
     post:
@@ -40,9 +40,9 @@ paths:
                 name:
                   type: string
       responses:
-        '201':
+        "201":
           description: User registered successfully
-        '400':
+        "400":
           description: Validation error
   /auth/login:
     post:
@@ -63,9 +63,9 @@ paths:
                 password:
                   type: string
       responses:
-        '200':
+        "200":
           description: User logged in, tokens returned
-        '401':
+        "401":
           description: Invalid credentials
   /auth/refresh:
     post:
@@ -73,9 +73,9 @@ paths:
       tags:
         - Authentication
       responses:
-        '200':
+        "200":
           description: New access token returned
-        '401':
+        "401":
           description: Invalid or expired refresh token
   /auth/logout:
     post:
@@ -83,7 +83,7 @@ paths:
       tags:
         - Authentication
       responses:
-        '200':
+        "200":
           description: Successfully logged out
   /products:
     get:
@@ -110,7 +110,7 @@ paths:
           schema:
             type: string
       responses:
-        '200':
+        "200":
           description: Paginated product list
   /products/{id}:
     get:
@@ -124,9 +124,9 @@ paths:
           schema:
             type: string
       responses:
-        '200':
+        "200":
           description: Product details
-        '404':
+        "404":
           description: Product not found
   /cart:
     get:
@@ -136,7 +136,7 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
+        "200":
           description: Current cart contents
     post:
       summary: Add item to cart
@@ -158,7 +158,7 @@ paths:
                   type: integer
                   minimum: 1
       responses:
-        '200':
+        "200":
           description: Updated cart
   /wishlist:
     get:
@@ -168,7 +168,7 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
+        "200":
           description: Wishlist items
     post:
       summary: Add product to wishlist
@@ -187,7 +187,7 @@ paths:
                 productId:
                   type: string
       responses:
-        '200':
+        "200":
           description: Added to wishlist
   /orders:
     get:
@@ -197,7 +197,7 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
+        "200":
           description: List of user orders
     post:
       summary: Create order from cart
@@ -206,7 +206,7 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '201':
+        "201":
           description: Order created
   /payments/razorpay/create-order:
     post:
@@ -216,8 +216,85 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
+        "200":
           description: Razorpay order details
+  /payments/razorpay/verify:
+    post:
+      summary: Verify Razorpay checkout result
+      tags:
+        - Payments
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Payment confirmed and order finalized
+        "202":
+          description: Payment is still processing
+        "409":
+          description: Payment captured but fulfillment needs manual refund review
+  /payments/webhook:
+    post:
+      summary: Receive signed Razorpay payment events
+      description: Verifies the raw-body HMAC and deduplicates the provider event ID. This server-to-server route does not use shopper bearer authentication.
+      tags:
+        - Payments
+      parameters:
+        - in: header
+          name: x-razorpay-signature
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: x-razorpay-event-id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Event recorded or duplicate delivery acknowledged
+        "400":
+          description: Missing or malformed event metadata
+        "401":
+          description: Invalid webhook signature
+        "500":
+          description: Transient processing failure; provider should retry
+  /admin/payments/webhook-review:
+    get:
+      summary: List payment webhook events needing operator review
+      description: Admin-only paginated view of failed or captured-but-unfulfillable webhook events. Payment payloads and signatures are never returned.
+      tags:
+        - Administration
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [NEEDS_REVIEW, FAILED]
+            default: NEEDS_REVIEW
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - in: query
+          name: cursor
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Bounded page of webhook events and pagination metadata
+        "401":
+          description: Missing or invalid access token
+        "403":
+          description: Caller is not an administrator
+        "500":
+          description: Event could not be processed; provider should retry
+        "503":
+          description: Webhook secret is not configured
   /contact:
     post:
       summary: Submit contact message
@@ -239,7 +316,7 @@ paths:
                 message:
                   type: string
       responses:
-        '201':
+        "201":
           description: Message received
 components:
   securitySchemes:

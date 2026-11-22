@@ -21,6 +21,7 @@ const logger = pino({
     paths: [
       "req.headers.authorization",
       "req.headers.cookie",
+      'req.headers["x-razorpay-signature"]',
       "res.headers['set-cookie']",
       "*.password",
       "*.newPassword",

@@ -1,8 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { StyleSheet, View, Animated, Dimensions } from 'react-native';
+import { StyleSheet, View, Animated } from 'react-native';
 import { useTheme } from '@/hooks/use-theme';
-
-const { width } = Dimensions.get('window');
 
 export default function ProductDetailsSkeleton() {
   const theme = useTheme();
@@ -82,22 +80,22 @@ export default function ProductDetailsSkeleton() {
 
 const styles = StyleSheet.create({
   container: {
-    padding: 16,
+    width: '100%',
   },
   gallery: {
     width: '100%',
-    height: width * 1.1,
+    aspectRatio: 1.12,
     borderRadius: 20,
     marginBottom: 12,
   },
   thumbRow: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
     marginBottom: 20,
   },
   thumb: {
     width: 60,
-    height: 70,
+    height: 58,
     borderRadius: 12,
   },
   breadcrumb: {

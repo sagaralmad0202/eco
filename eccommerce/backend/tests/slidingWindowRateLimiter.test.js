@@ -329,7 +329,7 @@ describe("Rate limiting on the actual application routes", () => {
 
   test("unmatched paths share one bounded bucket instead of multiplying Redis keys", async () => {
     for (let i = 0; i < 10; i++) {
-      const path = i === 0 ? "/docs/" : `/does-not-exist-${i}`;
+      const path = `/does-not-exist-${i}`;
       expect((await request(app).get(path)).status).toBe(i < 3 ? 404 : 429);
     }
     expect(

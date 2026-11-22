@@ -1,7 +1,7 @@
-import React from 'react';
+import { useContext } from 'react';
 import { StyleSheet, View, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '@/hooks/use-theme';
+import { ThemeContext } from '@ant-design/react-native/lib/style';
 
 const TRUST_PERKS = [
   {
@@ -27,16 +27,16 @@ const TRUST_PERKS = [
 ];
 
 export default function PolicyCards() {
-  const theme = useTheme();
-  const isLight = theme.background === '#F8F7F4';
+  const ui = useContext(ThemeContext);
 
   return (
     <View
       style={[
         styles.container,
         {
-          backgroundColor: isLight ? '#FAF9F6' : '#1A1A1C',
-          borderColor: isLight ? '#EAE8E3' : '#2D2D30',
+          backgroundColor: ui.fill_tap,
+          borderColor: ui.border_color_base,
+          borderRadius: ui.radius_md,
         },
       ]}
     >
@@ -47,16 +47,16 @@ export default function PolicyCards() {
               style={[
                 styles.iconWrap,
                 {
-                  backgroundColor: isLight ? '#FFFFFF' : '#252528',
-                  borderColor: isLight ? '#EAE8E3' : '#333336',
+                  backgroundColor: ui.fill_base,
+                  borderColor: ui.border_color_base,
                 },
               ]}
             >
-              <Ionicons name={item.icon} size={18} color={theme.text} />
+              <Ionicons name={item.icon} size={18} color={ui.color_text_base} />
             </View>
             <View style={styles.textWrap}>
-              <Text style={[styles.title, { color: theme.text }]}>{item.title}</Text>
-              <Text style={[styles.desc, { color: theme.textSecondary }]}>
+              <Text style={[styles.title, { color: ui.color_text_base }]}>{item.title}</Text>
+              <Text style={[styles.desc, { color: ui.color_text_caption }]}>
                 {item.desc}
               </Text>
             </View>
@@ -69,10 +69,8 @@ export default function PolicyCards() {
 
 const styles = StyleSheet.create({
   container: {
-    borderRadius: 14,
     borderWidth: 1,
     padding: 16,
-    marginVertical: 18,
   },
   grid: {
     gap: 14,

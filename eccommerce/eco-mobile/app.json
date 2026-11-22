@@ -15,7 +15,8 @@
           "tez",
           "phonepe",
           "paytmmp"
-        ]
+        ],
+        "EXDevMenuShowFloatingActionButton": false
       }
     },
     "android": {
@@ -51,7 +52,16 @@
         {
           "iosUrlScheme": "com.googleusercontent.apps.892674961130-2ncq0mdcjv039oe3eu7s9vupfiipjkca"
         }
-      ]
+      ],
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "enableSceneSupport": true
+          }
+        }
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -269,26 +269,49 @@ _Constraints:_ `UNIQUE(cartId, variantId)` ensures quantity is incremented rathe
 
 ### 11. `payments`
 
-**Purpose:** Razorpay payment transactions, webhook signatures, and verification status.  
+**Purpose:** Razorpay payment attempts, checkout verification, and provider payment snapshots. The webhook event ledger is documented separately below.
 **Frontend Feature:** Razorpay Secure Checkout integration on `/checkout`.
 
-| Column              | Type            | Constraints                                                   | Description                                  |
-| :------------------ | :-------------- | :------------------------------------------------------------ | :------------------------------------------- |
-| `id`                | `UUID`          | `PRIMARY KEY`                                                 | Internal transaction ID                      |
-| `orderId`           | `UUID`          | `FOREIGN KEY (orders.id) ON DELETE CASCADE`                   | Associated order                             |
-| `provider`          | `VARCHAR(50)`   | Default `'razorpay'`                                          | Payment gateway name                         |
-| `providerOrderId`   | `VARCHAR(100)`  | `NULLABLE`                                                    | Razorpay order ID (`order_xxx`)              |
-| `providerPaymentId` | `VARCHAR(100)`  | `UNIQUE`, `NULLABLE`                                          | Razorpay payment confirmation ID (`pay_xxx`) |
-| `amount`            | `DECIMAL(10,2)` | `NOT NULL`                                                    | Paid amount                                  |
-| `currency`          | `VARCHAR(10)`   | Default `'INR'`                                               | Currency code                                |
-| `status`            | `ENUM`          | Default `'PENDING'` (`PENDING`, `PAID`, `FAILED`, `REFUNDED`) | Transaction state                            |
-| `rawPayload`        | `JSONB`         | `NULLABLE`                                                    | Full webhook JSON response payload           |
-| `createdAt`         | `TIMESTAMPTZ`   | Default `now()`                                               | Payment initiation time                      |
-| `updatedAt`         | `TIMESTAMPTZ`   | Auto-updated on modify                                        | Payment status update time                   |
+| Column              | Type            | Constraints                                                   | Description                                                                                                               |
+| :------------------ | :-------------- | :------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------ |
+| `id`                | `UUID`          | `PRIMARY KEY`                                                 | Internal transaction ID                                                                                                   |
+| `orderId`           | `UUID`          | `FOREIGN KEY (orders.id) ON DELETE CASCADE`                   | Associated order                                                                                                          |
+| `provider`          | `VARCHAR(50)`   | Default `'razorpay'`                                          | Payment gateway name                                                                                                      |
+| `providerOrderId`   | `VARCHAR(100)`  | `NULLABLE`                                                    | Razorpay order ID (`order_xxx`)                                                                                           |
+| `providerPaymentId` | `VARCHAR(100)`  | `UNIQUE`, `NULLABLE`                                          | Razorpay payment confirmation ID (`pay_xxx`)                                                                              |
+| `amount`            | `DECIMAL(10,2)` | `NOT NULL`                                                    | Paid amount                                                                                                               |
+| `currency`          | `VARCHAR(10)`   | Default `'INR'`                                               | Currency code                                                                                                             |
+| `status`            | `ENUM`          | Default `'PENDING'` (`PENDING`, `PAID`, `FAILED`, `REFUNDED`) | Transaction state                                                                                                         |
+| `rawPayload`        | `JSONB`         | `NULLABLE`                                                    | Provider response snapshot used for payment reconciliation; webhook snapshots keep only payment fields required for audit |
+| `createdAt`         | `TIMESTAMPTZ`   | Default `now()`                                               | Payment initiation time                                                                                                   |
+| `updatedAt`         | `TIMESTAMPTZ`   | Auto-updated on modify                                        | Payment status update time                                                                                                |
 
 ---
 
-### 12. `reviews`
+### 12. `payment_webhook_events`
+
+**Purpose:** Durable Razorpay webhook inbox. Provider event IDs are unique; a SHA-256 hash detects any payload change under a previously seen event ID. The table stores identifiers and processing state rather than full webhook JSON, avoiding duplicate storage of personal data.
+
+| Column              | Type          | Constraints            | Description                                                             |
+| :------------------ | :------------ | :--------------------- | :---------------------------------------------------------------------- |
+| `id`                | `UUID`        | `PRIMARY KEY`          | Internal event row ID                                                   |
+| `providerEventId`   | `TEXT`        | `UNIQUE`, `NOT NULL`   | Razorpay event delivery ID used for deduplication                       |
+| `payloadHash`       | `TEXT`        | `NOT NULL`             | SHA-256 hash of the exact signed request bytes                          |
+| `eventType`         | `TEXT`        | `NOT NULL`             | Provider event name, such as `payment.captured`                         |
+| `providerPaymentId` | `TEXT`        | `NULLABLE`             | Payment ID extracted from the event                                     |
+| `providerOrderId`   | `TEXT`        | `NULLABLE`             | Provider order ID used to locate the local attempt                      |
+| `status`            | `ENUM`        | Default `RECEIVED`     | `RECEIVED`, `PROCESSED`, `NEEDS_REVIEW`, `IGNORED`, or `FAILED`         |
+| `attempts`          | `INTEGER`     | Default `0`            | Number of local processing attempts                                     |
+| `lastError`         | `TEXT`        | `NULLABLE`             | Non-sensitive error code/name for the latest failed attempt             |
+| `receivedAt`        | `TIMESTAMPTZ` | Default `now()`        | First delivery time                                                     |
+| `processedAt`       | `TIMESTAMPTZ` | `NULLABLE`             | Time an event was acknowledged as processed, ignored, or needing review |
+| `updatedAt`         | `TIMESTAMPTZ` | Auto-updated on modify | Last state update                                                       |
+
+The `NEEDS_REVIEW` status means Razorpay confirmed capture but the order could not be fulfilled safely. Automated refunds and an operator dashboard are not implemented yet.
+
+---
+
+### 13. `reviews`
 
 **Purpose:** Customer product reviews, feedback comments, and 1–5 star ratings.  
 **Frontend Section:** `ReviewsSection.jsx` on `/products/:slug`.
@@ -308,7 +331,7 @@ _Constraints:_ `UNIQUE(userId, productId)` prevents duplicate reviews from the s
 
 ---
 
-### 13. `coupons`
+### 14. `coupons`
 
 **Purpose:** Promo discount codes with percentage or flat reduction rules.  
 **Frontend Feature:** "Discount code" input on Cart & Checkout pages.

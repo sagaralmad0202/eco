@@ -112,6 +112,7 @@ const envSchema = z.object({
       .optional(),
   ),
   RAZORPAY_KEY_SECRET: blankToUndefined(z.string().optional()),
+  RAZORPAY_WEBHOOK_SECRET: blankToUndefined(z.string().optional()),
 
   // Email is optional on purpose. With no SMTP_HOST the app still runs and
   // password reset links are logged to the console — a fresher cloning this
@@ -268,11 +269,11 @@ const envSchema = z.object({
   //
   // S3-compatible cloud object storage for product images, gallery photos,
   // and customer avatars.
-  STORAGE_PROVIDER: blankToUndefined(
-    z.enum(["s3", "local"]).default("s3"),
-  ),
+  STORAGE_PROVIDER: blankToUndefined(z.enum(["s3", "local"]).default("s3")),
   STORAGE_ENDPOINT: blankToUndefined(
-    z.string().default(process.env.AWS_ENDPOINT_URL_S3 || "https://storage.neon.tech"),
+    z
+      .string()
+      .default(process.env.AWS_ENDPOINT_URL_S3 || "https://storage.neon.tech"),
   ),
   STORAGE_REGION: blankToUndefined(
     z.string().default(process.env.AWS_REGION || "us-east-2"),
@@ -377,6 +378,18 @@ if (parsed.data.NODE_ENV === "production" && !PAYMENTS_ENABLED) {
   process.exit(1);
 }
 
+if (
+  parsed.data.NODE_ENV === "production" &&
+  PAYMENTS_ENABLED &&
+  !parsed.data.RAZORPAY_WEBHOOK_SECRET
+) {
+  console.error(
+    "\nRefusing to start: RAZORPAY_WEBHOOK_SECRET is required when payments are enabled\n" +
+      "in production so captured payments can be reconciled server-to-server.\n",
+  );
+  process.exit(1);
+}
+
 if (parsed.data.NODE_ENV !== "production" && !PAYMENTS_ENABLED) {
   console.warn(
     "[payments] Razorpay TEST MODE is disabled until test credentials are configured.",
@@ -399,7 +412,9 @@ if (parsed.data.NODE_ENV === "production" && !parsed.data.COOKIE_SECURE) {
 // cleanly instead of sending the user to a provider with empty credentials.
 const OAUTH_PROVIDERS = {
   google: {
-    enabled: Boolean(parsed.data.GOOGLE_CLIENT_ID && parsed.data.GOOGLE_CLIENT_SECRET),
+    enabled: Boolean(
+      parsed.data.GOOGLE_CLIENT_ID && parsed.data.GOOGLE_CLIENT_SECRET,
+    ),
     redirectUri:
       parsed.data.GOOGLE_REDIRECT_URI ||
       `${parsed.data.PUBLIC_API_ORIGIN}/api/auth/oauth/google/callback`,
@@ -422,4 +437,9 @@ const OAUTH_PROVIDERS = {
   },
 };
 
-module.exports = { ...parsed.data, MAIL_ENABLED, PAYMENTS_ENABLED, OAUTH_PROVIDERS };
+module.exports = {
+  ...parsed.data,
+  MAIL_ENABLED,
+  PAYMENTS_ENABLED,
+  OAUTH_PROVIDERS,
+};

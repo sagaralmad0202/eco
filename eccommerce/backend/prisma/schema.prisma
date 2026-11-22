@@ -48,6 +48,14 @@ enum PaymentStatus {
   REFUNDED
 }
 
+enum PaymentWebhookStatus {
+  RECEIVED
+  PROCESSED
+  NEEDS_REVIEW
+  IGNORED
+  FAILED
+}
+
 enum DiscountType {
   PERCENT
   FIXED
@@ -457,7 +465,8 @@ model OrderItem {
 // ------------------------- PAYMENTS -------------------------
 
 // One order can have several payment attempts (fail, retry, succeed).
-// providerPaymentId is unique — this is what makes webhook retries safe.
+// providerPaymentId is unique — a second guard against applying one provider
+// payment to multiple attempts. Webhook delivery also has its own event ledger.
 model Payment {
   id                String        @id @default(uuid()) @db.Uuid
   orderId           String        @db.Uuid
@@ -476,6 +485,27 @@ model Payment {
 
   @@index([orderId])
   @@map("payments")
+}
+
+// Durable inbox for Razorpay webhook delivery. Event IDs deduplicate provider
+// retries; the ledger intentionally stores identifiers and status, not the
+// complete payload (which may contain personal data).
+model PaymentWebhookEvent {
+  id                String               @id @default(uuid()) @db.Uuid
+  providerEventId   String               @unique
+  payloadHash       String
+  eventType         String
+  providerPaymentId String?
+  providerOrderId   String?
+  status            PaymentWebhookStatus @default(RECEIVED)
+  attempts          Int                  @default(0)
+  lastError         String?
+  receivedAt        DateTime             @default(now())
+  processedAt       DateTime?
+  updatedAt         DateTime             @updatedAt
+
+  @@index([status, receivedAt])
+  @@map("payment_webhook_events")
 }
 
 // ------------------------- REVIEWS & COUPONS -------------------------
@@ -572,4 +602,3 @@ model IdempotencyKey {
   @@index([expiresAt])
   @@map("idempotency_keys")
 }
-

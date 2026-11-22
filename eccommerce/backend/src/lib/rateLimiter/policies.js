@@ -48,6 +48,7 @@ const EXPENSIVE_OPERATIONS = new Set([
   "POST:/api/orders",
   "POST:/api/payments/razorpay/create-order",
   "POST:/api/payments/razorpay/verify",
+  "POST:/api/payments/webhook",
   "POST:/api/upload",
   "POST:/api/users/avatar",
 ]);
@@ -71,7 +72,6 @@ function resolvePolicies(method, route) {
   let category = write ? "write" : "general";
   if (AUTH_OPERATIONS.has(operation)) category = "auth";
   if (EXPENSIVE_OPERATIONS.has(operation)) category = "expensive";
-  const isProd = env.NODE_ENV === "production";
   const sensitive =
     category === "auth" ||
     category === "expensive" ||
@@ -85,7 +85,7 @@ function resolvePolicies(method, route) {
     windowMs: env.RATE_LIMIT_WINDOW_SECONDS * 1000,
     identity:
       PUBLIC_AUTH.has(operation) || route === "unmatched" ? "ip" : "user-or-ip",
-    failOpen: !isProd ? true : (sensitive ? false : env.RATE_LIMIT_FAIL_OPEN),
+    failOpen: sensitive ? false : env.RATE_LIMIT_FAIL_OPEN,
   };
   const budget = AUTH_BUDGETS[operation];
   return budget
@@ -98,7 +98,7 @@ function resolvePolicies(method, route) {
           limit: budget[1],
           windowMs: budget[2],
           identity: "ip",
-          failOpen: !isProd ? true : false,
+          failOpen: false,
         },
       ]
     : [primary];

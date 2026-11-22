@@ -8,6 +8,14 @@ export interface CartItemVariant {
   compareAtPrice?: string | null;
   stock: number;
   inStock?: boolean;
+}
+
+export interface CartItem {
+  id: string;
+  quantity: number;
+  lineTotal: string;
+  variant?: CartItemVariant;
+  /** Product metadata is serialized alongside the variant by the cart API. */
   product?: {
     id: string;
     name: string;
@@ -15,17 +23,6 @@ export interface CartItemVariant {
     image?: string;
     brand?: string;
   };
-}
-
-export interface CartItem {
-  id: string;
-  cartId: string;
-  variantId: string;
-  quantity: number;
-  unitPrice: string;
-  lineTotal: string;
-  variant?: CartItemVariant;
-  product?: CartItemVariant['product'];
   unavailable?: boolean;
   exceedsStock?: boolean;
 }

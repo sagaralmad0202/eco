@@ -5,17 +5,16 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
-  StatusBar,
-  Dimensions,
-  Platform,
-  ActivityIndicator,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Toast } from '@ant-design/react-native';
+import { Button, Card, Toast } from '@ant-design/react-native';
+import { ThemeProvider } from '@ant-design/react-native/lib/style';
 
 import { useTheme } from '@/hooks/use-theme';
+import { useStorefrontTheme } from '@/hooks/use-storefront-theme';
 import { useAuth } from '@/context/auth-context';
 import { useCart } from '@/context/cart-context';
 import {
@@ -36,7 +35,9 @@ import RelatedProducts from '@/components/product/RelatedProducts';
 import ProductDetailsSkeleton from '@/components/product/ProductDetailsSkeleton';
 import { formatInr } from '@/utils/currency';
 
-const { width } = Dimensions.get('window');
+const CardBody = Card.Body as React.ComponentType<
+  React.PropsWithChildren<React.ComponentProps<typeof Card.Body>>
+>;
 
 const DEFAULT_SIZES = ['S', 'M', 'L', 'XL'];
 const DEFAULT_COLORS = [
@@ -88,7 +89,7 @@ export default function ProductDetailScreen() {
   const router = useRouter();
   const theme = useTheme();
   const isLight = theme.background === '#F8F7F4';
-  const insets = useSafeAreaInsets();
+  const ui = useStorefrontTheme();
   const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const { addToCart, cartCount } = useCart();
   const scrollRef = useRef<ScrollView>(null);
@@ -125,7 +126,14 @@ export default function ProductDetailScreen() {
   }, [slug]);
 
   useEffect(() => {
-    loadProduct();
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    reviewsSectionY.current = 0;
+    setSelectedColor(0);
+    setSelectedSize(0);
+    setQuantity(1);
+    setIsLiked(false);
+    setSizeChartOpen(false);
+    void loadProduct();
   }, [loadProduct]);
 
   const variants = useMemo(() => {
@@ -235,14 +243,14 @@ export default function ProductDetailScreen() {
   const stockStatus = useMemo(() => {
     const stock = selectedVariant?.stock;
     if (typeof stock === 'number') {
-      if (stock <= 0) return { label: 'Out of Stock', type: 'out', color: '#EF4444' };
-      if (stock <= 5) return { label: `Only ${stock} left`, type: 'low', color: '#F59E0B' };
-      return { label: 'In Stock', type: 'in', color: '#16A34A' };
+      if (stock <= 0) return { label: 'Out of stock', type: 'out' };
+      if (stock <= 5) return { label: `Only ${stock} left`, type: 'low' };
+      return { label: 'In stock', type: 'in' };
     }
     if (product?.inStock === false) {
-      return { label: 'Out of Stock', type: 'out', color: '#EF4444' };
+      return { label: 'Out of stock', type: 'out' };
     }
-    return { label: 'In Stock', type: 'in', color: '#16A34A' };
+    return { label: 'In stock', type: 'in' };
   }, [selectedVariant, product]);
 
   const stockLimit = useMemo(() => {
@@ -322,31 +330,6 @@ export default function ProductDetailScreen() {
     }
   };
 
-  const handleBuyNow = async () => {
-    if (!requireSignInForCart()) return;
-    if (!selectedVariant?.id) {
-      Toast.fail('No available variant selected', 1.5);
-      return;
-    }
-    if (stockStatus.type === 'out') {
-      Toast.fail('This item is currently out of stock', 1.5);
-      return;
-    }
-    try {
-      setIsAdding(true);
-      const res = await addToCart(selectedVariant.id, quantity);
-      if (res.success) {
-        router.push('/bag');
-      } else {
-        Toast.fail(res.error || 'Could not add to bag', 2);
-      }
-    } catch (err: any) {
-      Toast.fail('Error processing request', 1.5);
-    } finally {
-      setIsAdding(false);
-    }
-  };
-
   const categoryName =
     typeof product?.category === 'object' && product?.category?.name
       ? product.category.name
@@ -357,12 +340,12 @@ export default function ProductDetailScreen() {
   const ratingVal =
     typeof product?.rating === 'object' && product?.rating?.average
       ? product.rating.average.toFixed(1)
-      : '4.5';
+      : '–';
 
   const reviewsCount =
-    typeof product?.rating === 'object' && product?.rating?.count
+    typeof product?.rating === 'object' && typeof product?.rating?.count === 'number'
       ? product.rating.count
-      : (product?.reviews?.length || 2);
+      : (product?.reviews?.length ?? 0);
 
   const meta = product?.slug ? PRODUCT_METADATA_MAP[product.slug] : null;
   const badgeTag = meta?.badge ?? (product?.isFeatured ? 'New in' : null);
@@ -375,891 +358,418 @@ export default function ProductDetailScreen() {
 
   const scrollToReviews = () => {
     if (reviewsSectionY.current > 0) {
-      scrollRef.current?.scrollTo({ y: reviewsSectionY.current - 40, animated: true });
+      scrollRef.current?.scrollTo({ y: Math.max(0, reviewsSectionY.current - 16), animated: true });
     }
   };
 
+  const isSoldOut = stockStatus.type === 'out';
+  const statusColor = stockStatus.type === 'in'
+    ? (isLight ? '#226746' : '#8BD8AB')
+    : isSoldOut ? (isLight ? '#A43E42' : '#FFA7AB') : (isLight ? '#8A5715' : '#F4C077');
+  const specs = [
+    { label: 'Brand', value: product?.brand || 'Eco Studio' },
+    { label: 'Category', value: categoryName },
+    { label: 'SKU', value: selectedVariant?.sku || product?.slug?.toUpperCase() || 'ECO-ITEM' },
+  ];
+
   return (
-    <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: theme.backgroundElement }]}>
-      <StatusBar
-        barStyle={isLight ? 'dark-content' : 'light-content'}
-        backgroundColor={theme.backgroundElement}
-      />
-
-      {/* Top Header Bar */}
-      <View
-        style={[
-          styles.topNav,
-          {
-            backgroundColor: theme.backgroundElement,
-            borderBottomColor: isLight ? '#EAE8E3' : '#2D2D30',
-          },
-        ]}
-      >
-        <TouchableOpacity
-          onPress={() => router.back()}
-          style={[styles.navBtn, { backgroundColor: isLight ? '#F4F4F5' : '#252528' }]}
-          hitSlop={8}
-          accessibilityLabel="Go back"
-        >
-          <Ionicons name="arrow-back" size={20} color={theme.text} />
-        </TouchableOpacity>
-
-        <Text style={[styles.navTitle, { color: theme.text }]} numberOfLines={1}>
-          {product?.name || 'Product Details'}
-        </Text>
-
-        <View style={styles.navRight}>
-          <TouchableOpacity
-            onPress={handleToggleWishlist}
-            style={[styles.navBtn, { backgroundColor: isLight ? '#F4F4F5' : '#252528' }]}
-            hitSlop={8}
-            accessibilityLabel="Toggle Wishlist"
-          >
-            <Ionicons
-              name={isLiked ? 'heart' : 'heart-outline'}
-              size={20}
-              color={isLiked ? '#EF4444' : theme.text}
-            />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => router.push('/bag')}
-            style={[styles.navBtn, { backgroundColor: isLight ? '#F4F4F5' : '#252528' }]}
-            hitSlop={8}
-            accessibilityLabel="View Shopping Bag"
-          >
-            <Ionicons name="bag-handle-outline" size={20} color={theme.text} />
-            {cartCount > 0 && (
-              <View style={styles.cartBadge}>
-                <Text style={styles.cartBadgeText}>{cartCount}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Main Scrollable Content */}
-      <ScrollView
-        ref={scrollRef}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            backgroundColor: theme.background,
-            paddingBottom: 24,
-          },
-        ]}
-      >
-        {loading && !product ? (
-          <ProductDetailsSkeleton />
-        ) : error ? (
-          <View style={styles.errorBox}>
-            <Ionicons name="alert-circle-outline" size={48} color="#EF4444" />
-            <Text style={[styles.errorTitle, { color: theme.text }]}>Product Not Found</Text>
-            <Text style={[styles.errorSub, { color: theme.textSecondary }]}>
-              {error}
-            </Text>
+    <ThemeProvider value={ui}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: ui.fill_base }]}>
+        <StatusBar style={isLight ? 'dark' : 'light'} />
+        <View style={[styles.header, { borderBottomColor: ui.border_color_base }]}>
+          <View style={styles.headerInner}>
             <TouchableOpacity
-              onPress={() => router.push('/shop')}
-              style={[styles.browseBtn, { backgroundColor: theme.text }]}
-              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              activeOpacity={0.7}
+              style={styles.backButton}
+              onPress={() => router.canGoBack() ? router.back() : router.replace('/shop')}
             >
-              <Text style={[styles.browseBtnText, { color: theme.backgroundElement }]}>
-                Browse Catalog
-              </Text>
+              <Ionicons name="arrow-back" size={21} color={ui.color_text_base} />
+              <Text style={[styles.backLabel, { color: ui.color_text_base }]}>Back</Text>
             </TouchableOpacity>
-          </View>
-        ) : product ? (
-          <View style={styles.productBody}>
-            {/* Gallery */}
-            <ProductGallery
-              images={galleryImages}
-              productName={product.name}
-              tag={badgeTag}
-              isLiked={isLiked}
-            />
-
-            {/* Product Meta & Information Section */}
-            <View style={styles.sectionPadding}>
-              {/* Breadcrumb & Category Bar */}
-              <View style={styles.metaRow}>
-                <View style={styles.breadcrumbWrap}>
-                  <TouchableOpacity onPress={() => router.push('/')} hitSlop={6}>
-                    <Text style={[styles.breadcrumbText, { color: theme.textSecondary }]}>Home</Text>
-                  </TouchableOpacity>
-                  <Ionicons name="chevron-forward" size={12} color={theme.textSecondary} />
-                  <TouchableOpacity onPress={() => router.push('/shop')} hitSlop={6}>
-                    <Text style={[styles.breadcrumbText, { color: theme.textSecondary }]}>
-                      {categoryName}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                <View style={[styles.categoryPill, { backgroundColor: isLight ? '#F0EFEA' : '#252528' }]}>
-                  <Text style={[styles.categoryPillText, { color: theme.textSecondary }]}>
-                    {categoryName.toUpperCase()}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Product Title */}
-              <Text style={[styles.productName, { color: theme.text }]} accessibilityRole="header">
-                {product.name}
-              </Text>
-
-              {/* Rating & Review summary snippet */}
+            <View style={styles.headerActions}>
               <TouchableOpacity
-                style={styles.ratingSnippetRow}
-                onPress={scrollToReviews}
+                accessibilityRole="button"
+                accessibilityLabel={isLiked ? 'Remove from wishlist' : 'Save to wishlist'}
+                accessibilityState={{ selected: isLiked, disabled: !product || loading }}
+                disabled={!product || loading}
+                onPress={handleToggleWishlist}
                 activeOpacity={0.7}
-                accessibilityLabel={`Rated ${ratingVal} out of 5 stars based on ${reviewsCount} reviews`}
+                style={styles.iconButton}
               >
-                <View style={styles.ratingStars}>
-                  <Ionicons name="star" size={15} color="#F59E0B" />
-                  <Text style={[styles.ratingScore, { color: theme.text }]}>
-                    {ratingVal}
-                  </Text>
-                </View>
-                <Text style={[styles.dotSep, { color: theme.textSecondary }]}>·</Text>
-                <Text style={[styles.reviewCountLink, { color: theme.textSecondary }]}>
-                  {reviewsCount} {reviewsCount === 1 ? 'verified review' : 'verified reviews'}
-                </Text>
+                <Ionicons name={isLiked ? 'heart' : 'heart-outline'} size={22}
+                  color={isLiked ? '#C53543' : ui.color_text_base} />
               </TouchableOpacity>
-
-              {/* Pricing & Stock Hero Bar */}
-              <View style={styles.pricingHeroRow}>
-                <View style={styles.priceGroup}>
-                  <Text style={[styles.mainPriceText, { color: theme.text }]}>
-                    {displayPrice}
-                  </Text>
-                  {displayComparePrice && (
-                    <Text style={[styles.comparePriceText, { color: theme.textSecondary }]}>
-                      {displayComparePrice}
-                    </Text>
-                  )}
-                  {discountPercent && (
-                    <View style={styles.discountBadge}>
-                      <Text style={styles.discountBadgeText}>{discountPercent}</Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`Open bag, ${cartCount} items`}
+                onPress={() => router.push('/bag')}
+                activeOpacity={0.7}
+                style={styles.iconButton}
+              >
+                <View style={styles.bagIconWrap}>
+                  <Ionicons name="bag-handle-outline" size={22} color={ui.color_text_base} />
+                  {cartCount > 0 && (
+                    <View
+                      style={[styles.bagCountBadge, { backgroundColor: ui.brand_primary, borderColor: ui.fill_base }]}
+                      accessibilityElementsHidden
+                      importantForAccessibility="no-hide-descendants"
+                    >
+                      <Text style={[styles.bagCountText, { color: ui.color_text_base_inverse }]}>
+                        {cartCount > 99 ? '99+' : cartCount}
+                      </Text>
                     </View>
                   )}
                 </View>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
 
-                {/* Stock status indicator */}
-                <View
-                  style={[
-                    styles.stockPill,
-                    {
-                      backgroundColor:
-                        stockStatus.type === 'in'
-                          ? isLight
-                            ? '#F0FDF4'
-                            : '#14291C'
-                          : stockStatus.type === 'low'
-                          ? isLight
-                            ? '#FFFBEB'
-                            : '#2A2012'
-                          : isLight
-                          ? '#FEF2F2'
-                          : '#2A1818',
-                      borderColor:
-                        stockStatus.type === 'in'
-                          ? '#BBF7D0'
-                          : stockStatus.type === 'low'
-                          ? '#FDE68A'
-                          : '#FECACA',
-                    },
-                  ]}
+        <ScrollView
+          ref={scrollRef}
+          style={styles.scroll}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.page}
+        >
+          {loading ? (
+            <ProductDetailsSkeleton />
+          ) : error || !product ? (
+            <View style={styles.error}>
+              <Ionicons name="cube-outline" size={36} color={ui.color_text_caption} />
+              <Text accessibilityRole="header" style={[styles.sectionHeading, { color: ui.color_text_base }]}>
+                Product unavailable
+              </Text>
+              <Text style={[styles.errorCopy, { color: ui.color_text_caption }]}>
+                We couldn’t load this product. Try again or return to the shop.
+              </Text>
+              <Button type="primary" onPress={loadProduct} style={styles.errorButton}>Try again</Button>
+              <Button type="ghost" onPress={() => router.replace('/shop')} style={styles.errorButton}>
+                Back to shop
+              </Button>
+            </View>
+          ) : (
+            <>
+              <ProductGallery
+                key={product.id || product.slug}
+                images={galleryImages}
+                productName={product.name}
+                tag={badgeTag}
+              />
+
+              <View style={styles.summary}>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Browse Shop"
+                  onPress={() => router.push('/shop')}
+                  activeOpacity={0.7}
+                  style={styles.category}
                 >
-                  <View style={[styles.stockDot, { backgroundColor: stockStatus.color }]} />
-                  <Text style={[styles.stockLabel, { color: stockStatus.color }]}>
-                    {stockStatus.label}
+                  <Text style={[styles.categoryLabel, { color: ui.color_text_caption }]}>{categoryName}</Text>
+                  <Ionicons name="chevron-forward" size={12} color={ui.color_text_caption} />
+                </TouchableOpacity>
+                <Text accessibilityRole="header" style={[styles.title, { color: ui.color_text_base }]}>
+                  {product.name}
+                </Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={scrollToReviews}
+                  activeOpacity={0.72}
+                  style={styles.ratingLink}
+                >
+                  {reviewsCount > 0 && (
+                    <>
+                      <Ionicons name="star" size={14} color={isLight ? '#9E650D' : '#F4C077'} />
+                      <Text style={[styles.rating, { color: ui.color_text_base }]}>{ratingVal}</Text>
+                    </>
+                  )}
+                  <Text style={[styles.reviewLabel, { color: ui.color_text_caption }]}>
+                    {reviewsCount > 0 ? `${reviewsCount} ${reviewsCount === 1 ? 'review' : 'reviews'}` : 'Reviews'}
                   </Text>
-                </View>
-              </View>
-
-              {/* Variants Section */}
-              <View style={styles.variantsContainer}>
-                {/* Colors */}
-                {availableColors.length > 0 && (
-                  <View style={styles.optionSection}>
-                    <View style={styles.optionHeaderRow}>
-                      <Text style={[styles.optionLabel, { color: theme.text }]}>
-                        Color:{' '}
-                        <Text style={[styles.optionValueText, { color: theme.textSecondary }]}>
-                          {availableColors[selectedColor]?.name}
-                        </Text>
-                      </Text>
-                    </View>
-                    <View style={styles.swatchesRow}>
-                      {availableColors.map((color, idx) => {
-                        const isSelected = selectedColor === idx;
-                        return (
-                          <TouchableOpacity
-                            key={idx}
-                            onPress={() => setSelectedColor(idx)}
-                            activeOpacity={0.8}
-                            accessibilityLabel={`Select color ${color.name}`}
-                            style={[
-                              styles.swatchOuterRing,
-                              {
-                                borderColor: isSelected ? theme.text : 'transparent',
-                              },
-                            ]}
-                          >
-                            <View
-                              style={[
-                                styles.swatchInnerCircle,
-                                { backgroundColor: color.value },
-                                color.value.toLowerCase() === '#ffffff' && styles.whiteSwatchBorder,
-                              ]}
-                            />
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  </View>
-                )}
-
-                {/* Sizes */}
-                {showSizes && (
-                  <View style={styles.optionSection}>
-                    <View style={styles.optionHeaderRow}>
-                      <Text style={[styles.optionLabel, { color: theme.text }]}>
-                        Size:{' '}
-                        <Text style={[styles.optionValueText, { color: theme.textSecondary }]}>
-                          {availableSizes[selectedSize]}
-                        </Text>
-                      </Text>
-                      <TouchableOpacity
-                        onPress={() => setSizeChartOpen(true)}
-                        hitSlop={6}
-                        style={styles.sizeGuideBtn}
-                        accessibilityLabel="Open Size Guide"
-                      >
-                        <Ionicons name="resize-outline" size={14} color={theme.textSecondary} />
-                        <Text style={[styles.sizeGuideText, { color: theme.textSecondary }]}>
-                          Size Guide
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                    <View style={styles.sizeGrid}>
-                      {availableSizes.map((size, idx) => {
-                        const isSelected = selectedSize === idx;
-                        return (
-                          <TouchableOpacity
-                            key={size}
-                            onPress={() => setSelectedSize(idx)}
-                            activeOpacity={0.75}
-                            accessibilityLabel={`Size ${size}`}
-                            style={[
-                              styles.sizeCard,
-                              isSelected
-                                ? { backgroundColor: theme.text, borderColor: theme.text }
-                                : {
-                                    backgroundColor: isLight ? '#FFFFFF' : '#1C1C1E',
-                                    borderColor: isLight ? '#EAE8E3' : '#2D2D30',
-                                  },
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.sizeCardText,
-                                {
-                                  color: isSelected ? theme.backgroundElement : theme.text,
-                                  fontWeight: isSelected ? '700' : '600',
-                                },
-                              ]}
-                            >
-                              {size}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  </View>
-                )}
-              </View>
-
-              {/* Purchase Controls */}
-              <View style={styles.purchaseSection}>
-                <View style={styles.actionRow}>
-                  {/* Stepper */}
-                  <View
-                    style={[
-                      styles.stepperContainer,
-                      {
-                        backgroundColor: isLight ? '#FFFFFF' : '#1C1C1E',
-                        borderColor: isLight ? '#EAE8E3' : '#2D2D30',
-                      },
-                    ]}
-                  >
-                    <TouchableOpacity
-                      onPress={() => setQuantity((q) => Math.max(1, q - 1))}
-                      style={styles.stepperActionBtn}
-                      disabled={quantity <= 1 || stockStatus.type === 'out'}
-                      hitSlop={6}
-                      accessibilityLabel="Decrease quantity"
-                    >
-                      <Ionicons
-                        name="remove"
-                        size={16}
-                        color={quantity <= 1 || stockStatus.type === 'out' ? '#9CA3AF' : theme.text}
-                      />
-                    </TouchableOpacity>
-
-                    <Text style={[styles.stepperCountText, { color: theme.text }]}>
-                      {quantity}
-                    </Text>
-
-                    <TouchableOpacity
-                      onPress={() => setQuantity((q) => Math.min(stockLimit, q + 1))}
-                      style={styles.stepperActionBtn}
-                      disabled={quantity >= stockLimit || stockStatus.type === 'out'}
-                      hitSlop={6}
-                      accessibilityLabel="Increase quantity"
-                    >
-                      <Ionicons
-                        name="add"
-                        size={16}
-                        color={quantity >= stockLimit || stockStatus.type === 'out' ? '#9CA3AF' : theme.text}
-                      />
-                    </TouchableOpacity>
-                  </View>
-
-                  {/* Primary Add to Bag Button */}
-                  <TouchableOpacity
-                    style={[
-                      styles.primaryAddBtn,
-                      {
-                        backgroundColor: stockStatus.type === 'out' ? '#9CA3AF' : theme.text,
-                      },
-                    ]}
-                    onPress={handleAddToCart}
-                    disabled={isAdding || stockStatus.type === 'out'}
-                    activeOpacity={0.88}
-                  >
-                    {isAdding ? (
-                      <ActivityIndicator size="small" color={theme.backgroundElement} />
-                    ) : (
+                  <Ionicons name="chevron-down" size={12} color={ui.color_text_caption} />
+                </TouchableOpacity>
+                <View style={styles.priceRow}>
+                  <View style={styles.priceGroup}>
+                    <Text style={[styles.price, { color: ui.color_text_base }]}>{displayPrice}</Text>
+                    {discountPercent && (
                       <>
-                        <Ionicons name="bag-handle-outline" size={18} color={theme.backgroundElement} />
-                        <Text style={[styles.primaryAddBtnText, { color: theme.backgroundElement }]}>
-                          {stockStatus.type === 'out' ? 'Sold Out' : 'Add to Bag'}
+                        <Text style={[styles.comparePrice, { color: ui.color_text_caption }]}>{displayComparePrice}</Text>
+                        <Text style={[styles.discount, { color: ui.color_text_base, backgroundColor: ui.fill_tap }]}>
+                          {discountPercent}
                         </Text>
                       </>
                     )}
-                  </TouchableOpacity>
+                  </View>
+                  <View style={styles.availability} accessibilityLiveRegion="polite">
+                    <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
+                    <Text style={[styles.statusLabel, { color: statusColor }]}>{stockStatus.label}</Text>
+                  </View>
                 </View>
+              </View>
 
-                {/* Buy Now Button */}
-                {stockStatus.type !== 'out' && (
-                  <TouchableOpacity
-                    style={[
-                      styles.secondaryBuyBtn,
-                      {
-                        backgroundColor: isLight ? '#FFFFFF' : '#1C1C1E',
-                        borderColor: isLight ? '#222' : '#EAE8E3',
-                      },
-                    ]}
-                    onPress={handleBuyNow}
-                    disabled={isAdding}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={[styles.secondaryBuyBtnText, { color: theme.text }]}>
-                      Buy Now
-                    </Text>
-                  </TouchableOpacity>
+              <Card style={{ borderRadius: ui.radius_md, paddingBottom: 0 }}>
+                <CardBody style={styles.options}>
+                  {availableColors.length > 0 && (
+                    <View style={styles.option}>
+                      <Text style={[styles.optionLabel, { color: ui.color_text_base }]}>
+                        Colour <Text style={{ color: ui.color_text_caption, fontWeight: '400' }}>
+                          {availableColors[selectedColor]?.name}
+                        </Text>
+                      </Text>
+                      <View style={styles.optionChoices}>
+                        {availableColors.map((color, index) => (
+                          <TouchableOpacity
+                            key={color.value}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Colour ${color.name}`}
+                            accessibilityState={{ selected: selectedColor === index }}
+                            activeOpacity={0.75}
+                            onPress={() => setSelectedColor(index)}
+                            style={[styles.swatch, {
+                              borderColor: selectedColor === index ? ui.brand_primary : ui.border_color_base,
+                            }]}
+                          >
+                            <View style={[styles.swatchColor, { backgroundColor: color.value, borderColor: ui.border_color_base }]} />
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </View>
+                  )}
+
+                  {showSizes && (
+                    <View style={styles.option}>
+                      <View style={styles.optionHeader}>
+                        <Text style={[styles.optionLabel, { color: ui.color_text_base }]}>Size</Text>
+                        <TouchableOpacity accessibilityRole="button" onPress={() => setSizeChartOpen(true)}
+                          activeOpacity={0.75} style={styles.sizeGuide}>
+                          <Text style={[styles.reviewLabel, { color: ui.color_text_caption }]}>Size guide</Text>
+                        </TouchableOpacity>
+                      </View>
+                      <View style={styles.optionChoices}>
+                        {availableSizes.map((size, index) => {
+                          const selected = index === selectedSize;
+                          return (
+                            <Button
+                              key={size}
+                              size="small"
+                              type={selected ? 'primary' : 'ghost'}
+                              style={styles.sizeButton}
+                              styles={{
+                                underlayStyle: { width: 'auto' },
+                                smallUnderlayContainerRaw: { paddingLeft: 16, paddingRight: 16 },
+                              }}
+                              accessibilityLabel={`Size ${size}`}
+                              accessibilityState={{ selected }}
+                              onPress={() => {
+                                setSelectedSize(index);
+                                setQuantity(1);
+                              }}
+                            >
+                              {size}
+                            </Button>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  )}
+
+                  <View style={[styles.quantityRow, { borderTopColor: ui.border_color_base }]}>
+                    <Text style={[styles.optionLabel, { color: ui.color_text_base }]}>Quantity</Text>
+                    <View style={[styles.stepper, { borderColor: ui.border_color_base }]}>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Decrease quantity"
+                        disabled={quantity <= 1 || isSoldOut}
+                        onPress={() => setQuantity((value) => Math.max(1, value - 1))}
+                        style={styles.iconButton}
+                      >
+                        <Ionicons name="remove" size={18} color={ui.color_text_base}
+                          style={{ opacity: quantity <= 1 || isSoldOut ? 0.35 : 1 }} />
+                      </TouchableOpacity>
+                      <Text accessibilityLiveRegion="polite" style={[styles.quantity, { color: ui.color_text_base }]}>
+                        {quantity}
+                      </Text>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Increase quantity"
+                        disabled={quantity >= stockLimit || isSoldOut}
+                        onPress={() => setQuantity((value) => Math.min(stockLimit, value + 1))}
+                        style={styles.iconButton}
+                      >
+                        <Ionicons name="add" size={18} color={ui.color_text_base}
+                          style={{ opacity: quantity >= stockLimit || isSoldOut ? 0.35 : 1 }} />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </CardBody>
+              </Card>
+
+              <View style={styles.detailSection}>
+                <Text accessibilityRole="header" style={[styles.sectionHeading, { color: ui.color_text_base }]}>
+                  Product details
+                </Text>
+                {!!product.description && (
+                  <Text style={[styles.description, { color: ui.color_text_caption }]}>{product.description}</Text>
                 )}
-
-                {/* Micro Trust Line */}
-                <View style={styles.microTrustRow}>
-                  <Ionicons name="shield-checkmark" size={14} color="#16A34A" />
-                  <Text style={[styles.microTrustText, { color: theme.textSecondary }]}>
-                    Guaranteed safe & secure checkout • Fast dispatch
-                  </Text>
-                </View>
+                <Card style={{ borderRadius: ui.radius_md, paddingBottom: 0 }}>
+                  <CardBody style={styles.specs}>
+                    {specs.map(({ label, value }, index) => (
+                      <View key={label} style={[styles.specRow, index > 0 && {
+                        borderTopWidth: StyleSheet.hairlineWidth,
+                        borderTopColor: ui.border_color_base,
+                      }]}>
+                        <Text style={[styles.specLabel, { color: ui.color_text_caption }]}>{label}</Text>
+                        <Text style={[styles.specValue, { color: ui.color_text_base }]}>{value}</Text>
+                      </View>
+                    ))}
+                  </CardBody>
+                </Card>
+                <ProductAccordion category={categoryName} />
+                <PolicyCards />
               </View>
 
-              {/* Policy Trust Panel */}
-              <PolicyCards />
+              <View onLayout={({ nativeEvent }) => { reviewsSectionY.current = nativeEvent.layout.y; }}>
+                <ReviewsSection key={product.id || product.slug} productId={product.id || product.slug} />
+              </View>
+              <RelatedProducts currentProductId={product.id} currentProductSlug={product.slug} />
+            </>
+          )}
+        </ScrollView>
 
-              {/* Product Overview & Specification Card */}
-              <View style={styles.detailsCard}>
-                <Text style={[styles.detailsSectionHeading, { color: theme.text }]}>
-                  Overview & Details
-                </Text>
-                <Text style={[styles.detailsBodyText, { color: theme.textSecondary }]}>
-                  {product.description ||
-                    'Thoughtfully designed with premium materials for everyday durability and elegance. Precision craftsmanship and clean lines provide timeless style.'}
-                </Text>
-
-                {/* Specs Table */}
-                <View
-                  style={[
-                    styles.specsTable,
-                    {
-                      backgroundColor: isLight ? '#FAF9F6' : '#1A1A1C',
-                      borderColor: isLight ? '#EAE8E3' : '#2D2D30',
-                    },
-                  ]}
+        {product && !loading && !error && (
+          <View style={[styles.purchaseBar, { borderTopColor: ui.border_color_base }]}>
+            <View style={styles.purchaseInner}>
+              <View style={styles.purchaseAmount}>
+                <Text style={[styles.purchasePrice, { color: ui.color_text_base }]}>{displayPrice}</Text>
+                {quantity > 1 && (
+                  <Text style={[styles.purchaseUnit, { color: ui.color_text_caption }]}>per item</Text>
+                )}
+              </View>
+              <View style={styles.purchaseButtonWrap}>
+                <Button
+                  type="primary"
+                  loading={isAdding}
+                  disabled={isAdding || isSoldOut}
+                  onPress={handleAddToCart}
+                  style={styles.purchaseButton}
+                  styles={{ rawText: { fontWeight: '600' } }}
                 >
-                  <View style={styles.specRow}>
-                    <Text style={[styles.specKey, { color: theme.textSecondary }]}>Brand</Text>
-                    <Text style={[styles.specValue, { color: theme.text }]}>
-                      {product.brand || 'Eco Studio'}
-                    </Text>
-                  </View>
-                  <View style={[styles.specDivider, { backgroundColor: isLight ? '#EAE8E3' : '#2D2D30' }]} />
-                  <View style={styles.specRow}>
-                    <Text style={[styles.specKey, { color: theme.textSecondary }]}>Category</Text>
-                    <Text style={[styles.specValue, { color: theme.text }]}>{categoryName}</Text>
-                  </View>
-                  <View style={[styles.specDivider, { backgroundColor: isLight ? '#EAE8E3' : '#2D2D30' }]} />
-                  <View style={styles.specRow}>
-                    <Text style={[styles.specKey, { color: theme.textSecondary }]}>Reference / SKU</Text>
-                    <Text style={[styles.specValue, { color: theme.text }]}>
-                      {selectedVariant?.sku || product.slug?.toUpperCase() || 'ECO-ITEM'}
-                    </Text>
-                  </View>
-                  <View style={[styles.specDivider, { backgroundColor: isLight ? '#EAE8E3' : '#2D2D30' }]} />
-                  <View style={styles.specRow}>
-                    <Text style={[styles.specKey, { color: theme.textSecondary }]}>Inventory Status</Text>
-                    <Text style={[styles.specValue, { color: stockStatus.color, fontWeight: '700' }]}>
-                      {stockStatus.label}
-                    </Text>
-                  </View>
-                </View>
+                  {isSoldOut ? 'Sold out' : 'Add to bag'}
+                </Button>
               </View>
-
-              {/* Supporting Product Accordions */}
-              <ProductAccordion category={categoryName} />
-
-              {/* Divider */}
-              <View style={[styles.divider, { backgroundColor: isLight ? '#EAE8E3' : '#2D2D30' }]} />
-
-              {/* Customer Reviews Section */}
-              <View
-                onLayout={(e) => {
-                  reviewsSectionY.current = e.nativeEvent.layout.y;
-                }}
-              >
-                <ReviewsSection
-                  productId={product.id || product.slug}
-                  onSummaryUpdate={() => {}}
-                />
-              </View>
-
-              {/* Divider */}
-              <View style={[styles.divider, { backgroundColor: isLight ? '#EAE8E3' : '#2D2D30' }]} />
-
-              {/* Related Products Carousel */}
-              <RelatedProducts
-                currentProductId={product.id}
-                currentProductSlug={product.slug}
-              />
             </View>
           </View>
-        ) : null}
-      </ScrollView>
-
-      {/* Sizing Chart Modal */}
-      <SizeChartModal
-        isOpen={sizeChartOpen}
-        onClose={() => setSizeChartOpen(false)}
-      />
-    </SafeAreaView>
+        )}
+        <SizeChartModal isOpen={sizeChartOpen} onClose={() => setSizeChartOpen(false)} />
+      </SafeAreaView>
+    </ThemeProvider>
   );
 }
 
+const MAX_WIDTH = 640;
+const GUTTER = 20;
+
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-  },
-  topNav: {
-    height: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-  },
-  navBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  navTitle: {
-    flex: 1,
-    marginHorizontal: 12,
-    fontSize: 15,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  navRight: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  cartBadge: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    backgroundColor: '#EF4444',
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 3,
-  },
-  cartBadgeText: {
-    color: '#fff',
-    fontSize: 9,
-    fontWeight: '800',
-  },
-  scrollContent: {
-    paddingBottom: 24,
-  },
-  productBody: {
-    paddingTop: 0,
-  },
-  sectionPadding: {
-    paddingHorizontal: 16,
-    paddingTop: 14,
-  },
-
-  // Meta row & Breadcrumbs
-  metaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  breadcrumbWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  breadcrumbText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  categoryPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  categoryPillText: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-
-  // Title
-  productName: {
-    fontSize: 22,
-    fontWeight: '800',
-    lineHeight: 28,
-    marginBottom: 8,
-  },
-
-  // Ratings
-  ratingSnippetRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 14,
-  },
-  ratingStars: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  ratingScore: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  dotSep: {
-    fontSize: 13,
-  },
-  reviewCountLink: {
-    fontSize: 13,
-    textDecorationLine: 'underline',
-  },
-
-  // Pricing hero line
-  pricingHeroRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingBottom: 16,
-    marginBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(0,0,0,0.06)',
-  },
-  priceGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  mainPriceText: {
-    fontSize: 26,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
-  comparePriceText: {
-    fontSize: 16,
-    textDecorationLine: 'line-through',
-    fontWeight: '500',
-  },
-  discountBadge: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
-    borderWidth: 1,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  discountBadgeText: {
-    color: '#DC2626',
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  stockPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  stockDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-  stockLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-
-  // Options (Variants)
-  variantsContainer: {
-    gap: 16,
-    marginBottom: 18,
-  },
-  optionSection: {
-    gap: 10,
-  },
-  optionHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  optionLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  optionValueText: {
-    fontWeight: '500',
-  },
-  sizeGuideBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  sizeGuideText: {
-    fontSize: 12,
-    fontWeight: '600',
-    textDecorationLine: 'underline',
-  },
-  swatchesRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  swatchOuterRing: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    padding: 2,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  swatchInnerCircle: {
+  screen: { flex: 1 },
+  header: { borderBottomWidth: StyleSheet.hairlineWidth },
+  headerInner: {
     width: '100%',
-    height: '100%',
-    borderRadius: 16,
+    maxWidth: MAX_WIDTH,
+    alignSelf: 'center',
+    minHeight: 56,
+    paddingHorizontal: GUTTER,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  whiteSwatchBorder: {
-    borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.15)',
+  backButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  backLabel: { fontSize: 14, fontWeight: '500' },
+  headerActions: { flexDirection: 'row', gap: 4, marginRight: -10 },
+  iconButton: { minHeight: 44, width: 44, alignItems: 'center', justifyContent: 'center' },
+  bagIconWrap: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
+  bagCountBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -5,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderWidth: 2,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  sizeGrid: {
+  bagCountText: { fontSize: 9, lineHeight: 12, fontWeight: '700', textAlign: 'center' },
+  scroll: { flex: 1 },
+  page: {
+    width: '100%',
+    maxWidth: MAX_WIDTH,
+    alignSelf: 'center',
+    paddingHorizontal: GUTTER,
+    paddingTop: 16,
+    paddingBottom: 32,
+    gap: 24,
+  },
+  summary: { gap: 4 },
+  category: { minHeight: 28, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5 },
+  categoryLabel: { fontSize: 12, fontWeight: '500', letterSpacing: 0.6, textTransform: 'uppercase' },
+  title: { fontSize: 28, lineHeight: 34, letterSpacing: -0.8, fontWeight: '600' },
+  ratingLink: { minHeight: 44, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6 },
+  rating: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  reviewLabel: { fontSize: 13, textDecorationLine: 'underline' },
+  priceRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 16, rowGap: 6 },
+  priceGroup: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 },
+  price: { fontSize: 24, lineHeight: 30, fontWeight: '600', letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
+  comparePrice: { fontSize: 14, textDecorationLine: 'line-through', fontVariant: ['tabular-nums'] },
+  discount: { fontSize: 11, fontWeight: '600', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 3 },
+  availability: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  statusDot: { width: 6, height: 6, borderRadius: 3 },
+  statusLabel: { fontSize: 12, fontWeight: '600' },
+  options: { borderTopWidth: 0, padding: 16, paddingVertical: 16, gap: 16 },
+  option: { gap: 8 },
+  optionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  optionLabel: { fontSize: 14, lineHeight: 21, fontWeight: '600' },
+  optionChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sizeGuide: { minHeight: 44, justifyContent: 'center' },
+  sizeButton: { minWidth: 44, borderRadius: 12 },
+  swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, padding: 4 },
+  swatchColor: { flex: 1, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth },
+  quantityRow: {
+    paddingTop: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
-  },
-  sizeCard: {
-    minWidth: 50,
-    height: 42,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sizeCardText: {
-    fontSize: 13,
-  },
-
-  // Purchase section
-  purchaseSection: {
-    gap: 10,
-    marginVertical: 12,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    gap: 10,
-    alignItems: 'center',
-  },
-  stepperContainer: {
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    width: 110,
-    height: 50,
-    borderRadius: 25,
-    borderWidth: 1,
-    paddingHorizontal: 8,
-  },
-  stepperActionBtn: {
-    width: 30,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepperCountText: {
-    fontSize: 15,
-    fontWeight: '700',
-    minWidth: 20,
-    textAlign: 'center',
-  },
-  primaryAddBtn: {
-    flex: 1,
-    height: 50,
-    borderRadius: 25,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
     gap: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 5,
-    elevation: 2,
   },
-  primaryAddBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-    letterSpacing: 0.3,
-  },
-  secondaryBuyBtn: {
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  secondaryBuyBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-    letterSpacing: 0.3,
-  },
-  microTrustRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: 4,
-  },
-  microTrustText: {
-    fontSize: 11,
-    fontWeight: '500',
-  },
-
-  // Product Details Card
-  detailsCard: {
-    marginVertical: 14,
-    gap: 10,
-  },
-  detailsSectionHeading: {
-    fontSize: 17,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-  },
-  detailsBodyText: {
-    fontSize: 13,
-    lineHeight: 20,
-  },
-  specsTable: {
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 4,
-    marginTop: 6,
-  },
-  specRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 10,
-  },
-  specKey: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  specValue: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  specDivider: {
-    height: 1,
+  stepper: { borderWidth: 1, borderRadius: 12, flexDirection: 'row', alignItems: 'center' },
+  quantity: { minWidth: 24, textAlign: 'center', fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  detailSection: { gap: 12 },
+  sectionHeading: { fontSize: 20, lineHeight: 27, fontWeight: '600', letterSpacing: -0.5 },
+  description: { fontSize: 14, lineHeight: 22 },
+  specs: { borderTopWidth: 0, paddingVertical: 0, paddingHorizontal: 16 },
+  specRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 13 },
+  specLabel: { fontSize: 13, flexShrink: 0 },
+  specValue: { fontSize: 13, fontWeight: '500', textAlign: 'right', flexShrink: 1 },
+  purchaseBar: { borderTopWidth: StyleSheet.hairlineWidth },
+  purchaseInner: {
     width: '100%',
-  },
-
-  // Dividers & Utility
-  divider: {
-    height: 1,
-    marginVertical: 18,
-  },
-  errorBox: {
-    padding: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    minHeight: 350,
-  },
-  errorTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  errorSub: {
-    fontSize: 13,
-    textAlign: 'center',
-  },
-  browseBtn: {
-    marginTop: 12,
-    paddingHorizontal: 20,
+    maxWidth: MAX_WIDTH,
+    paddingHorizontal: GUTTER,
     paddingVertical: 10,
-    borderRadius: 20,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
   },
-  browseBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
+  purchaseAmount: { flexShrink: 1, maxWidth: '42%' },
+  purchasePrice: { fontSize: 18, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  purchaseUnit: { fontSize: 11, marginTop: 2 },
+  purchaseButtonWrap: { flex: 1, minWidth: 116 },
+  purchaseButton: { borderRadius: 12 },
+  error: { minHeight: 300, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  errorCopy: { fontSize: 14, lineHeight: 21, textAlign: 'center' },
+  errorButton: { width: 160, borderRadius: 12 },
 });

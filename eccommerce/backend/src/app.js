@@ -41,11 +41,7 @@ app.use(
           "'unsafe-inline'",
           "https://checkout.razorpay.com",
         ],
-        styleSrc: [
-          "'self'",
-          "'unsafe-inline'",
-          "https://fonts.googleapis.com",
-        ],
+        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
         fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
         imgSrc: ["'self'", "data:", "blob:", "https:"],
         connectSrc: [
@@ -104,7 +100,8 @@ app.use(
       if (
         !origin ||
         allowedOriginsList.has(origin) ||
-        (env.NODE_ENV === "development" && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))
+        (env.NODE_ENV === "development" &&
+          /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))
       ) {
         callback(null, true);
       } else {
@@ -119,8 +116,19 @@ app.use(
 // Cookie parser for HttpOnly session/refresh credentials
 app.use(cookieParser());
 
-// 100kb cap for standard JSON bodies
-app.use(express.json({ limit: "100kb" }));
+// 100kb cap for standard JSON bodies. Razorpay signs the exact webhook bytes,
+// so preserve those bytes before JSON parsing without retaining raw bodies
+// from unrelated endpoints.
+app.use(
+  express.json({
+    limit: "100kb",
+    verify(req, res, buffer) {
+      if (req.originalUrl.split("?")[0] === "/api/payments/webhook") {
+        req.rawBody = Buffer.from(buffer);
+      }
+    },
+  }),
+);
 app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 
 // Anti-CSRF protection on state-changing requests

@@ -23,4 +23,17 @@ describe("payment route boundaries", () => {
     expect(response.status).toBe(401);
     expect(response.body.message).toBe("Missing access token");
   });
+
+  test("accepts provider callbacks without shopper auth but verifies their signature", async () => {
+    const response = await request(app)
+      .post("/api/payments/webhook")
+      .set("Content-Type", "application/json")
+      .set("x-razorpay-event-id", "evt_invalid_signature")
+      .set("x-razorpay-signature", "0".repeat(64))
+      .send(JSON.stringify({ event: "payment.captured" }));
+
+    expect(response.status).toBe(401);
+    expect(response.body.message).toBe("Razorpay webhook signature is invalid");
+    expect(response.body.message).not.toBe("Missing access token");
+  });
 });

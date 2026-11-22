@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@ant-design/react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/context/auth-context';
@@ -375,30 +376,9 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
                     </View>
                   </View>
 
-                  {/* Rating + Owner Actions */}
+                  {/* Keep the rating in the header so it cannot collide with owner controls. */}
                   <View style={styles.headerRight}>
                     <StarRow rating={item.rating} size={14} />
-                    {isOwner && (
-                      <View style={styles.ownerActions}>
-                        <TouchableOpacity
-                          style={styles.actionIconBtn}
-                          onPress={() => openWriteModal(item)}
-                          hitSlop={8}
-                        >
-                          <Ionicons name="pencil" size={14} color={theme.textSecondary} />
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.actionIconBtn}
-                          onPress={() => {
-                            setDeletingId(item.id);
-                            setDeleteModalOpen(true);
-                          }}
-                          hitSlop={8}
-                        >
-                          <Ionicons name="trash-outline" size={14} color="#ef4444" />
-                        </TouchableOpacity>
-                      </View>
-                    )}
                   </View>
                 </View>
 
@@ -411,6 +391,31 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
                 <Text style={[styles.reviewComment, { color: theme.textSecondary }]}>
                   {item.comment}
                 </Text>
+                {isOwner && (
+                  <View style={styles.reviewActions}>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel="Edit your review"
+                      style={styles.actionIconBtn}
+                      onPress={() => openWriteModal(item)}
+                      activeOpacity={0.7}
+                    >
+                      <Icon name="edit" size={18} color={theme.textSecondary} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel="Delete your review"
+                      style={styles.actionIconBtn}
+                      onPress={() => {
+                        setDeletingId(item.id);
+                        setDeleteModalOpen(true);
+                      }}
+                      activeOpacity={0.7}
+                    >
+                      <Icon name="delete" size={18} color={isLight ? '#B42332' : '#FF858D'} />
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
             );
           })}
@@ -584,6 +589,8 @@ const styles = StyleSheet.create({
   },
   headerRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 14,
@@ -602,12 +609,13 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   writeBtn: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 14,
     paddingVertical: 9,
-    borderRadius: 20,
+    borderRadius: 12,
   },
   writeBtnText: {
     fontSize: 12,
@@ -615,6 +623,7 @@ const styles = StyleSheet.create({
   },
   sortContainer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 10,
     marginBottom: 16,
@@ -625,6 +634,8 @@ const styles = StyleSheet.create({
   },
   sortChips: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    flexShrink: 1,
     gap: 8,
   },
   sortChip: {
@@ -660,6 +671,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    flex: 1,
+    minWidth: 0,
   },
   avatarImg: {
     width: 36,
@@ -680,6 +693,7 @@ const styles = StyleSheet.create({
   },
   authorMeta: {
     gap: 2,
+    flexShrink: 1,
   },
   nameRow: {
     flexDirection: 'row',
@@ -706,18 +720,24 @@ const styles = StyleSheet.create({
   },
   headerRight: {
     alignItems: 'flex-end',
-    gap: 6,
+    marginLeft: 10,
+    paddingTop: 2,
   },
   starRow: {
     flexDirection: 'row',
     gap: 3,
   },
-  ownerActions: {
+  reviewActions: {
     flexDirection: 'row',
+    justifyContent: 'flex-end',
     gap: 8,
+    marginTop: 10,
   },
   actionIconBtn: {
-    padding: 4,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   reviewTitle: {
     fontSize: 14,

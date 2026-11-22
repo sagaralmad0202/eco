@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useContext } from 'react';
 import {
   StyleSheet,
   View,
@@ -15,7 +15,6 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useStorefrontTheme } from '@/hooks/use-storefront-theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useCart } from '@/context/cart-context';
 import { useAuth } from '@/context/auth-context';
@@ -30,7 +29,7 @@ import {
   Toast,
   ActivityIndicator as AntActivityIndicator,
 } from '@ant-design/react-native';
-import { ThemeProvider as AntThemeProvider } from '@ant-design/react-native/lib/style';
+import { ThemeContext as AntThemeContext, ThemeProvider as AntThemeProvider } from '@ant-design/react-native/lib/style';
 
 // Card.Body renders children, but the installed package omits them from its declaration.
 const AntCardBody = AntCard.Body as React.ComponentType<
@@ -141,16 +140,73 @@ function PressableCard({ children, style, onPress }: any) {
   );
 }
 
+function TwoColumnGrid({
+  children,
+  columnGap,
+  rowGap,
+}: {
+  children: React.ReactElement[];
+  columnGap: number;
+  rowGap: number;
+}) {
+  const rows = [];
+  // Flex shares each row's measured space, including at fractional device widths.
+  for (let index = 0; index < children.length; index += 2) {
+    const first = children[index];
+    const second = children[index + 1];
+    rows.push(
+      <View key={first.key} style={[styles.gridRow, { columnGap }]}>
+        {first}
+        {second ?? <View style={styles.gridCell} />}
+      </View>,
+    );
+  }
+
+  return <View style={{ rowGap }}>{rows}</View>;
+}
+
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const theme = useTheme();
   const { width: windowWidth } = useWindowDimensions();
   const contentWidth = Math.min(windowWidth, 720);
-  const gridCardWidth = (contentWidth - 52) / 2;
-  const favouriteCardWidth = (contentWidth - 56) / 2;
+  const arrivalCardWidth = Math.min(194, (contentWidth - 52) / 2);
   const isLight = theme.background === '#F8F7F4';
-  const ui = useStorefrontTheme();
+  const inheritedAntTheme = useContext(AntThemeContext);
+  // Scope the Ant Design treatment to this screen; the marked hero uses its original styles.
+  const ui = useMemo(() => ({
+    ...inheritedAntTheme,
+    brand_primary: theme.text,
+    brand_primary_tap: isLight ? '#303033' : '#DEDEE3',
+    primary_button_fill: theme.text,
+    primary_button_fill_tap: isLight ? '#303033' : '#DEDEE3',
+    ghost_button_color: theme.text,
+    color_text_base: theme.text,
+    color_text_base_inverse: theme.backgroundElement,
+    color_text_caption: isLight ? '#68686B' : '#AFB2BA',
+    border_color_base: isLight ? '#E6E6E2' : '#38393E',
+    fill_base: theme.backgroundElement,
+    fill_tap: isLight ? '#F4F4F2' : '#303137',
+    font_size_base: 14,
+    font_size_caption: 12,
+    font_size_subhead: 15,
+    font_size_heading: 20,
+    radius_sm: 8,
+    radius_md: 16,
+    radius_lg: 20,
+    h_spacing_sm: 4,
+    h_spacing_md: 8,
+    h_spacing_lg: 16,
+    v_spacing_sm: 8,
+    v_spacing_md: 12,
+    v_spacing_lg: 16,
+    v_spacing_xl: 24,
+    button_height: 48,
+    button_height_sm: 44,
+    button_font_size: 14,
+    button_font_size_sm: 13,
+  }), [inheritedAntTheme, isLight, theme]);
   const menuColors = {
     surface: isLight ? '#F6F5F1' : '#292B29',
     border: isLight ? '#E8E7E2' : '#393C39',
@@ -277,7 +333,7 @@ export default function HomeScreen() {
             </TouchableOpacity>
 
             <View style={styles.logoContainer}>
-              <FontAwesome5 name="hand-pointer" size={19} color={theme.text} solid />
+              <FontAwesome5 name="hand-peace" size={19} color={theme.text} solid />
               <Text style={[styles.logoText, { color: theme.text }]}>eco</Text>
             </View>
           </View>
@@ -369,14 +425,14 @@ export default function HomeScreen() {
               <Text style={[styles.sectionSub, { color: theme.textSecondary }]}>A quick guide to your first order.</Text>
             </View>
 
-            <View style={styles.hiwGrid}>
+            <TwoColumnGrid columnGap={12} rowGap={12}>
               {[
                 { img: require('@/assets/images/HIW1img.webp'), title: 'Browse & discover', desc: 'Use filters to find the right item.' },
                 { img: require('@/assets/images/HIW2img.webp'), title: 'Add to bag', desc: 'Choose your options, then add to bag.' },
                 { img: require('@/assets/images/HIW3img.webp'), title: 'On its way', desc: 'We confirm your order before dispatch.' },
                 { img: require('@/assets/images/HIW4img.webp'), title: 'All yours', desc: 'Unpack your order. You’re all set.' },
               ].map((item, index) => (
-                <AntCard key={item.title} style={[styles.hiwCard, { width: gridCardWidth, borderRadius: ui.radius_md, borderColor: ui.border_color_base }]}>
+                <AntCard key={item.title} style={[styles.gridCell, styles.hiwCard, { borderRadius: ui.radius_md, borderColor: ui.border_color_base }]}>
                   <AntCardBody style={styles.hiwCardBody}>
                     <View style={styles.hiwCardTop}>
                       <View style={styles.hiwImgWrap}>
@@ -394,7 +450,7 @@ export default function HomeScreen() {
                   </AntCardBody>
                 </AntCard>
               ))}
-            </View>
+            </TwoColumnGrid>
           </FadeInSection>
 
           {/* ─── New Arrivals ────────────────────────────────── */}
@@ -420,7 +476,7 @@ export default function HomeScreen() {
               {newArrivals.map((item) => (
                 <AntCard
                   key={item.id}
-                  style={[styles.miniCard, { width: Math.min(194, gridCardWidth), backgroundColor: theme.backgroundElement, borderColor: ui.border_color_base, borderRadius: ui.radius_md }]}
+                  style={[styles.miniCard, { width: arrivalCardWidth, backgroundColor: theme.backgroundElement, borderColor: ui.border_color_base, borderRadius: ui.radius_md }]}
                 >
                   <AntCardBody style={styles.productCardBody}>
                     <TouchableOpacity
@@ -572,9 +628,9 @@ export default function HomeScreen() {
               })}
             </ScrollView>
 
-            <View style={styles.favoritesGrid}>
+            <TwoColumnGrid columnGap={16} rowGap={24}>
               {displayedFavorites.map((item) => (
-                <AntCard key={item.id} style={[styles.favCard, { width: favouriteCardWidth, borderRadius: ui.radius_md, borderColor: ui.border_color_base }]}>
+                <AntCard key={item.id} style={[styles.gridCell, styles.favCard, { borderRadius: ui.radius_md, borderColor: ui.border_color_base }]}>
                   <AntCardBody style={styles.productCardBody}>
                     <TouchableOpacity
                       activeOpacity={0.92}
@@ -639,7 +695,7 @@ export default function HomeScreen() {
                   </AntCardBody>
                 </AntCard>
               ))}
-            </View>
+            </TwoColumnGrid>
           </FadeInSection>
 
         </ScrollView>
@@ -663,7 +719,7 @@ export default function HomeScreen() {
             <StatusBar style={isLight ? 'dark' : 'light'} />
             <View style={[styles.fullScreenHeader, { borderBottomColor: menuColors.border }]}>
               <View style={styles.logoContainer}>
-                <FontAwesome5 name="hand-pointer" size={19} color={theme.text} solid />
+                <FontAwesome5 name="hand-peace" size={19} color={theme.text} solid />
                 <Text style={[styles.logoText, { color: theme.text }]}>eco</Text>
               </View>
 
@@ -678,7 +734,18 @@ export default function HomeScreen() {
               </TouchableOpacity>
             </View>
 
-            <View style={[styles.fullScreenContent, { paddingBottom: safeBottom + 8 }]}>
+            <ScrollView
+              style={styles.fullScreenContent}
+              contentContainerStyle={[
+                styles.fullScreenContentContainer,
+                { paddingBottom: safeBottom + 16 },
+              ]}
+              showsVerticalScrollIndicator={false}
+              bounces={false}
+            >
+              <Text style={[styles.menuSectionLabel, { color: theme.textSecondary }]}>
+                SHOP BY CATEGORY
+              </Text>
               <View style={styles.primaryNavList}>
                 {[
                   { name: 'New Arrivals', filter: 'all', badge: 'NEW' },
@@ -689,11 +756,13 @@ export default function HomeScreen() {
                   { name: 'Fragrance', filter: 'fragrance' },
                   { name: 'Beauty', filter: 'beauty' },
                   { name: 'All Items', filter: 'all' },
-                ].map((item, idx) => (
+                ].map((item) => (
                   <TouchableOpacity
-                    key={idx}
+                    key={item.name}
                     style={styles.primaryNavRow}
                     activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Shop ${item.name}`}
                     onPress={() => {
                       setIsMenuOpen(false);
                       setActiveCategory(item.filter);
@@ -807,7 +876,7 @@ export default function HomeScreen() {
                 )}
               </View>
 
-            </View>
+            </ScrollView>
           </View>
         </Modal>
       </SafeAreaView>
@@ -1002,10 +1071,12 @@ const styles = StyleSheet.create({
   },
 
   // ─── How It Works ──────────────────────────────────
-  hiwGrid: {
+  gridRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
+  },
+  gridCell: {
+    flex: 1,
+    minWidth: 0,
   },
   hiwCard: {
     backgroundColor: '#ffffff',
@@ -1301,12 +1372,6 @@ const styles = StyleSheet.create({
   favouritesFilters: {
     marginBottom: 24,
   },
-  favoritesGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: 16,
-    rowGap: 24,
-  },
   favCard: {
     backgroundColor: '#ffffff',
     borderRadius: 14,
@@ -1435,18 +1500,31 @@ const styles = StyleSheet.create({
   },
   fullScreenContent: {
     flex: 1,
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+  },
+  fullScreenContentContainer: {
+    flexGrow: 1,
     paddingHorizontal: 24,
-    paddingTop: 8,
+    paddingTop: 16,
+  },
+  menuSectionLabel: {
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: '700',
+    letterSpacing: 1.1,
+    marginBottom: 4,
   },
   primaryNavList: {
-    marginBottom: 0,
+    marginBottom: 12,
   },
   primaryNavRow: {
-    minHeight: 38,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 4,
+    paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'rgba(0,0,0,0.05)',
   },
@@ -1471,10 +1549,11 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   editFeature: {
-    marginTop: 10,
-    marginBottom: 12,
-    padding: 12,
-    borderRadius: 12,
+    marginTop: 4,
+    marginBottom: 16,
+    padding: 16,
+    minHeight: 132,
+    borderRadius: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1489,30 +1568,30 @@ const styles = StyleSheet.create({
     lineHeight: 14,
     fontWeight: '600',
     letterSpacing: 1.2,
-    marginBottom: 4,
+    marginBottom: 6,
   },
   editTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    letterSpacing: -0.5,
-    lineHeight: 21,
+    fontSize: 20,
+    fontWeight: '700',
+    letterSpacing: -0.6,
+    lineHeight: 23,
   },
   editLinkRow: {
-    marginTop: 8,
+    marginTop: 10,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
   editLink: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: '600',
   },
   editImageFrame: {
-    width: 76,
-    height: 92,
+    width: 84,
+    height: 100,
     backgroundColor: '#F1F1F1',
-    borderRadius: 8,
+    borderRadius: 10,
     overflow: 'hidden',
   },
   editImage: {
@@ -1521,16 +1600,16 @@ const styles = StyleSheet.create({
     transform: [{ scale: 1.3 }],
   },
   accountPanel: {
-    marginTop: 10,
+    marginTop: 4,
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 14,
+    paddingTop: 16,
   },
   accountEyebrow: {
     fontSize: 10,
     lineHeight: 14,
     fontWeight: '600',
     letterSpacing: 1.2,
-    marginBottom: 6,
+    marginBottom: 10,
   },
   accountMemberRow: {
     flexDirection: 'row',

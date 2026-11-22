@@ -1,15 +1,14 @@
-import React, { useState } from 'react';
+import React, { useContext, useState } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '@/hooks/use-theme';
+import { ThemeContext } from '@ant-design/react-native/lib/style';
 
 interface ProductAccordionProps {
   category?: string;
 }
 
 export default function ProductAccordion({ category = 'General' }: ProductAccordionProps) {
-  const theme = useTheme();
-  const isLight = theme.background === '#F8F7F4';
+  const ui = useContext(ThemeContext);
   const [openStates, setOpenStates] = useState<Record<string, boolean>>({
     'Shipping & Delivery': false,
     'Returns & Exchanges': false,
@@ -65,35 +64,38 @@ export default function ProductAccordion({ category = 'General' }: ProductAccord
             style={[
               styles.itemWrap,
               {
-                backgroundColor: isLight ? '#FFFFFF' : '#1C1C1E',
-                borderColor: isLight ? '#EAE8E3' : '#2D2D30',
+                backgroundColor: ui.fill_base,
+                borderColor: ui.border_color_base,
+                borderRadius: ui.radius_md,
               },
             ]}
           >
             <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityState={{ expanded: isOpen }}
               style={styles.headerBtn}
               onPress={() => toggle(item.title)}
               activeOpacity={0.75}
             >
               <View style={styles.headerLeft}>
-                <Ionicons name={item.icon} size={18} color={theme.textSecondary} />
-                <Text style={[styles.itemTitle, { color: theme.text }]}>
+                <Ionicons name={item.icon} size={18} color={ui.color_text_caption} />
+                <Text style={[styles.itemTitle, { color: ui.color_text_base }]}>
                   {item.title}
                 </Text>
               </View>
               <Ionicons
                 name={isOpen ? 'chevron-up' : 'chevron-down'}
                 size={18}
-                color={theme.textSecondary}
+                color={ui.color_text_caption}
               />
             </TouchableOpacity>
 
             {isOpen && (
-              <View style={[styles.contentBox, { borderTopColor: isLight ? '#F0EFEA' : '#252528' }]}>
+              <View style={[styles.contentBox, { borderTopColor: ui.border_color_base }]}>
                 {item.content.map((paragraph, idx) => (
                   <Text
                     key={idx}
-                    style={[styles.contentText, { color: theme.textSecondary }]}
+                    style={[styles.contentText, { color: ui.color_text_caption }]}
                   >
                     {paragraph}
                   </Text>
@@ -109,11 +111,9 @@ export default function ProductAccordion({ category = 'General' }: ProductAccord
 
 const styles = StyleSheet.create({
   container: {
-    marginVertical: 14,
     gap: 8,
   },
   itemWrap: {
-    borderRadius: 12,
     borderWidth: 1,
     overflow: 'hidden',
   },
@@ -125,11 +125,14 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   headerLeft: {
+    flex: 1,
+    marginRight: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
   itemTitle: {
+    flexShrink: 1,
     fontSize: 14,
     fontWeight: '600',
     letterSpacing: -0.1,

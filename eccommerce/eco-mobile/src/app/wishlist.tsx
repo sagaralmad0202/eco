@@ -1,193 +1,224 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  StyleSheet,
-  View,
-  Text,
   Image,
   ScrollView,
+  StyleSheet,
+  Text,
   TouchableOpacity,
-  Dimensions,
-  StatusBar,
-  Animated,
+  View,
+  useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import { useRouter } from 'expo-router';
+import { AntDesign, Ionicons } from '@expo/vector-icons';
+import { ActionSheet } from '@ant-design/react-native';
+import { ThemeProvider } from '@ant-design/react-native/lib/style';
+
 import { ScreenHeader } from '@/components/screen-header';
 import { Reveal as FadeIn } from '@/components/ui/motion';
 import { useTheme } from '@/hooks/use-theme';
+import { useStorefrontTheme } from '@/hooks/use-storefront-theme';
 
-const { width } = Dimensions.get('window');
+type WishlistItem = {
+  id: string;
+  slug: string;
+  name: string;
+  subtitle: string;
+  price: string;
+  image: number;
+  rating: string;
+  tag?: string;
+  liked: boolean;
+  colors: string[];
+};
 
-const WISHLIST_ITEMS = [
-  { id: '1', name: 'Leather Tote', subtitle: 'Pink Yarrow', price: '₹85.00', image: require('@/assets/images/p1.webp'), rating: '4.5', tag: 'New in', liked: true, colors: ['#000', '#7B4214'] },
-  { id: '2', name: 'Silk Midi Dress', subtitle: 'Emerald', price: '₹120.00', image: require('@/assets/images/p2.webp'), rating: '4.7', liked: false, colors: ['#3B9668', '#060A82'] },
-  { id: '3', name: 'Denim Jacket', subtitle: 'Light Blue', price: '₹65.00', image: require('@/assets/images/p3.webp'), rating: '4.3', tag: 'New in', liked: true, colors: ['#ADD8E6', '#00008B'] },
-  { id: '4', name: 'Cashmere Sweater', subtitle: 'Cream', price: '₹150.00', image: require('@/assets/images/p4.webp'), rating: '4.8', liked: false, colors: ['#FC9FAF', '#3B474E'] },
-  { id: '5', name: 'Linen Blazer', subtitle: 'Wheat', price: '₹95.00', image: require('@/assets/images/p5.webp'), rating: '4.3', liked: true, colors: ['#F5DEB3', '#808080'] },
-  { id: '6', name: 'Velvet Skirt', subtitle: 'Wine Red', price: '₹55.00', image: require('@/assets/images/p6.webp'), rating: '4.4', liked: true, colors: ['#722F37', '#191970'] },
+const WISHLIST_ITEMS: WishlistItem[] = [
+  { id: '1', slug: 'leather-tote-bag', name: 'Leather Tote', subtitle: 'Pink Yarrow', price: '₹85.00', image: require('@/assets/images/p1.webp'), rating: '4.5', tag: 'New in', liked: true, colors: ['#000', '#7B4214'] },
+  { id: '2', slug: 'silk-midi-dress', name: 'Silk Midi Dress', subtitle: 'Emerald', price: '₹120.00', image: require('@/assets/images/p2.webp'), rating: '4.7', liked: false, colors: ['#3B9668', '#060A82'] },
+  { id: '3', slug: 'denim-jacket', name: 'Denim Jacket', subtitle: 'Light Blue', price: '₹65.00', image: require('@/assets/images/p3.webp'), rating: '4.3', tag: 'New in', liked: true, colors: ['#ADD8E6', '#00008B'] },
+  { id: '4', slug: 'cashmere-sweater', name: 'Cashmere Sweater', subtitle: 'Cream', price: '₹150.00', image: require('@/assets/images/p4.webp'), rating: '4.8', liked: false, colors: ['#FC9FAF', '#3B474E'] },
+  { id: '5', slug: 'linen-blazer', name: 'Linen Blazer', subtitle: 'Wheat', price: '₹95.00', image: require('@/assets/images/p5.webp'), rating: '4.3', liked: true, colors: ['#F5DEB3', '#808080'] },
+  { id: '6', slug: 'velvet-skirt', name: 'Velvet Skirt', subtitle: 'Wine Red', price: '₹55.00', image: require('@/assets/images/p6.webp'), rating: '4.4', liked: true, colors: ['#722F37', '#191970'] },
 ];
 
-function PressableCard({ children, style }: any) {
-  const scale = useRef(new Animated.Value(1)).current;
-  return (
-    <Animated.View style={[style, { transform: [{ scale }] }]}>
-      <TouchableOpacity
-        activeOpacity={1}
-        onPressIn={() => Animated.spring(scale, { toValue: 0.985, friction: 10, tension: 180, useNativeDriver: true }).start()}
-        onPressOut={() => Animated.spring(scale, { toValue: 1, friction: 8, tension: 160, useNativeDriver: true }).start()}
-        style={{ flex: 1 }}
-      >
-        {children}
-      </TouchableOpacity>
-    </Animated.View>
-  );
-}
+const SORT_OPTIONS = ['Recently saved', 'Price: low to high', 'Price: high to low', 'Highest rated'];
+const priceValue = (price: string) => Number(price.replace(/[^\d.-]/g, '')) || 0;
 
 export default function WishlistScreen() {
+  const router = useRouter();
+  const theme = useTheme();
+  const ui = useStorefrontTheme();
+  const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const isLight = theme.background === '#F8F7F4';
   const [likedItems, setLikedItems] = useState<Record<string, boolean>>(
     WISHLIST_ITEMS.reduce((acc, item) => ({ ...acc, [item.id]: item.liked }), {})
   );
-  const theme = useTheme();
-  const isLight = theme.background === '#F8F7F4';
+  const [sortIndex, setSortIndex] = useState(0);
+  const contentWidth = Math.min(windowWidth, 720);
+  const cardWidth = (contentWidth - 40 - 12) / 2;
+  const savedItems = useMemo(() => {
+    const saved = WISHLIST_ITEMS.filter(item => likedItems[item.id]);
+    if (sortIndex === 1) return [...saved].sort((a, b) => priceValue(a.price) - priceValue(b.price));
+    if (sortIndex === 2) return [...saved].sort((a, b) => priceValue(b.price) - priceValue(a.price));
+    if (sortIndex === 3) return [...saved].sort((a, b) => Number(b.rating) - Number(a.rating));
+    return saved;
+  }, [likedItems, sortIndex]);
 
-  const toggleLike = (id: string) => {
-    setLikedItems(prev => ({ ...prev, [id]: !prev[id] }));
+  const toggleLike = (id: string) => setLikedItems(current => ({ ...current, [id]: !current[id] }));
+  const showSort = () => {
+    ActionSheet.showActionSheetWithOptions({
+      title: 'Sort saved items',
+      options: [...SORT_OPTIONS, 'Cancel'],
+      cancelButtonIndex: SORT_OPTIONS.length,
+      tintColor: ui.color_text_base,
+      userInterfaceStyle: isLight ? 'light' : 'dark',
+    }, index => {
+      if (index >= 0 && index < SORT_OPTIONS.length) setSortIndex(index);
+    });
   };
 
-  const likedCount = Object.values(likedItems).filter(Boolean).length;
-
   return (
-    <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: theme.background }]}>
-      <StatusBar barStyle={isLight ? 'dark-content' : 'light-content'} backgroundColor={theme.backgroundElement} />
+    <ThemeProvider value={ui}>
+      <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: theme.background }]}>
+        <StatusBar style={isLight ? 'dark' : 'light'} />
+        <View style={[styles.page, { backgroundColor: theme.backgroundElement }]}>
+          <ScreenHeader title="Wishlist" />
 
-      <ScreenHeader title={'Wishlist'} />
+          <View style={[styles.listHeader, { borderBottomColor: ui.border_color_base }]}>
+            <View style={styles.listHeading}>
+              <Text accessibilityRole="header" style={[styles.sectionTitle, { color: ui.color_text_base }]}>Saved items</Text>
+              <View style={[styles.countBadge, { backgroundColor: ui.fill_tap }]}>
+                <Text style={[styles.countText, { color: ui.color_text_caption }]}>{savedItems.length}</Text>
+              </View>
+            </View>
+            {savedItems.length > 0 && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`Sort saved items, ${SORT_OPTIONS[sortIndex]}`}
+                onPress={showSort}
+                activeOpacity={0.7}
+                style={styles.sortButton}
+              >
+                <Ionicons name="swap-vertical-outline" size={16} color={ui.color_text_base} />
+                <Text style={[styles.sortText, { color: ui.color_text_base }]}>{sortIndex === 0 ? 'Sort' : SORT_OPTIONS[sortIndex]}</Text>
+                <Ionicons name="chevron-down" size={13} color={ui.color_text_caption} />
+              </TouchableOpacity>
+            )}
+          </View>
 
-      {/* Profile mini header */}
-      <View style={[styles.profileRow, { backgroundColor: theme.backgroundElement, borderBottomColor: isLight ? '#EAE8E3' : '#2D2D30' }]}>
-        <View style={styles.profileAvatarWrap}>
-          <Image source={require('@/assets/images/avatar1.webp')} style={styles.profileAvatar} />
-        </View>
-        <View>
-          <Text style={[styles.profileName, { color: theme.text }]}>Enrico Cole</Text>
-          <Text style={[styles.profileLoc, { color: theme.textSecondary }]}>Los Angeles, CA</Text>
-        </View>
-      </View>
-
-      {/* Count + Sort */}
-      <View style={styles.countRow}>
-        <Text style={[styles.countText, { color: theme.text }]}>
-          Saved Items <Text style={[styles.countNum, { color: theme.textSecondary }]}>({likedCount})</Text>
-        </Text>
-        <TouchableOpacity activeOpacity={0.7}>
-          <Text style={[styles.sortText, { color: theme.textSecondary }]}>Sort ↓</Text>
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <View style={styles.prodGrid}>
-          {WISHLIST_ITEMS.map((item, index) => (
-            <FadeIn key={item.id} delay={index * 80}>
-              <PressableCard style={[styles.prodCard, { backgroundColor: theme.backgroundElement, borderColor: isLight ? '#EAE8E3' : '#2D2D30' }]}>
-                <View style={styles.prodImgWrap}>
-                  <Image source={item.image} style={styles.prodImg} />
-                  {item.tag && (
-                    <View style={styles.prodBadge}>
-                      <Text style={styles.prodBadgeText}>{item.tag}</Text>
+          <ScrollView
+            contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 16) + 84 }]}
+            showsVerticalScrollIndicator={false}
+          >
+            {savedItems.length > 0 ? (
+              <View style={styles.productGrid}>
+                {savedItems.map((item, index) => (
+                  <FadeIn key={item.id} delay={index * 50}>
+                    <View style={[styles.productCard, { width: cardWidth, backgroundColor: ui.fill_base, borderColor: ui.border_color_base }]}>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={`View ${item.name}`}
+                        activeOpacity={0.85}
+                        onPress={() => router.push(`/product/${item.slug}` as any)}
+                      >
+                        <View style={[styles.productImageFrame, { backgroundColor: ui.fill_tap }]}>
+                          <Image source={item.image} style={styles.productImage} />
+                          {item.tag && (
+                            <View style={[styles.productTag, { backgroundColor: ui.fill_base }]}>
+                              <Text style={[styles.productTagText, { color: ui.color_text_base }]}>{item.tag}</Text>
+                            </View>
+                          )}
+                        </View>
+                        <View style={styles.productInfo}>
+                          <View style={styles.swatches}>
+                            {item.colors.map((color, colorIndex) => (
+                              <View key={`${item.id}-${colorIndex}`} style={[styles.swatch, { backgroundColor: color }]} />
+                            ))}
+                          </View>
+                          <Text style={[styles.productName, { color: ui.color_text_base }]} numberOfLines={2}>{item.name}</Text>
+                          <View style={styles.productMetaRow}>
+                            <Text style={[styles.productSubtitle, { color: ui.color_text_caption }]} numberOfLines={1}>{item.subtitle}</Text>
+                            <View style={styles.rating}>
+                              <AntDesign name="star" size={12} color="#B77912" />
+                              <Text style={[styles.ratingText, { color: ui.color_text_caption }]}>{item.rating}</Text>
+                            </View>
+                          </View>
+                          <Text style={[styles.productPrice, { color: ui.color_text_base }]}>{item.price}</Text>
+                        </View>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove ${item.name} from wishlist`}
+                        accessibilityHint="Removes this item from your saved items"
+                        accessibilityState={{ selected: true }}
+                        onPress={() => toggleLike(item.id)}
+                        activeOpacity={0.75}
+                        style={[styles.saveButton, { backgroundColor: ui.fill_base }]}
+                      >
+                        <AntDesign name="heart" size={18} color="#C53543" />
+                      </TouchableOpacity>
                     </View>
-                  )}
-                  <TouchableOpacity
-                    style={[styles.heartBtn, likedItems[item.id] && styles.heartBtnActive]}
-                    onPress={() => toggleLike(item.id)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.heartText}>{likedItems[item.id] ? '❤️' : '🤍'}</Text>
-                  </TouchableOpacity>
+                  </FadeIn>
+                ))}
+              </View>
+            ) : (
+              <View style={[styles.emptyState, { backgroundColor: ui.fill_base, borderColor: ui.border_color_base }]}>
+                <View style={[styles.emptyIcon, { backgroundColor: ui.fill_tap }]}>
+                  <Ionicons name="heart-outline" size={28} color={ui.color_text_caption} />
                 </View>
-                <View style={styles.prodBody}>
-                  <View style={styles.colorSwatches}>
-                    {item.colors.map((c, i) => (
-                      <View key={i} style={[styles.colorDot, { backgroundColor: c }, c === '#fff' && { borderColor: 'rgba(0,0,0,0.15)' }]} />
-                    ))}
-                  </View>
-                  <Text style={[styles.prodName, { color: theme.text }]}>{item.name}</Text>
-                  <Text style={[styles.prodSub, { color: theme.textSecondary }]}>{item.subtitle}</Text>
-                  <View style={styles.prodFooter}>
-                    <View style={styles.priceTag}>
-                      <Text style={styles.priceText}>{item.price}</Text>
-                    </View>
-                    <View style={styles.ratingPill}>
-                      <Text style={styles.starIcon}>★</Text>
-                      <Text style={styles.ratingText}>{item.rating}</Text>
-                    </View>
-                  </View>
-                </View>
-              </PressableCard>
-            </FadeIn>
-          ))}
+                <Text style={[styles.emptyTitle, { color: ui.color_text_base }]}>Your wishlist is empty</Text>
+                <Text style={[styles.emptyDescription, { color: ui.color_text_caption }]}>Save pieces you love and they’ll be waiting here.</Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => router.push('/shop')}
+                  activeOpacity={0.85}
+                  style={[styles.browseButton, { backgroundColor: ui.brand_primary }]}
+                >
+                  <Text style={[styles.browseButtonText, { color: ui.color_text_base_inverse }]}>Explore the collection</Text>
+                  <AntDesign name="arrow-right" size={15} color={ui.color_text_base_inverse} />
+                </TouchableOpacity>
+              </View>
+            )}
+          </ScrollView>
         </View>
-      </ScrollView>
-    </SafeAreaView>
+      </SafeAreaView>
+    </ThemeProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#ffffff' },
-  profileRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(0,0,0,0.04)',
-  },
-  profileAvatarWrap: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden', borderWidth: 2, borderColor: '#f3f4f6' },
-  profileAvatar: { width: '100%', height: '100%' },
-  profileName: { fontSize: 15, fontWeight: '700', color: '#111827' },
-  profileLoc: { fontSize: 12, color: '#9ca3af', marginTop: 1 },
-
-  countRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  countText: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: '#111827' },
-  countNum: { fontWeight: '400', color: '#9ca3af' },
-  sortText: { fontSize: 14, color: '#6b7280', fontWeight: '500' },
-
-  scrollContent: { paddingHorizontal: 16, paddingBottom: 24 },
-  prodGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  prodCard: {
-    width: (width - 44) / 2,
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#f0f0f2',
-    shadowColor: '#111827',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.035,
-    shadowRadius: 10,
-    elevation: 1,
-  },
-  prodImgWrap: { width: '100%', aspectRatio: 1, backgroundColor: '#f9fafb' },
-  prodImg: { width: '100%', height: '100%', resizeMode: 'cover' },
-  prodBadge: { position: 'absolute', top: 10, left: 10, backgroundColor: '#fff', paddingVertical: 3, paddingHorizontal: 8, borderRadius: 6, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 4, elevation: 1 },
-  prodBadgeText: { fontSize: 9, fontWeight: '800', color: '#111827', textTransform: 'uppercase', letterSpacing: 0.5 },
-  heartBtn: { position: 'absolute', top: 6, right: 6, width: 40, height: 40, borderRadius: 20, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 4, elevation: 1 },
-  heartBtnActive: { backgroundColor: '#fef2f2' },
-  heartText: { fontSize: 14 },
-
-  prodBody: { padding: 12 },
-  colorSwatches: { flexDirection: 'row', gap: 4, marginBottom: 6 },
-  colorDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)' },
-  prodName: { fontSize: 14, fontWeight: '700', color: '#111827', marginBottom: 2 },
-  prodSub: { fontSize: 11, color: '#9ca3af', marginBottom: 8 },
-  prodFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  priceTag: { borderWidth: 1.5, borderColor: '#22c55e', borderRadius: 8, paddingVertical: 3, paddingHorizontal: 8, backgroundColor: '#f0fdf4' },
-  priceText: { fontSize: 12, fontWeight: '800', color: '#16a34a' },
-  ratingPill: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#fffbeb', paddingVertical: 3, paddingHorizontal: 6, borderRadius: 6 },
-  starIcon: { color: '#facc15', fontSize: 12 },
-  ratingText: { fontSize: 11, fontWeight: '700', color: '#92400e' },
+  safeArea: { flex: 1 },
+  page: { flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  listHeader: { minHeight: 58, paddingHorizontal: 20, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth },
+  listHeading: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  sectionTitle: { fontSize: 16, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2 },
+  countBadge: { minWidth: 24, height: 24, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
+  countText: { fontSize: 12, lineHeight: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  sortButton: { minHeight: 44, maxWidth: '58%', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6, paddingLeft: 8 },
+  sortText: { flexShrink: 1, fontSize: 13, lineHeight: 18, fontWeight: '500' },
+  scrollContent: { paddingHorizontal: 20, paddingTop: 16 },
+  productGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-start', columnGap: 12, rowGap: 16 },
+  productCard: { position: 'relative', borderWidth: 1, borderRadius: 16, overflow: 'hidden' },
+  productImageFrame: { width: '100%', aspectRatio: 0.92, position: 'relative', overflow: 'hidden' },
+  productImage: { width: '100%', height: '100%', resizeMode: 'cover' },
+  productTag: { position: 'absolute', top: 10, left: 10, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 },
+  productTagText: { fontSize: 9, lineHeight: 12, fontWeight: '600', letterSpacing: 0.55, textTransform: 'uppercase' },
+  saveButton: { position: 'absolute', top: 8, right: 8, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  productInfo: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12 },
+  swatches: { flexDirection: 'row', gap: 5, marginBottom: 8 },
+  swatch: { width: 12, height: 12, borderRadius: 6, borderWidth: 1, borderColor: 'rgba(0,0,0,0.12)' },
+  productName: { minHeight: 40, fontSize: 14, lineHeight: 19, fontWeight: '600', letterSpacing: -0.15 },
+  productMetaRow: { minHeight: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5, marginTop: 2 },
+  productSubtitle: { flex: 1, minWidth: 0, fontSize: 11, lineHeight: 16 },
+  rating: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  ratingText: { fontSize: 11, lineHeight: 15, fontWeight: '500', fontVariant: ['tabular-nums'] },
+  productPrice: { fontSize: 15, lineHeight: 21, fontWeight: '600', marginTop: 7, fontVariant: ['tabular-nums'] },
+  emptyState: { minHeight: 300, paddingHorizontal: 24, paddingVertical: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 20, borderWidth: 1 },
+  emptyIcon: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
+  emptyTitle: { fontSize: 18, lineHeight: 24, fontWeight: '600', textAlign: 'center' },
+  emptyDescription: { maxWidth: 270, fontSize: 14, lineHeight: 20, textAlign: 'center', marginTop: 7, marginBottom: 20 },
+  browseButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 18, borderRadius: 14 },
+  browseButtonText: { fontSize: 14, fontWeight: '600' },
 });

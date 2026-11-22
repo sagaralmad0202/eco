@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
 import {
   StyleSheet,
   View,
@@ -6,14 +6,13 @@ import {
   ScrollView,
   TouchableOpacity,
   Image,
-  Dimensions,
+  useWindowDimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useTheme } from '@/hooks/use-theme';
+import { Card } from '@ant-design/react-native';
+import { ThemeContext } from '@ant-design/react-native/lib/style';
 import { QuickAddButton } from '@/components/product/QuickAddButton';
 import { productsApi, CardProduct } from '@/services/products-api';
-
-const { width } = Dimensions.get('window');
 
 interface RelatedProductsProps {
   currentProductId?: string;
@@ -71,8 +70,9 @@ export default function RelatedProducts({
   currentProductSlug,
 }: RelatedProductsProps) {
   const router = useRouter();
-  const theme = useTheme();
-  const isLight = theme.background === '#F8F7F4';
+  const ui = useContext(ThemeContext);
+  const { width } = useWindowDimensions();
+  const cardWidth = Math.min(194, width * 0.46);
   const [products, setProducts] = useState<CardProduct[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -106,8 +106,8 @@ export default function RelatedProducts({
 
   return (
     <View style={styles.container}>
-      <Text style={[styles.heading, { color: theme.text }]}>
-        Customers also purchased
+      <Text accessibilityRole="header" style={[styles.heading, { color: ui.color_text_base }]}>
+        You may also like
       </Text>
 
       <ScrollView
@@ -116,16 +116,7 @@ export default function RelatedProducts({
         contentContainerStyle={styles.scrollContent}
       >
         {products.map((item) => (
-          <View
-            key={item.id}
-            style={[
-              styles.card,
-              {
-                backgroundColor: theme.backgroundElement,
-                borderColor: isLight ? '#EAE8E3' : '#2D2D30',
-              },
-            ]}
-          >
+          <Card key={item.id} style={[styles.card, { width: cardWidth, borderRadius: ui.radius_md }]}>
             <TouchableOpacity
               onPress={() => router.push(`/product/${item.slug || item.id}` as any)}
               activeOpacity={0.88}
@@ -133,29 +124,14 @@ export default function RelatedProducts({
               accessibilityLabel={`View ${item.name}`}
             >
               {/* Image Wrap */}
-              <View
-                style={[
-                  styles.imgWrap,
-                  { backgroundColor: isLight ? '#f9fafb' : '#1C1B19' },
-                ]}
-              >
+              <View style={styles.imgWrap}>
                 <ProductCardImage imageUrl={item.image} slug={item.slug} />
 
                 {/* Tag / Badge */}
                 {item.tag && (
-                  <View
-                    style={[
-                      styles.tagBadge,
-                      item.tag.includes('🔥') ? styles.tagHot : styles.tagNew,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.tagText,
-                        item.tag.includes('🔥') && styles.tagHotText,
-                      ]}
-                    >
-                      {item.tag}
+                  <View style={styles.tagBadge}>
+                    <Text style={styles.tagText}>
+                      {item.tag.replace('🔥', '').replace(/hot/i, 'Popular').trim()}
                     </Text>
                   </View>
                 )}
@@ -177,17 +153,17 @@ export default function RelatedProducts({
                   ))}
                 </View>
 
-                <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>
+                <Text style={[styles.name, { color: ui.color_text_base }]} numberOfLines={1}>
                   {item.name}
                 </Text>
                 <View style={styles.subRow}>
-                  <Text style={[styles.sub, { color: theme.textSecondary }]} numberOfLines={1}>
+                  <Text style={[styles.sub, { color: ui.color_text_caption }]} numberOfLines={1}>
                     {item.subtitle}
                   </Text>
                   {item.rating && (
                     <View style={styles.ratingBadge}>
                       <Text style={styles.starText}>★</Text>
-                      <Text style={[styles.ratingVal, { color: theme.textSecondary }]}>
+                      <Text style={[styles.ratingVal, { color: ui.color_text_caption }]}>
                         {item.rating}
                       </Text>
                     </View>
@@ -198,16 +174,16 @@ export default function RelatedProducts({
 
             <View style={styles.cardFooter}>
               <View style={styles.cardPrices}>
-                <Text style={[styles.priceText, { color: theme.text }]}>{item.price}</Text>
+                <Text style={[styles.priceText, { color: ui.color_text_base }]}>{item.price}</Text>
                 {item.oldPrice && (
-                  <Text style={[styles.oldPriceText, { color: theme.textSecondary }]}>
+                  <Text style={[styles.oldPriceText, { color: ui.color_text_caption }]}>
                     {item.oldPrice}
                   </Text>
                 )}
               </View>
               <QuickAddButton product={item} />
             </View>
-          </View>
+          </Card>
         ))}
       </ScrollView>
     </View>
@@ -220,8 +196,8 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   heading: {
-    fontSize: 18,
-    fontWeight: '700',
+    fontSize: 20,
+    fontWeight: '600',
     marginBottom: 14,
   },
   scrollContent: {
@@ -229,14 +205,13 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   card: {
-    width: width * 0.46,
-    borderRadius: 16,
-    borderWidth: 1,
+    paddingBottom: 0,
     overflow: 'hidden',
   },
   imgWrap: {
     width: '100%',
     aspectRatio: 1,
+    backgroundColor: '#F1F1F1',
     position: 'relative',
     overflow: 'hidden',
   },
@@ -251,22 +226,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
-  },
-  tagNew: {
-    backgroundColor: '#111827',
-  },
-  tagHot: {
-    backgroundColor: '#fef2f2',
-    borderWidth: 1,
-    borderColor: '#fecaca',
+    backgroundColor: '#FFFFFF',
   },
   tagText: {
-    color: '#ffffff',
+    color: '#272727',
     fontSize: 10,
-    fontWeight: '700',
-  },
-  tagHotText: {
-    color: '#dc2626',
+    fontWeight: '600',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
   },
   cardBody: {
     paddingHorizontal: 10,
@@ -338,7 +305,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   starText: {
-    color: '#eab308',
+    color: '#B77912',
     fontSize: 11,
   },
   ratingVal: {

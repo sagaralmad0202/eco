@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { useColorScheme } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -15,10 +16,15 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 export default function TabLayout() {
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
+  const [iconsLoaded, iconFontError] = useFonts({
+    antoutline: require('../../node_modules/@ant-design/icons-react-native/fonts/antoutline.ttf'),
+  });
 
   useEffect(() => {
-    SplashScreen.hideAsync().catch(() => {});
-  }, []);
+    if (iconsLoaded || iconFontError) {
+      SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [iconsLoaded, iconFontError]);
 
   const antdTheme = useMemo(
     () => ({
@@ -39,6 +45,8 @@ export default function TabLayout() {
     }),
     [isDark]
   );
+
+  if (!iconsLoaded && !iconFontError) return null;
 
   return (
     <ThemeProvider value={isDark ? DarkTheme : DefaultTheme}>

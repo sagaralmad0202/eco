@@ -1,4 +1,4 @@
-import { API_BASE_URL, authStorage } from './auth-api';
+import { API_BASE_URL, authStorage, authApi } from './auth-api';
 
 export interface ApiErrorResponse {
   message: string;
@@ -7,8 +7,30 @@ export interface ApiErrorResponse {
   raw?: any;
 }
 
-export async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  await authStorage.initialize();
+let isRefreshing = false;
+let refreshPromise: Promise<boolean> | null = null;
+
+async function tryRefreshToken(): Promise<boolean> {
+  if (!authStorage.getRefreshToken()) return false;
+  if (isRefreshing && refreshPromise) return refreshPromise;
+
+  isRefreshing = true;
+  refreshPromise = (async () => {
+    try {
+      await authApi.refreshSession();
+      return true;
+    } catch {
+      return false;
+    } finally {
+      isRefreshing = false;
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+}
+
+async function rawApiRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -24,12 +46,24 @@ export async function apiRequest<T>(endpoint: string, options: RequestInit = {})
 
   const method = options.method || 'GET';
   console.log(`📡 [NETWORK REQ] ${method} ${url}`);
-
-  const response = await fetch(url, {
-    ...options,
-    headers,
-    credentials: 'include',
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30_000);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers,
+      credentials: 'include',
+      signal: options.signal ?? controller.signal,
+    });
+  } catch (error: any) {
+    if (error?.name === 'AbortError') {
+      throw new Error('The request timed out. Check your connection and try again.');
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 
   console.log(`✅ [NETWORK RES] ${response.status} ${method} ${url}`);
 
@@ -67,6 +101,26 @@ export async function apiRequest<T>(endpoint: string, options: RequestInit = {})
   }
 
   return data as T;
+}
+
+export async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  await authStorage.initialize();
+
+  try {
+    return await rawApiRequest<T>(endpoint, options);
+  } catch (error: any) {
+    // On 401, try refreshing the access token and retry once.
+    if (error?.status === 401 && authStorage.getRefreshToken()) {
+      console.log('🔄 [API] Access token expired, attempting refresh...');
+      const refreshed = await tryRefreshToken();
+      if (refreshed) {
+        console.log('✅ [API] Token refreshed, retrying request...');
+        return rawApiRequest<T>(endpoint, options);
+      }
+      console.log('❌ [API] Token refresh failed');
+    }
+    throw error;
+  }
 }
 
 export default apiRequest;
