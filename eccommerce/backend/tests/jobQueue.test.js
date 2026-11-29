@@ -164,7 +164,7 @@ describe("Email Worker — handleEmailJob", () => {
 
 describe("auth.service — email enqueue integration", () => {
   const prisma = require("../src/lib/prisma");
-  const authService = require("../src/modules/auth/auth.service");
+  const authService = require("../src/services/auth.service");
 
   test("forgotPassword enqueues a password-reset email job", async () => {
     prisma.user.findUnique.mockResolvedValue({

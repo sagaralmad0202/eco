@@ -2,7 +2,7 @@ const {
   createOrderSchema,
   listOrdersSchema,
   orderIdParamSchema,
-} = require("../src/modules/orders/order.validators");
+} = require("../src/middleware/validators/order.validators");
 
 describe("order validators", () => {
   test("accepts a valid create payload and normalises coupon code", () => {

@@ -30,7 +30,7 @@ const mockPrisma = {
 
 jest.mock("../src/lib/prisma", () => mockPrisma);
 
-const orderService = require("../src/modules/orders/order.service");
+const orderService = require("../src/services/order.service");
 
 const USER_ID = "8c04efed-21f2-4389-9782-e4ec3aacd702";
 const OTHER_USER_ID = "6e94238a-09f7-451a-ac9a-832e7d4e8086";

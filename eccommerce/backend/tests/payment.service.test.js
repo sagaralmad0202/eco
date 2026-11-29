@@ -37,11 +37,11 @@ const mockPrisma = {
 };
 
 jest.mock("../src/lib/prisma", () => mockPrisma);
-jest.mock("../src/modules/payments/razorpay.client", () => ({
+jest.mock("../src/lib/razorpay.client", () => ({
   getRazorpayClient: () => mockGateway,
 }));
 
-const paymentService = require("../src/modules/payments/payment.service");
+const paymentService = require("../src/services/payment.service");
 
 const USER_ID = "8c04efed-21f2-4389-9782-e4ec3aacd702";
 const ORDER_ID = "a1aa64e6-67e4-4b07-80b1-da9ec83cac93";

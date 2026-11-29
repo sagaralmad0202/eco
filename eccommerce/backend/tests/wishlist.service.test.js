@@ -13,7 +13,7 @@ const mockPrisma = {
 
 jest.mock("../src/lib/prisma", () => mockPrisma);
 
-const wishlistService = require("../src/modules/wishlist/wishlist.service");
+const wishlistService = require("../src/services/wishlist.service");
 
 const USER_ID = "8c04efed-21f2-4389-9782-e4ec3aacd702";
 const PRODUCT_ID = "57e0d023-87fe-4c40-98c4-4b6f93ab1831";

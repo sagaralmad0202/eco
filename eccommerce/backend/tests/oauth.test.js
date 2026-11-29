@@ -35,7 +35,7 @@ jest.mock("../src/lib/prisma", () => ({
 
 // The service is required through the same path the controller uses so the
 // mock applies once for both.
-jest.mock("../src/modules/auth/oauth.providers", () => {
+jest.mock("../src/lib/oauth.providers", () => {
   const buildAuthorizationUrl = jest.fn((provider) => ({
     url: `https://provider.example/auth?provider=${provider}`,
     state: "raw-state",
@@ -47,8 +47,8 @@ jest.mock("../src/modules/auth/oauth.providers", () => {
 });
 
 const prisma = require("../src/lib/prisma");
-const providers = require("../src/modules/auth/oauth.providers");
-const oauthService = require("../src/modules/auth/oauth.service");
+const providers = require("../src/lib/oauth.providers");
+const oauthService = require("../src/services/oauth.service");
 const { hashToken } = require("../src/utils/jwt");
 
 const ACTIVE_USER = {

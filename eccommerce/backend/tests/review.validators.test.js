@@ -4,7 +4,7 @@ const {
   listReviewsQuerySchema,
   productIdParamSchema,
   reviewIdParamSchema,
-} = require("../src/modules/reviews/review.validators");
+} = require("../src/middleware/validators/review.validators");
 
 describe("createReviewSchema", () => {
   test("accepts valid review", () => {

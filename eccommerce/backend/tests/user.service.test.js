@@ -17,7 +17,7 @@ jest.mock("../src/utils/publicMediaUrl", () =>
   jest.fn((value) => (value ? `http://localhost:5000${value}` : null)),
 );
 
-const userService = require("../src/modules/users/user.service");
+const userService = require("../src/services/user.service");
 
 // ---- Fixtures ----
 

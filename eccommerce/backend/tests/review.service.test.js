@@ -18,7 +18,7 @@ const mockPrisma = {
 
 jest.mock("../src/lib/prisma", () => mockPrisma);
 
-const reviewService = require("../src/modules/reviews/review.service");
+const reviewService = require("../src/services/review.service");
 
 // ---- Fixtures ----
 

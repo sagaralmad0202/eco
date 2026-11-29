@@ -13,15 +13,12 @@
 require("dotenv").config();
 const { getRedisClient, isRedisReady } = require("../src/lib/redis");
 const {
-  get,
   set,
   del,
-  delPattern,
   wrap,
   cacheKeys,
   cacheEventEmitter,
   cacheInspector,
-  getMetrics,
 } = require("../src/lib/cache");
 
 async function runVerification() {
@@ -66,7 +63,7 @@ async function runVerification() {
   };
 
   const startTime1 = Date.now();
-  const result1 = await wrap(testKey, 120, mockDatabaseQuery, { caller: "verifyScript" });
+  await wrap(testKey, 120, mockDatabaseQuery, { caller: "verifyScript" });
   const latency1 = Date.now() - startTime1;
 
   console.log(`✅ Cache Miss verified: Data returned from DB in ${latency1}ms`);
@@ -89,7 +86,7 @@ async function runVerification() {
   // Step D: Request the same product again (Cache Hit)
   console.log("\n--- STEP 5: Request same product again (Cache Hit) ---");
   const startTime2 = Date.now();
-  const result2 = await wrap(testKey, 120, mockDatabaseQuery, { caller: "verifyScript" });
+  await wrap(testKey, 120, mockDatabaseQuery, { caller: "verifyScript" });
   const latency2 = Date.now() - startTime2;
 
   console.log(`✅ Cache Hit verified: Data returned from Redis RAM in ${latency2}ms`);

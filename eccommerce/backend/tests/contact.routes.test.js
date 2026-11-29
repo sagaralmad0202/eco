@@ -1,10 +1,10 @@
 const request = require("supertest");
 const app = require("../src/app");
-const contactService = require("../src/modules/contact/contact.service");
+const contactService = require("../src/services/contact.service");
 const { signAccessToken } = require("../src/utils/jwt");
 const prisma = require("../src/lib/prisma");
 
-jest.mock("../src/modules/contact/contact.service");
+jest.mock("../src/services/contact.service");
 
 describe("Contact routes — POST /api/contact", () => {
   beforeEach(() => {

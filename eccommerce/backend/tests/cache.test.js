@@ -9,7 +9,6 @@ const {
   getMetrics,
   resetMetricsForTesting,
   calculateJitteredTtl,
-  CACHE_TTL,
 } = require("../src/lib/cache");
 const redisLib = require("../src/lib/redis");
 

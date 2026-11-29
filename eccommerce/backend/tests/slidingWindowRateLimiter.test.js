@@ -3,13 +3,13 @@ jest.mock("../src/lib/prisma", () => ({
   $queryRaw: jest.fn(),
   user: { findUnique: jest.fn() },
 }));
-jest.mock("../src/modules/products/product.service", () => ({
+jest.mock("../src/services/product.service", () => ({
   listProducts: jest.fn(),
   listCategories: jest.fn(),
   getProductBySlug: jest.fn(),
   createProduct: jest.fn(),
 }));
-jest.mock("../src/modules/auth/oauth.service", () => ({
+jest.mock("../src/services/oauth.service", () => ({
   createState: jest.fn(),
   pruneExpiredStates: jest.fn(),
   handleCallback: jest.fn(),
@@ -20,8 +20,8 @@ const request = require("supertest");
 const RedisMock = require("ioredis-mock");
 const env = require("../src/config/env");
 const prisma = require("../src/lib/prisma");
-const productService = require("../src/modules/products/product.service");
-const oauthService = require("../src/modules/auth/oauth.service");
+const productService = require("../src/services/product.service");
+const oauthService = require("../src/services/oauth.service");
 const { _setRedisClientForTesting, closeRedis } = require("../src/lib/redis");
 const { checkSlidingWindow } = require("../src/lib/rateLimiter/limiter");
 const { resolveClientIdentifier } = require("../src/middleware/rateLimiter");

@@ -41,7 +41,7 @@ const authenticate = asyncHandler(async (req, res, next) => {
   // If access token is missing or expired, but client has a valid HttpOnly refreshToken cookie:
   if (!token && req.cookies?.[REFRESH_COOKIE_NAME]) {
     try {
-      const authService = require("../modules/auth/auth.service");
+      const authService = require("../services/auth.service");
       const env = require("../config/env");
       const tokens = await authService.refresh(req.cookies[REFRESH_COOKIE_NAME]);
       token = tokens.accessToken;
@@ -122,7 +122,7 @@ const optionalAuth = asyncHandler(async (req, res, next) => {
   if (!token) {
     if (req.cookies?.[REFRESH_COOKIE_NAME]) {
       try {
-        const authService = require("../modules/auth/auth.service");
+        const authService = require("../services/auth.service");
         const env = require("../config/env");
         const tokens = await authService.refresh(req.cookies[REFRESH_COOKIE_NAME]);
         token = tokens.accessToken;

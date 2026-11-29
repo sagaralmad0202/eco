@@ -1,4 +1,4 @@
-const { updateProfileSchema } = require("../src/modules/users/user.validators");
+const { updateProfileSchema } = require("../src/middleware/validators/user.validators");
 
 // Helper: parse and return { success, data, error }
 function parse(input) {

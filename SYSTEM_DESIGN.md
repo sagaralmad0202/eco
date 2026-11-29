@@ -147,14 +147,16 @@ Memorize this pipeline. Almost every problem in this document is a problem at on
 
 ### 2.3 Level 3: the module pattern inside the backend
 
-Every module in `backend/src/modules/<name>/` follows the same four files:
+Backend code is grouped by responsibility under `backend/src/`. For a product request, follow these files in order.
 
 ```
-<name>.routes.js        WHAT URLs exist            (the menu)
-<name>.controllers.js   HTTP <-> plain objects     (the waiter)
-<name>.service.js       business rules + DB        (the chef)
-<name>.validators.js    Zod input checking         (the doorman)
+routes/product.routes.js                    HTTP endpoints and middleware order
+middleware/validators/product.validators.js Zod schemas for request data
+controllers/product.controller.js           request handling and HTTP responses
+services/product.service.js                 product rules and Prisma queries
 ```
+
+Database models and migrations live in `backend/prisma/`.
 
 Rule: controllers never touch the database, services never know HTTP exists. This is what your PRD §11.1 means by "modular monolith" — one deployable app with clean internal walls, so a future split (if ever needed) is a move, not a rewrite.
 

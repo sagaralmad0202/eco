@@ -6,7 +6,7 @@
 // customers can buy it.
 
 const logger = require("./logger");
-const { releaseExpiredReservations } = require("../modules/orders/order.service");
+const { releaseExpiredReservations } = require("../services/order.service");
 
 const SWEEP_INTERVAL_MS = 60 * 1000; // run every 60 seconds
 

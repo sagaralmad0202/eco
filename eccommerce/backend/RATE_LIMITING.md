@@ -197,15 +197,10 @@ production database writes.
   `keys.js`, `response.js`, `limiter.js`, `slidingWindow.lua`, and
   `src/middleware/rateLimiter.js`.
 - Distributed login state: `src/lib/rateLimiter/loginAttempts.lua`,
-  `src/middleware/loginThrottle.js`, `src/modules/auth/auth.controller.js`,
+  `src/middleware/loginThrottle.js`, `src/controllers/auth.controller.js`,
   `src/middleware/errorHandler.js`.
 - Application mounting, logs and health: `src/app.js`, `src/routes/index.js`.
-- Route registration: `src/modules/addresses/address.routes.js`,
-  `auth/auth.routes.js`, `cart/cart.routes.js`, `contact/contact.routes.js`,
-  `orders/order.routes.js`, `payments/payment.routes.js`,
-  `products/product.routes.js`, `reviews/review.routes.js`,
-  `upload/upload.routes.js`, `users/user.routes.js`,
-  `wishlist/wishlist.routes.js` (all beneath `src/modules/`).
+- Feature routers in `src/routes/` register each endpoint and its middleware.
 - Tests: `tests/slidingWindowRateLimiter.test.js`, `loginThrottle.test.js`,
   `loginThrottleController.test.js`, `redisClient.test.js`,
   `redis.integration.test.js`, `setup.js` (all beneath `tests/`).

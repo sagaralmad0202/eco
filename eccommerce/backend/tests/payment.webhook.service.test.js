@@ -11,18 +11,18 @@ jest.mock("../src/lib/prisma", () => ({
   },
 }));
 
-jest.mock("../src/modules/payments/payment.service", () => ({
+jest.mock("../src/services/payment.service", () => ({
   assertGatewayPayment: jest.fn(),
   finalizeCapturedPayment: jest.fn(),
 }));
 
 const prisma = require("../src/lib/prisma");
 const env = require("../src/config/env");
-const paymentService = require("../src/modules/payments/payment.service");
+const paymentService = require("../src/services/payment.service");
 const {
   handleRazorpayWebhook,
   verifyWebhookSignature,
-} = require("../src/modules/payments/payment.webhook.service");
+} = require("../src/services/payment.webhook.service");
 
 function sign(rawBody) {
   return createHmac("sha256", env.RAZORPAY_WEBHOOK_SECRET)

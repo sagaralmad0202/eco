@@ -2,7 +2,6 @@ const {
   get,
   set,
   del,
-  delPattern,
   wrap,
   cacheEventEmitter,
   cacheInspector,

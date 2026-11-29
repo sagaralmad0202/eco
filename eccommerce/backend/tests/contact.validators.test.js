@@ -1,4 +1,4 @@
-const { createContactMessageSchema } = require("../src/modules/contact/contact.validators");
+const { createContactMessageSchema } = require("../src/middleware/validators/contact.validators");
 
 describe("Contact validators", () => {
   describe("createContactMessageSchema", () => {

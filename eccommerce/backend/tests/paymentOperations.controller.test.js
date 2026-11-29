@@ -5,7 +5,7 @@ jest.mock("../src/lib/prisma", () => ({
 const prisma = require("../src/lib/prisma");
 const {
   listWebhookReviewEvents,
-} = require("../src/modules/admin/paymentOperations.controller");
+} = require("../src/controllers/paymentOperations.controller");
 
 function invoke(query) {
   const req = { query };

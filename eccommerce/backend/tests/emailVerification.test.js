@@ -28,7 +28,7 @@ jest.mock("../src/lib/jobQueue", () => ({
 
 const prisma = require("../src/lib/prisma");
 const { enqueue } = require("../src/lib/jobQueue");
-const authService = require("../src/modules/auth/auth.service");
+const authService = require("../src/services/auth.service");
 
 describe("email verification", () => {
   beforeEach(() => jest.clearAllMocks());

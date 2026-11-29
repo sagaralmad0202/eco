@@ -1,7 +1,7 @@
 const {
   addItemSchema,
   productIdParamSchema,
-} = require("../src/modules/wishlist/wishlist.validators");
+} = require("../src/middleware/validators/wishlist.validators");
 
 const PRODUCT_ID = "57e0d023-87fe-4c40-98c4-4b6f93ab1831";
 

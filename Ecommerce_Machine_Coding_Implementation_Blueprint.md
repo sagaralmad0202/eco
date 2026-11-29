@@ -44,10 +44,10 @@ Important evidence:
 
 - Data model: `backend/prisma/schema.prisma`
 - API registration: `backend/src/routes/index.js`
-- Product query validation: `backend/src/modules/products/product.validators.js`
-- Cart routes/services: `backend/src/modules/cart/`
-- Order routes/services: `backend/src/modules/orders/`
-- Payment routes/services: `backend/src/modules/payments/`
+- Product query validation: `backend/src/middleware/validators/product.validators.js`
+- Cart routes/services: `backend/src/routes/cart.routes.js` and `backend/src/services/cart.service.js`
+- Order routes/services: `backend/src/routes/order.routes.js` and `backend/src/services/order.service.js`
+- Payment routes/services: `backend/src/routes/payment.routes.js` and `backend/src/services/payment.service.js`
 
 ## 2. What is incomplete or missing
 
@@ -172,7 +172,7 @@ Recommended boundary:
 - Make catalogue browsing public. At present, home, shop, product and search routes are protected, so a recruiter cannot inspect the project without creating an account. Keep checkout, account, orders and sensitive mutations protected.
 - Connect the mobile search filters and sort to the same real query state as desktop; the current callbacks are no-ops and the selected mobile sort is not applied.
 - Connect the `/shop` pagination and “Show me more” controls to the catalogue request; they currently do not fetch another page.
-- Secure `POST /api/products`; it is currently exposed without authentication or role enforcement in `backend/src/modules/products/product.routes.js`.
+- Secure `POST /api/products`; it is currently exposed without authentication or role enforcement in `backend/src/routes/product.routes.js`.
 - Add request validation and an `ADMIN` role check to every new admin mutation.
 - Remove hard-coded fallback variant UUIDs from `src/context/CartContext.jsx`; require a valid variant from API data or a deliberate default variant.
 - Plan to move refresh credentials out of `localStorage`. Prefer a secure, HTTP-only, SameSite cookie and keep short-lived access state in memory.

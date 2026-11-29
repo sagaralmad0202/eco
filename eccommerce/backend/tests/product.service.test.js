@@ -39,8 +39,8 @@ const mockPrisma = {
 
 jest.mock("../src/lib/prisma", () => mockPrisma);
 
-const productService = require("../src/modules/products/product.service");
-const cartService = require("../src/modules/cart/cart.service");
+const productService = require("../src/services/product.service");
+const cartService = require("../src/services/cart.service");
 
 describe("Product, Variant, Category & Cart Architecture Tests", () => {
   beforeEach(() => {

@@ -88,7 +88,7 @@ describe("Inventory Reservation & Concurrency System", () => {
     };
 
     jest.doMock("../src/lib/prisma", () => mockPrisma);
-    orderService = require("../src/modules/orders/order.service");
+    orderService = require("../src/services/order.service");
     reservationSweep = require("../src/lib/reservationSweep");
   });
 

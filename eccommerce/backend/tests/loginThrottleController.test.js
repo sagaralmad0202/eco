@@ -1,14 +1,14 @@
-jest.mock("../src/modules/auth/auth.service", () => ({ login: jest.fn() }));
-jest.mock("../src/modules/cart/cart.service", () => ({
+jest.mock("../src/services/auth.service", () => ({ login: jest.fn() }));
+jest.mock("../src/services/cart.service", () => ({
   mergeGuestCart: jest.fn(),
 }));
 jest.mock("../src/middleware/loginThrottle", () => ({
   completeLoginAttempt: jest.fn(),
 }));
 
-const authService = require("../src/modules/auth/auth.service");
+const authService = require("../src/services/auth.service");
 const { completeLoginAttempt } = require("../src/middleware/loginThrottle");
-const { login } = require("../src/modules/auth/auth.controller");
+const { login } = require("../src/controllers/auth.controller");
 const ApiError = require("../src/utils/ApiError");
 
 function invokeLogin() {

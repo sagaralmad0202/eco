@@ -6,7 +6,7 @@
 // replays, or user double-clicks.
 //
 // Usage:
-//   const { idempotency } = require("../../middleware/idempotency");
+//   const { idempotency } = require("../middleware/idempotency");
 //   router.post("/", authenticate, idempotency(), validate(schema), ctrl.create);
 //
 // The middleware:
