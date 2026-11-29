@@ -1,73 +1,39 @@
-import { Platform, StyleSheet, Text, type TextProps } from 'react-native';
+import { StyleSheet } from 'react-native';
 
-import { Fonts, ThemeColor } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { Text, type TextProps } from '@/components/ui/text';
+import type { ThemeColor } from '@/constants/theme';
+import { monoFontFamily, type TypographyVariant } from '@/theme';
 
-export type ThemedTextProps = TextProps & {
+export type ThemedTextProps = Omit<TextProps, 'variant' | 'tone'> & {
   type?: 'default' | 'title' | 'small' | 'smallBold' | 'subtitle' | 'link' | 'linkPrimary' | 'code';
   themeColor?: ThemeColor;
 };
 
-export function ThemedText({ style, type = 'default', themeColor, ...rest }: ThemedTextProps) {
-  const theme = useTheme();
+const VARIANT: Record<NonNullable<ThemedTextProps['type']>, TypographyVariant> = {
+  default: 'bodyLarge',
+  title: 'displayLarge',
+  subtitle: 'display',
+  small: 'body',
+  smallBold: 'body',
+  link: 'body',
+  linkPrimary: 'body',
+  code: 'caption',
+};
 
+/** @deprecated Template-era wrapper — use `Text` from `@/components/ui/text`. */
+export function ThemedText({ style, type = 'default', themeColor, ...rest }: ThemedTextProps) {
   return (
     <Text
-      style={[
-        { color: theme[themeColor ?? 'text'] },
-        type === 'default' && styles.default,
-        type === 'title' && styles.title,
-        type === 'small' && styles.small,
-        type === 'smallBold' && styles.smallBold,
-        type === 'subtitle' && styles.subtitle,
-        type === 'link' && styles.link,
-        type === 'linkPrimary' && styles.linkPrimary,
-        type === 'code' && styles.code,
-        style,
-      ]}
+      variant={VARIANT[type]}
+      tone={type === 'linkPrimary' ? 'accent' : themeColor === 'textSecondary' ? 'secondary' : 'primary'}
+      weight={type === 'smallBold' ? 'semibold' : undefined}
+      style={[type === 'link' && styles.link, type === 'code' && styles.code, style]}
       {...rest}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  small: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: 500,
-  },
-  smallBold: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: 700,
-  },
-  default: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: 500,
-  },
-  title: {
-    fontSize: 48,
-    fontWeight: 600,
-    lineHeight: 52,
-  },
-  subtitle: {
-    fontSize: 32,
-    lineHeight: 44,
-    fontWeight: 600,
-  },
-  link: {
-    lineHeight: 30,
-    fontSize: 14,
-  },
-  linkPrimary: {
-    lineHeight: 30,
-    fontSize: 14,
-    color: '#3c87f7',
-  },
-  code: {
-    fontFamily: Fonts.mono,
-    fontWeight: Platform.select({ android: 700 }) ?? 500,
-    fontSize: 12,
-  },
+  link: { textDecorationLine: 'underline' },
+  code: { fontFamily: monoFontFamily },
 });

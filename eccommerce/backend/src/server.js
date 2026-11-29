@@ -8,6 +8,7 @@ const { startReservationSweeper } = require("./lib/reservationSweep");
 const { startIdempotencyCleanup } = require("./lib/idempotencyCleanup");
 const { startQueue, stopQueue, registerWorker } = require("./lib/jobQueue");
 const { registerEmailWorker } = require("./workers/emailWorker");
+const { startDevTunnel } = require("./lib/devTunnel");
 
 async function start() {
   // Connect before accepting traffic, so a bad DATABASE_URL fails loudly
@@ -53,6 +54,10 @@ async function start() {
       `Server listening on http://localhost:${env.PORT}`,
     );
   });
+
+  // Dev only (NGROK_* set): public HTTPS address for phone Google sign-in.
+  // Not awaited — the API is already serving while the tunnel connects.
+  const devTunnel = startDevTunnel();
 
   const stopTokenCleanup = startTokenCleanup();
   const stopReservationSweeper = startReservationSweeper();
@@ -101,7 +106,12 @@ async function start() {
 
     server.close(async () => {
       try {
-        await Promise.allSettled([stopQueue(), prisma.$disconnect(), closeRedis()]);
+        await Promise.allSettled([
+          stopQueue(),
+          prisma.$disconnect(),
+          closeRedis(),
+          devTunnel.then((close) => close()),
+        ]);
         logger.info("Closed cleanly");
       } catch (err) {
         logger.error({ err }, "Error during disconnect");

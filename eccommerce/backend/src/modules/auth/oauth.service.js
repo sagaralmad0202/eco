@@ -26,8 +26,8 @@ function randomToken() {
 // the provider; only its SHA-256 is stored, so a leaked database does not
 // contain a state an attacker could replay against a pending login. Consumed
 // on use — a state that works twice is a state that can be replayed.
-async function createState(providerName, returnUrl) {
-  const { url, state, codeVerifier } = buildAuthorizationUrl(providerName, returnUrl);
+async function createState(providerName, returnUrl, redirectUri) {
+  const { url, state, codeVerifier } = buildAuthorizationUrl(providerName, returnUrl, redirectUri);
 
   await prisma.oAuthState.create({
     data: {
@@ -246,7 +246,7 @@ async function consumeExchangeCode(rawCode, { issueTokens }) {
 
 // Full callback leg: validate state, exchange the code, fetch the profile,
 // resolve the user. Returns the user; the controller turns it into a session.
-async function handleCallback(providerName, { code, state }) {
+async function handleCallback(providerName, { code, state, redirectUri }) {
   if (!code) {
     // Includes the user pressing "deny" at the provider — the provider comes
     // back with error=access_denied and no code.
@@ -258,7 +258,7 @@ async function handleCallback(providerName, { code, state }) {
 
   const { codeVerifier } = await consumeState(providerName, state);
 
-  const tokenResponse = await exchangeCode(providerName, { code, codeVerifier });
+  const tokenResponse = await exchangeCode(providerName, { code, codeVerifier, redirectUri });
   const profile = await fetchProfile(providerName, tokenResponse);
 
   return resolveOAuthUser({ provider: providerName, profile });

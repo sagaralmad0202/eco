@@ -1,19 +1,24 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import {
-  Image,
   Modal,
   ScrollView,
   StyleSheet,
-  Text,
-  TouchableOpacity,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
+import { Text } from '@/components/ui/text';
+import { Touchable } from '@/components/ui/touchable';
+import { FadeImage } from '@/components/ui/fade-image';
 import { Card } from '@ant-design/react-native';
 import { ThemeContext } from '@ant-design/react-native/lib/style';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { darkColors, font, haptics, typography, useAppTheme } from '@/theme';
+
+/** The photo viewer is always dark, whatever the app's colour scheme. */
+const VIEWER = darkColors;
 
 function GalleryImage({
   uri,
@@ -30,14 +35,14 @@ function GalleryImage({
   if (!uri || failed) {
     return (
       <View style={styles.placeholder}>
-        <Ionicons name="image-outline" size={thumbnail ? 18 : 32} color={expanded ? "#FFFFFF" : ui.color_text_caption} />
-        {!thumbnail && <Text style={{ color: expanded ? "#FFFFFF" : ui.color_text_caption }}>Image unavailable</Text>}
+        <Ionicons name="image-outline" size={thumbnail ? 18 : 32} color={expanded ? VIEWER.icon.secondary : ui.color_text_caption} />
+        {!thumbnail && <Text variant="bodySmall" style={{ color: expanded ? VIEWER.text.secondary : ui.color_text_caption }}>Image unavailable</Text>}
       </View>
     );
   }
 
   return (
-    <Image
+    <FadeImage
       source={{ uri }}
       style={styles.image}
       resizeMode={expanded ? 'contain' : 'cover'}
@@ -57,6 +62,8 @@ export default function ProductGallery({
   tag?: string | null;
 }) {
   const ui = useContext(ThemeContext);
+  const { colors } = useAppTheme();
+  const badgeColors = { backgroundColor: colors.surface.default, color: colors.text.primary };
   const [width, setWidth] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
   const [preview, setPreview] = useState<string>();
@@ -85,7 +92,7 @@ export default function ProductGallery({
   return (
     <View style={styles.gallery}>
       <Card style={{ borderRadius: ui.radius_lg, overflow: 'hidden', paddingBottom: 0 }}>
-        <View style={styles.stage} onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
+        <View style={[styles.stage, { backgroundColor: colors.surface.muted }]} onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
           {width > 0 && (
             <ScrollView
               ref={slides}
@@ -97,24 +104,25 @@ export default function ProductGallery({
               style={StyleSheet.absoluteFill}
             >
               {(images.length ? images : [undefined]).map((uri, index) => (
-                <TouchableOpacity
+                <Touchable
                   key={`${uri}-${index}`}
                   style={[styles.slide, { width }]}
                   onPress={() => setPreview(uri)}
                   disabled={!uri}
                   activeOpacity={0.94}
+                  scaleTo={1}
                   accessibilityRole={uri ? 'button' : undefined}
                   accessibilityLabel={uri ? `Enlarge photo ${index + 1} of ${productName}` : undefined}
                 >
                   <GalleryImage uri={uri} />
-                </TouchableOpacity>
+                </Touchable>
               ))}
             </ScrollView>
           )}
           <View pointerEvents="none" style={styles.overlays}>
-            {badge ? <Text style={[styles.badge, styles.tag]}>{badge}</Text> : <View />}
+            {badge ? <Text style={[styles.badge, styles.tag, badgeColors]}>{badge}</Text> : <View />}
             {hasPhotos && (
-              <Text style={styles.badge} accessibilityLabel={`Photo ${activeIndex + 1} of ${images.length}`}>
+              <Text style={[styles.badge, badgeColors]} accessibilityLabel={`Photo ${activeIndex + 1} of ${images.length}`}>
                 {activeIndex + 1} / {images.length}
               </Text>
             )}
@@ -129,33 +137,34 @@ export default function ProductGallery({
           contentContainerStyle={styles.thumbnails}
         >
           {images.map((uri, index) => (
-            <TouchableOpacity
+            <Touchable
               key={`${uri}-${index}`}
               accessibilityRole="button"
               accessibilityLabel={`Show photo ${index + 1}`}
               accessibilityState={{ selected: activeIndex === index }}
               activeOpacity={0.8}
-              style={[styles.thumbnail, { borderColor: activeIndex === index ? ui.brand_primary : ui.border_color_base }]}
+              style={[styles.thumbnail, { backgroundColor: colors.surface.muted, borderColor: activeIndex === index ? colors.border.focus : colors.border.default }]}
               onPress={() => {
+                if (activeIndex !== index) haptics.selection();
                 selectImage(index);
                 slides.current?.scrollTo({ x: index * width, animated: false });
               }}
             >
               <GalleryImage uri={uri} thumbnail />
-            </TouchableOpacity>
+            </Touchable>
           ))}
         </ScrollView>
       )}
       <Modal visible={!!preview} animationType="fade" onRequestClose={() => setPreview(undefined)}>
         <SafeAreaView style={styles.fullscreen}>
-          <TouchableOpacity
+          <Touchable
             accessibilityRole="button"
             accessibilityLabel="Close photo preview"
             style={styles.closePhoto}
             onPress={() => setPreview(undefined)}
           >
-            <Ionicons name="close" size={24} color="#fff" />
-          </TouchableOpacity>
+            <Ionicons name="close" size={24} color={VIEWER.icon.primary} />
+          </Touchable>
           <View style={styles.previewFrame}>
             {preview && <GalleryImage key={preview} uri={preview} expanded />}
           </View>
@@ -167,7 +176,7 @@ export default function ProductGallery({
 
 const styles = StyleSheet.create({
   gallery: { gap: 12 },
-  stage: { aspectRatio: 1.12, backgroundColor: '#F1F1F1' },
+  stage: { aspectRatio: 1.12 },
   slide: { height: '100%' },
   image: { width: '100%', height: '100%' },
   placeholder: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 8 },
@@ -182,14 +191,11 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   badge: {
+    ...typography.labelSmall,
+    ...font('semibold'),
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 8,
-    backgroundColor: '#FFFFFF',
-    color: '#272727',
-    fontSize: 11,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
   },
   tag: { textTransform: 'uppercase', letterSpacing: 0.7, flexShrink: 1 },
   thumbnails: { gap: 8 },
@@ -199,9 +205,8 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 2,
     overflow: 'hidden',
-    backgroundColor: '#F1F1F1',
   },
-  fullscreen: { flex: 1, backgroundColor: '#151515' },
+  fullscreen: { flex: 1, backgroundColor: VIEWER.background.canvas },
   previewFrame: { flex: 1, padding: 12 },
   closePhoto: {
     alignSelf: 'flex-end',
@@ -209,7 +214,7 @@ const styles = StyleSheet.create({
     height: 44,
     margin: 12,
     borderRadius: 22,
-    backgroundColor: '#333333',
+    backgroundColor: VIEWER.surface.raised,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 1,

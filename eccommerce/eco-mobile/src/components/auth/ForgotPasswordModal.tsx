@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { Ionicons } from '@expo/vector-icons';
 
-import { useTheme } from '@/hooks/use-theme';
+import { haptics, typography, useAppTheme } from '@/theme';
 import { authApi } from '@/services/auth-api';
 import { AuthButton, AuthError, AuthField, AuthModalShell } from './AuthUI';
 
@@ -15,8 +16,7 @@ type ForgotPasswordModalProps = {
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function ForgotPasswordModal({ visible, initialEmail, onClose }: ForgotPasswordModalProps) {
-  const theme = useTheme();
-  const isLight = theme.background === '#F8F7F4';
+  const { colors } = useAppTheme();
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +46,7 @@ export function ForgotPasswordModal({ visible, initialEmail, onClose }: ForgotPa
     try {
       const response = await authApi.forgotPassword(cleanEmail);
       setSent(true);
+      haptics.success();
       setSentMessage(
         response.message ||
           'If an account exists for that email, a reset link is on its way. Check your inbox and spam folder.'
@@ -65,14 +66,14 @@ export function ForgotPasswordModal({ visible, initialEmail, onClose }: ForgotPa
     <AuthModalShell visible={visible} onClose={onClose}>
       {sent ? (
         <>
-          <View style={[styles.iconWrap, isLight ? styles.successIconWrap : styles.successIconWrapDark]}>
-            <Ionicons name="checkmark" size={24} color={isLight ? '#15803D' : '#4ADE80'} />
+          <View style={[styles.iconWrap, { backgroundColor: colors.status.success.surface }]}>
+            <Ionicons name="checkmark" size={24} color={colors.status.success.text} />
           </View>
-          <Text style={[styles.title, { color: theme.text }]}>Check your inbox</Text>
-          <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
+          <Text style={[styles.title, { color: colors.text.primary }]}>Check your inbox</Text>
+          <Text style={[styles.subtitle, { color: colors.text.secondary }]}>
             {sentMessage}
           </Text>
-          <Text style={[styles.finePrint, { color: theme.textSecondary }]}>
+          <Text style={[styles.finePrint, { color: colors.text.secondary }]}>
             The link expires in 30 minutes and can only be used once.
           </Text>
           <View style={styles.action}>
@@ -81,11 +82,11 @@ export function ForgotPasswordModal({ visible, initialEmail, onClose }: ForgotPa
         </>
       ) : (
         <>
-          <View style={[styles.iconWrap, { backgroundColor: isLight ? 'rgba(17,17,17,0.06)' : 'rgba(255,255,255,0.08)' }]}>
-            <Ionicons name="key-outline" size={23} color={theme.text} />
+          <View style={[styles.iconWrap, { backgroundColor: colors.surface.muted }]}>
+            <Ionicons name="key-outline" size={23} color={colors.text.primary} />
           </View>
-          <Text style={[styles.title, { color: theme.text }]}>Forgot password?</Text>
-          <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
+          <Text style={[styles.title, { color: colors.text.primary }]}>Forgot password?</Text>
+          <Text style={[styles.subtitle, { color: colors.text.secondary }]}>
             Enter the email linked to your account and we&apos;ll send a reset link.
           </Text>
 
@@ -132,29 +133,18 @@ const styles = StyleSheet.create({
     marginTop: 6,
     marginBottom: 14,
   },
-  successIconWrap: {
-    backgroundColor: '#DCFCE7',
-  },
-  successIconWrapDark: {
-    backgroundColor: '#14351F',
-  },
   title: {
-    fontSize: 21,
-    lineHeight: 27,
-    fontWeight: '700',
-    letterSpacing: -0.4,
+    ...typography.titleLarge,
     textAlign: 'center',
   },
   subtitle: {
-    fontSize: 13,
-    lineHeight: 19,
+    ...typography.bodySmall,
     textAlign: 'center',
     marginTop: 6,
     marginBottom: 20,
   },
   finePrint: {
-    fontSize: 11.5,
-    lineHeight: 16,
+    ...typography.caption,
     textAlign: 'center',
     marginTop: -10,
     marginBottom: 20,

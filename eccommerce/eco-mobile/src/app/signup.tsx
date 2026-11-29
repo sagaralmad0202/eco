@@ -7,18 +7,17 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
   useWindowDimensions,
   View,
 } from 'react-native';
+import { Text, TextInput } from '@/components/ui/text';
+import { Touchable } from '@/components/ui/touchable';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
-import { useTheme } from '@/hooks/use-theme';
+import { font, typography, useAppTheme } from '@/theme';
 import { useAuth } from '@/context/auth-context';
 import { useGoogleAuth } from '@/hooks/use-google-auth';
 import { useNativeGoogleAuth } from '@/hooks/use-native-google-auth';
@@ -31,11 +30,10 @@ import {
 export default function SignUpScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ email?: string }>();
-  const theme = useTheme();
+  const { colors, isDark } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const isShort = windowHeight < 900;
-  const isLight = theme.background === '#F8F7F4';
   const { signup, isLoading } = useAuth();
   const { isGoogleLoading, signInWithGoogle: signInWithWebGoogle } = useGoogleAuth();
   const nativeGoogle = useNativeGoogleAuth();
@@ -144,8 +142,8 @@ export default function SignUpScreen() {
   };
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.background }]}>
-      <StatusBar style={isLight ? 'dark' : 'light'} />
+    <View style={[styles.root, { backgroundColor: colors.background.canvas }]}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
 
       <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
         <KeyboardAvoidingView
@@ -165,15 +163,15 @@ export default function SignUpScreen() {
                   styles.heroPanel,
                   isShort && styles.heroPanelShort,
                   {
-                    backgroundColor: isLight ? '#EDF2EC' : '#161D18',
-                    borderColor: isLight ? '#E1E8DF' : '#273129',
+                    backgroundColor: colors.surface.sage,
+                    borderColor: colors.accent.border,
                   },
                 ]}
               >
                 <View
                   style={[
                     styles.heroGlow,
-                    { backgroundColor: isLight ? '#F6EAD5' : '#223029' },
+                    { backgroundColor: colors.surface.sand },
                   ]}
                 />
                 <Image
@@ -187,11 +185,11 @@ export default function SignUpScreen() {
               <View style={[styles.headingBlock, isShort && styles.headingBlockShort]}>
                 <Text
                   accessibilityRole="header"
-                  style={[styles.title, isShort && styles.titleShort, { color: theme.text }]}
+                  style={[styles.title, isShort && styles.titleShort, { color: colors.text.primary }]}
                 >
                   Create your account
                 </Text>
-                <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
+                <Text style={[styles.subtitle, { color: colors.text.secondary }]}>
                   Save favourites and check out in a heartbeat.
                 </Text>
               </View>
@@ -277,7 +275,7 @@ export default function SignUpScreen() {
                   onSubmitEditing={handleSubmit}
                 />
 
-                <TouchableOpacity
+                <Touchable
                   onPress={handleSubmit}
                   disabled={isLoading || googleLoading}
                   activeOpacity={0.9}
@@ -288,34 +286,34 @@ export default function SignUpScreen() {
                     styles.primaryButton,
                     isShort && styles.primaryButtonShort,
                     {
-                      backgroundColor: isLight ? '#163A5F' : '#AFCBE5',
-                      shadowColor: isLight ? '#163A5F' : '#000000',
+                      backgroundColor: colors.action.primary,
+                      shadowColor: colors.shadow,
                       opacity: isLoading || googleLoading ? 0.62 : 1,
                     },
                   ]}
                 >
                   {isLoading ? (
-                    <ActivityIndicator size="small" color={isLight ? '#FFFFFF' : '#0B1E2E'} />
+                    <ActivityIndicator size="small" color={colors.action.onPrimary} />
                   ) : (
                     <>
-                      <Text style={[styles.primaryLabel, { color: isLight ? '#FFFFFF' : '#0B1E2E' }]}>
+                      <Text style={[styles.primaryLabel, { color: colors.action.onPrimary }]}>
                         Create account
                       </Text>
                       <View
                         style={[
                           styles.primaryIcon,
-                          { backgroundColor: isLight ? 'rgba(255, 255, 255, 0.14)' : 'rgba(11, 30, 46, 0.12)' },
+                          { backgroundColor: `${colors.action.onPrimary}24` },
                         ]}
                       >
                         <Ionicons
                           name="arrow-forward"
                           size={16}
-                          color={isLight ? '#FFFFFF' : '#0B1E2E'}
+                          color={colors.action.onPrimary}
                         />
                       </View>
                     </>
                   )}
-                </TouchableOpacity>
+                </Touchable>
               </View>
 
               <View
@@ -323,9 +321,9 @@ export default function SignUpScreen() {
                 accessibilityElementsHidden
                 importantForAccessibility="no"
               >
-                <View style={[styles.rule, { backgroundColor: isLight ? '#E1DED6' : '#2A2C2F' }]} />
-                <Text style={[styles.dividerText, { color: theme.textSecondary }]}>OR CONTINUE WITH</Text>
-                <View style={[styles.rule, { backgroundColor: isLight ? '#E1DED6' : '#2A2C2F' }]} />
+                <View style={[styles.rule, { backgroundColor: colors.border.default }]} />
+                <Text style={[styles.dividerText, { color: colors.text.secondary }]}>OR CONTINUE WITH</Text>
+                <View style={[styles.rule, { backgroundColor: colors.border.default }]} />
               </View>
 
               <GoogleButton
@@ -336,20 +334,20 @@ export default function SignUpScreen() {
               />
 
               <View style={[styles.footer, isShort && styles.footerShort]}>
-                <Text style={[styles.footerPrompt, { color: theme.textSecondary }]}>
+                <Text style={[styles.footerPrompt, { color: colors.text.secondary }]}>
                   Already have an account?
                 </Text>
-                <TouchableOpacity
+                <Touchable
                   onPress={handleGoToLogin}
                   activeOpacity={0.7}
                   hitSlop={10}
                   accessibilityRole="button"
                   accessibilityLabel="Sign in to your account"
                 >
-                  <Text style={[styles.footerAction, { color: isLight ? '#163A5F' : '#AFCBE5' }]}>
+                  <Text style={[styles.footerAction, { color: colors.action.primary }]}>
                     Sign in
                   </Text>
-                </TouchableOpacity>
+                </Touchable>
               </View>
             </View>
           </ScrollView>
@@ -357,22 +355,22 @@ export default function SignUpScreen() {
       </SafeAreaView>
 
       <View style={[styles.floatingBackWrap, { top: insets.top + 8 }]} pointerEvents="box-none">
-        <TouchableOpacity
+        <Touchable
           onPress={goBack}
           activeOpacity={0.7}
           hitSlop={10}
           style={[
             styles.backButton,
             {
-              backgroundColor: isLight ? 'rgba(255, 255, 255, 0.92)' : 'rgba(28, 30, 33, 0.92)',
-              borderColor: isLight ? '#E7E4DC' : '#2D2D30',
+              backgroundColor: colors.overlay.glass,
+              borderColor: colors.border.default,
             },
           ]}
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <Ionicons name="arrow-back" size={18} color={theme.text} />
-        </TouchableOpacity>
+          <Ionicons name="arrow-back" size={18} color={colors.text.primary} />
+        </Touchable>
       </View>
 
       <View
@@ -380,16 +378,16 @@ export default function SignUpScreen() {
           styles.brandPill,
           {
             top: insets.top + 8,
-            backgroundColor: isLight ? 'rgba(255, 255, 255, 0.88)' : 'rgba(28, 30, 33, 0.88)',
-            borderColor: isLight ? '#E7E4DC' : '#2D2D30',
+            backgroundColor: colors.overlay.glass,
+            borderColor: colors.border.default,
           },
         ]}
         pointerEvents="none"
       >
-        <View style={[styles.brandMark, { backgroundColor: isLight ? '#163A5F' : '#AFCBE5' }]}>
-          <Ionicons name="leaf" size={10} color={isLight ? '#F8F7F4' : '#0B1E2E'} />
+        <View style={[styles.brandMark, { backgroundColor: colors.action.primary }]}>
+          <Ionicons name="leaf" size={10} color={colors.action.onPrimary} />
         </View>
-        <Text style={[styles.brandText, { color: theme.text }]}>eco</Text>
+        <Text maxFontSizeMultiplier={1} style={[styles.brandText, { color: colors.text.primary }]}>eco</Text>
       </View>
     </View>
   );
@@ -433,9 +431,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   brandText: {
-    fontSize: 19,
-    fontWeight: '700',
-    letterSpacing: -0.5,
+    ...font('bold'),
+    fontSize: 20,
+    lineHeight: 26,
+    letterSpacing: -0.7,
   },
 
   scrollContent: {
@@ -488,18 +487,13 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   title: {
-    fontSize: 30,
-    lineHeight: 36,
-    fontWeight: '700',
-    letterSpacing: -1,
+    ...typography.display,
   },
   titleShort: {
-    fontSize: 27,
-    lineHeight: 32,
+    ...typography.headline,
   },
   subtitle: {
-    fontSize: 13.5,
-    lineHeight: 19,
+    ...typography.bodySmall,
     marginTop: 5,
     maxWidth: 360,
   },
@@ -526,9 +520,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   primaryLabel: {
-    fontSize: 15.5,
-    fontWeight: '600',
-    letterSpacing: 0.1,
+    ...typography.labelLarge,
   },
   primaryIcon: {
     position: 'absolute',
@@ -556,10 +548,7 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
   },
   dividerText: {
-    fontSize: 9,
-    lineHeight: 13,
-    fontWeight: '700',
-    letterSpacing: 1.4,
+    ...typography.overline,
   },
   googleButton: {
     height: 50,
@@ -581,12 +570,10 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   footerPrompt: {
-    fontSize: 13,
-    lineHeight: 19,
+    ...typography.bodySmall,
   },
   footerAction: {
-    fontSize: 13,
-    lineHeight: 19,
-    fontWeight: '700',
+    ...typography.bodySmall,
+    ...font('semibold'),
   },
 });

@@ -1,23 +1,40 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
+import { Text } from '@/components/ui/text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, Button, Card, Toast } from '@ant-design/react-native';
-import { ThemeProvider as AntThemeProvider } from '@ant-design/react-native/lib/style';
+import { Card, Toast } from '@ant-design/react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { ScreenHeader } from '@/components/screen-header';
+import { Button } from '@/components/ui/button';
+import { Reveal, staggerDelay } from '@/components/ui/motion';
+import { Bone, Skeleton } from '@/components/ui/skeleton';
 import { useStorefrontTheme } from '@/hooks/use-storefront-theme';
-import { useTheme } from '@/hooks/use-theme';
+import { duration, easing, font, haptics, typography, useAppTheme } from '@/theme';
 import { checkoutApi, type OrderDetail } from '@/services/checkout-api';
-import { downloadOrderInvoice } from '@/utils/download-order-invoice';
+import { InvoicePrintSheet, type PrintStage } from '@/components/orders/invoice-print-sheet';
+import {
+  deliverOrderInvoice,
+  discardPreparedInvoice,
+  prepareOrderInvoice,
+  type PreparedInvoice,
+} from '@/utils/download-order-invoice';
 import { displayOrderStatus, formatOrderDate, formatOrderMoney, orderPayment, orderShippingLines } from '@/utils/order-display';
 
 type StorefrontTheme = ReturnType<typeof useStorefrontTheme>;
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 const trackingSteps = ['Placed', 'Preparing', 'Shipped', 'Delivered'];
+
+/** How long "Invoice ready" shows before the share sheet / folder picker opens. */
+const INVOICE_READY_HOLD_MS = 650;
+/** How long "Saved to your device" shows (Android) before the sheet closes. */
+const INVOICE_SAVED_HOLD_MS = 1000;
+const INVOICE_SHEET_FADE_MS = 280;
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const orderStates: Record<string, { title: string; step: number | null; icon: IconName }> = {
   PENDING: { title: 'Payment pending', step: 0, icon: 'time-outline' },
   CONFIRMED: { title: 'Order confirmed', step: 1, icon: 'checkmark-circle-outline' },
@@ -97,13 +114,33 @@ function OrderProgress({ activeStep, ui, trackColor, surface }: {
   trackColor: string;
   surface: string;
 }) {
+  // The rail fills to the current step once the card is in, and the current step breathes
+  // softly while the order is still on its way. Both hold still under Reduce Motion.
+  const live = activeStep < trackingSteps.length - 1;
+  const fill = useSharedValue(0);
+  const pulse = useSharedValue(0);
+  useEffect(() => {
+    fill.value = withDelay(duration.normal, withTiming(1, { duration: duration.slower + 200, easing: easing.standard, reduceMotion: ReduceMotion.System }));
+    if (live) {
+      pulse.value = withDelay(
+        duration.slower,
+        withRepeat(withTiming(1, { duration: 1600, easing: Easing.out(Easing.quad) }), -1, false, undefined, ReduceMotion.System),
+      );
+    }
+  }, [fill, pulse, live, activeStep]);
+  const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }));
+  const pulseStyle = useAnimatedStyle(() => ({
+    opacity: 0.35 * (1 - pulse.value),
+    transform: [{ scale: 1 + 0.9 * pulse.value }],
+  }));
+
   return (
     <View style={styles.tracking} accessible accessibilityLabel={`Order progress, ${trackingSteps[activeStep]}, step ${activeStep + 1} of 4`}>
       <View style={[styles.trackingRail, { backgroundColor: trackColor }]}>
-        <View style={[styles.completedRail, {
+        <Animated.View style={[styles.completedRail, {
           width: `${(activeStep / (trackingSteps.length - 1)) * 100}%`,
           backgroundColor: ui.brand_primary,
-        }]} />
+        }, fillStyle]} />
       </View>
       {trackingSteps.map((label, index) => {
         const complete = index < activeStep;
@@ -114,6 +151,9 @@ function OrderProgress({ activeStep, ui, trackColor, surface }: {
               backgroundColor: complete || active ? ui.brand_primary : surface,
               borderColor: complete || active ? ui.brand_primary : trackColor,
             }]}>
+              {active && live && (
+                <Animated.View pointerEvents="none" style={[styles.stepPulse, { backgroundColor: ui.brand_primary }, pulseStyle]} />
+              )}
               {complete && <Ionicons name="checkmark" size={12} color={ui.color_text_base_inverse} />}
               {active && <View style={[styles.currentDot, { backgroundColor: ui.color_text_base_inverse }]} />}
             </View>
@@ -129,6 +169,70 @@ function OrderProgress({ activeStep, ui, trackColor, surface }: {
   );
 }
 
+/**
+ * Placeholder for an order: the status hero with its four tracking steps, then the items
+ * and summary cards, laid out like the real page so nothing jumps when it loads.
+ */
+function OrderDetailSkeleton({ ui }: { ui: StorefrontTheme }) {
+  const card = {
+    borderWidth: 1,
+    backgroundColor: ui.fill_base,
+    borderColor: ui.border_color_base,
+    borderRadius: ui.radius_md,
+  };
+
+  return (
+    <Skeleton label="Loading order details" style={styles.content}>
+      <View style={[styles.hero, card, { borderRadius: ui.radius_lg }]}>
+        <View style={styles.heroHeading}>
+          <View style={[styles.heroCopy, styles.boneStack]}>
+            <Bone width="62%" height={28} />
+            <Bone width="46%" height={12} />
+            <Bone width="34%" height={12} />
+          </View>
+          <Bone width={46} height={46} round />
+        </View>
+        <View style={styles.tracking}>
+          {trackingSteps.map((label) => (
+            <View key={label} style={styles.trackingStep}>
+              <Bone width={22} height={22} round />
+              <Bone width={44} height={10} />
+            </View>
+          ))}
+        </View>
+      </View>
+
+      <View style={[styles.cardBody, card]}>
+        <View style={styles.cardHeader}>
+          <Bone width={34} height={34} radius={ui.radius_sm} />
+          <Bone width="48%" height={16} />
+        </View>
+        <View style={[styles.itemRow, { borderTopColor: ui.border_color_base }]}>
+          <Bone width={66} height={77} radius={ui.radius_sm} />
+          <View style={[styles.itemCopy, styles.boneStack]}>
+            <Bone width="70%" height={16} />
+            <Bone width="44%" height={12} />
+            <Bone width="30%" height={12} />
+          </View>
+        </View>
+      </View>
+
+      <View style={[styles.cardBody, card]}>
+        <View style={styles.cardHeader}>
+          <Bone width={34} height={34} radius={ui.radius_sm} />
+          <Bone width="40%" height={16} />
+        </View>
+        {[0, 1, 2, 3].map((row) => (
+          <View key={row} style={styles.detailRow}>
+            <Bone width="30%" height={14} />
+            <Bone width="22%" height={row === 3 ? 18 : 14} />
+          </View>
+        ))}
+      </View>
+    </Skeleton>
+  );
+}
+
 export default function OrderDetailScreen() {
   const { orderId } = useLocalSearchParams<{ orderId?: string }>();
   const id = Array.isArray(orderId) ? orderId[0] : orderId;
@@ -137,15 +241,15 @@ export default function OrderDetailScreen() {
 
 function OrderDetailContent({ orderId }: { orderId?: string }) {
   const router = useRouter();
-  const theme = useTheme();
+  const { colors, isDark } = useAppTheme();
   const ui = useStorefrontTheme();
-  const { fontScale } = useWindowDimensions();
-  const isLight = theme.background === '#F8F7F4';
   const invoiceLock = useRef(false);
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [isPreparing, setIsPreparing] = useState(false);
+  const [printStage, setPrintStage] = useState<PrintStage | null>(null);
+  const markPrinted = useRef<() => void>(() => {});
   const payment = order ? orderPayment(order) : null;
   const downloadLabel = payment?.hasInvoice ? 'Download invoice PDF' : 'Download order summary';
 
@@ -171,16 +275,42 @@ function OrderDetailContent({ orderId }: { orderId?: string }) {
     else router.replace('/orders');
   }
 
+  /**
+   * The bill prints on screen while the PDF renders behind it; once both are done the
+   * shopper sees "Invoice ready", then the share sheet (iOS) or folder picker (Android).
+   */
   async function downloadInvoice() {
     if (!order || invoiceLock.current) return;
     invoiceLock.current = true;
     setIsPreparing(true);
+    haptics.light();
+    const printed = new Promise<void>((resolve) => {
+      markPrinted.current = resolve;
+    });
+    setPrintStage('printing');
+
+    let pending: PreparedInvoice | undefined;
     try {
-      const result = await downloadOrderInvoice(order);
-      if (result === 'saved') Toast.success('PDF saved', 2);
+      const [file] = await Promise.all([prepareOrderInvoice(order), printed]);
+      pending = file;
+      haptics.success();
+      setPrintStage('ready');
+      await pause(INVOICE_READY_HOLD_MS);
+
+      pending = undefined; // delivery removes the file itself
+      const result = await deliverOrderInvoice(file);
+      if (result === 'saved') {
+        setPrintStage('saved');
+        await pause(INVOICE_SAVED_HOLD_MS);
+      }
+      setPrintStage(null);
     } catch (downloadError: unknown) {
+      setPrintStage(null);
+      haptics.error();
+      await pause(INVOICE_SHEET_FADE_MS); // let the sheet fade so the message isn't hidden behind it
       Toast.fail(downloadError instanceof Error ? downloadError.message : 'Could not download the PDF.', 3);
     } finally {
+      if (pending) void discardPreparedInvoice(pending);
       invoiceLock.current = false;
       setIsPreparing(false);
     }
@@ -191,14 +321,13 @@ function OrderDetailContent({ orderId }: { orderId?: string }) {
     step: null,
     icon: 'receipt-outline' as const,
   } : null;
-  const heroSurface = isLight ? '#F7F0EA' : '#2C2520';
-  const trackColor = isLight ? '#D9D1C8' : '#60544C';
+  const heroSurface = colors.surface.sand;
+  const trackColor = colors.border.strong;
   const money = (value: string) => formatOrderMoney(value, order?.currency ?? 'INR');
 
   return (
-    <AntThemeProvider value={ui}>
-      <SafeAreaView edges={['top', 'left', 'right']} style={[styles.safeArea, { backgroundColor: theme.background }]}>
-        <StatusBar style={isLight ? 'dark' : 'light'} />
+    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.safeArea, { backgroundColor: colors.background.canvas }]}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
         <View style={styles.page}>
           <ScreenHeader
             title="Order details"
@@ -220,9 +349,7 @@ function OrderDetailContent({ orderId }: { orderId?: string }) {
               <Text style={[styles.sectionTitle, { color: ui.color_text_base }]}>Order unavailable</Text>
               <Text style={[styles.stateMessage, { color: ui.color_text_caption }]}>{error}</Text>
               {orderId && (
-                <Button type="primary" onPress={() => { setError(''); setAttempt(attempt + 1); }} style={styles.retryButton}>
-                  Try again
-                </Button>
+                <Button title="Try again" size="md" onPress={() => { setError(''); setAttempt(attempt + 1); }} style={styles.retryButton} />
               )}
             </View>
           ) : order && state && payment ? (
@@ -232,6 +359,7 @@ function OrderDetailContent({ orderId }: { orderId?: string }) {
                 showsVerticalScrollIndicator={false}
                 style={styles.scroll}
               >
+                <Reveal>
                 <View style={[styles.hero, { backgroundColor: heroSurface, borderRadius: ui.radius_lg }]}>
                   <View style={styles.heroHeading}>
                     <View style={styles.heroCopy}>
@@ -249,7 +377,9 @@ function OrderDetailContent({ orderId }: { orderId?: string }) {
                     <OrderProgress activeStep={state.step} ui={ui} trackColor={trackColor} surface={heroSurface} />
                   )}
                 </View>
+                </Reveal>
 
+                <Reveal delay={staggerDelay(1, 50)}>
                 <DetailCard title="Items in your order" icon="bag-handle-outline" ui={ui}>
                   {order.items.length === 0 && (
                     <Text style={[styles.meta, { color: ui.color_text_caption }]}>Item details are unavailable.</Text>
@@ -272,7 +402,9 @@ function OrderDetailContent({ orderId }: { orderId?: string }) {
                     </View>
                   ))}
                 </DetailCard>
+                </Reveal>
 
+                <Reveal delay={staggerDelay(2, 50)}>
                 <DetailCard title="Order summary" icon="receipt-outline" ui={ui}>
                   <DetailRow label="Subtotal" value={money(order.subtotal)} ui={ui} />
                   {Number(order.discount) > 0 && (
@@ -283,46 +415,47 @@ function OrderDetailContent({ orderId }: { orderId?: string }) {
                   <View style={[styles.divider, { backgroundColor: ui.border_color_base }]} />
                   <DetailRow label={payment.paid ? 'Total paid' : 'Order total'} value={money(order.total)} ui={ui} emphasized />
                 </DetailCard>
+                </Reveal>
 
+                <Reveal delay={staggerDelay(3, 50)}>
                 <DetailCard title="Shipping address" icon="location-outline" ui={ui}>
                   <Text style={[styles.itemName, { color: ui.color_text_base }]}>{order.shippingName}</Text>
                   <Text style={[styles.address, { color: ui.color_text_caption }]}>{orderShippingLines(order).join('\n')}</Text>
                   {!!order.shippingPhone && <Text style={[styles.meta, { color: ui.color_text_caption }]}>{order.shippingPhone}</Text>}
                   {!!order.user?.email && <Text style={[styles.meta, { color: ui.color_text_caption }]}>{order.user.email}</Text>}
                 </DetailCard>
+                </Reveal>
 
+                <Reveal delay={staggerDelay(4, 50)}>
                 <DetailCard title="Payment details" icon="card-outline" ui={ui}>
                   {payment.provider && <DetailRow label="Provider" value={payment.provider} ui={ui} />}
                   <DetailRow label="Status" value={payment.status ? displayOrderStatus(payment.status) : 'Unavailable'} ui={ui} />
                   {payment.reference && <DetailRow label="Reference" value={payment.reference} ui={ui} />}
                 </DetailCard>
+                </Reveal>
               </ScrollView>
 
-              <SafeAreaView edges={{ bottom: 'maximum' }} style={[styles.footer, {
+              {/* Sits on the tab bar, which already clears the home indicator. */}
+              <View style={[styles.footer, {
                 backgroundColor: ui.fill_base,
                 borderTopColor: ui.border_color_base,
               }]}>
                 <Button
-                  type="primary"
+                  title={downloadLabel}
+                  icon="download-outline"
                   loading={isPreparing}
-                  disabled={isPreparing}
                   accessibilityLabel={isPreparing ? 'Preparing PDF' : downloadLabel}
                   onPress={downloadInvoice}
-                  style={{ ...styles.downloadButton, height: Math.max(52, 44 * fontScale) }}
-                  styles={{ largeRawText: styles.downloadLabel }}
-                >
-                  {isPreparing ? 'Preparing PDF…' : downloadLabel}
-                </Button>
-              </SafeAreaView>
+                  fullWidth
+                />
+              </View>
             </>
           ) : (
-            <View style={styles.centerState}>
-              <ActivityIndicator text="Loading order details…" color={ui.color_text_base} />
-            </View>
+            <OrderDetailSkeleton ui={ui} />
           )}
+          <InvoicePrintSheet order={order} stage={printStage} onPrinted={() => markPrinted.current()} />
         </View>
       </SafeAreaView>
-    </AntThemeProvider>
   );
 }
 
@@ -333,41 +466,41 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 24, gap: 14 },
   backButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   centerState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
-  stateMessage: { textAlign: 'center', fontSize: 14, lineHeight: 20 },
-  retryButton: { minWidth: 132, borderRadius: 999 },
+  boneStack: { gap: 6 },
+  stateMessage: { textAlign: 'center', ...typography.body },
+  retryButton: { alignSelf: 'center', minWidth: 132 },
   hero: { padding: 18, gap: 20 },
   heroHeading: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   heroCopy: { flex: 1, minWidth: 0, gap: 4 },
-  heroTitle: { fontSize: 28, lineHeight: 33, letterSpacing: -0.9, fontWeight: '700' },
-  orderReference: { fontSize: 12, lineHeight: 18, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  heroTitle: { ...typography.display },
+  orderReference: { ...typography.labelSmall, ...font('semibold') },
   heroIcon: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   tracking: { flexDirection: 'row', position: 'relative' },
   trackingRail: { height: 2, position: 'absolute', top: 10, left: '12.5%', right: '12.5%' },
-  completedRail: { height: '100%' },
+  completedRail: { height: '100%', transformOrigin: 'left' },
+  stepPulse: { position: 'absolute', top: -1, left: -1, right: -1, bottom: -1, borderRadius: 12 },
   trackingStep: { flex: 1, alignItems: 'center', gap: 6, paddingHorizontal: 2 },
   stepDot: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   currentDot: { width: 6, height: 6, borderRadius: 3 },
-  stepLabel: { fontSize: 11, lineHeight: 15, textAlign: 'center' },
-  currentLabel: { fontWeight: '700' },
+  stepLabel: { ...typography.micro, textAlign: 'center' },
+  currentLabel: { ...font('bold') },
   cardBody: { padding: 15, gap: 10 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 3 },
   sectionIcon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
-  sectionTitle: { flexShrink: 1, fontSize: 16, lineHeight: 22, fontWeight: '700' },
+  sectionTitle: { flexShrink: 1, ...typography.titleSmall },
   itemRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
   thumbnail: { width: 66, aspectRatio: 0.86, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   productImage: { width: '100%', height: '100%', resizeMode: 'cover' },
   itemCopy: { flex: 1, minWidth: 0, gap: 2 },
-  itemName: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
-  meta: { fontSize: 12, lineHeight: 18 },
+  itemName: { ...typography.labelLarge },
+  meta: { ...typography.caption },
   itemPriceRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 6, marginTop: 2 },
-  itemPrice: { fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  itemPrice: { ...typography.priceSmall },
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 },
-  detailLabel: { flex: 1, fontSize: 14, lineHeight: 20 },
-  detailValue: { flexShrink: 1, maxWidth: '66%', fontSize: 14, lineHeight: 20, textAlign: 'right', fontWeight: '600', fontVariant: ['tabular-nums'] },
-  emphasized: { fontSize: 17, lineHeight: 24, fontWeight: '700' },
+  detailLabel: { flex: 1, ...typography.body },
+  detailValue: { flexShrink: 1, maxWidth: '66%', ...typography.label, ...font('semibold'), textAlign: 'right' },
+  emphasized: { ...typography.title },
   divider: { height: StyleSheet.hairlineWidth, marginVertical: 2 },
-  address: { fontSize: 14, lineHeight: 20 },
-  footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10 },
-  downloadButton: { borderRadius: 999, overflow: 'hidden' },
-  downloadLabel: { fontWeight: '700', flexShrink: 1, textAlign: 'center' },
+  address: { ...typography.body },
+  footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 12 },
 });

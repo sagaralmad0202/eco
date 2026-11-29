@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 
-import { useTheme } from '@/hooks/use-theme';
+import { Text } from '@/components/ui/text';
+import { duration, useAppTheme } from '@/theme';
 
-const HEADER_ENTERING = FadeIn.duration(220).reduceMotion(ReduceMotion.System);
+const HEADER_ENTERING = FadeIn.duration(duration.normal).reduceMotion(ReduceMotion.System);
 
 type ScreenHeaderProps = {
   accessory?: ReactNode;
@@ -13,8 +14,7 @@ type ScreenHeaderProps = {
 };
 
 export function ScreenHeader({ accessory, leading, title }: ScreenHeaderProps) {
-  const theme = useTheme();
-  const isLight = theme.background === '#F8F7F4';
+  const { colors, layout } = useAppTheme();
 
   return (
     <Animated.View
@@ -22,16 +22,14 @@ export function ScreenHeader({ accessory, leading, title }: ScreenHeaderProps) {
       style={[
         styles.container,
         {
-          backgroundColor: theme.backgroundElement,
-          borderBottomColor: isLight ? '#E7E5E0' : '#323438',
+          minHeight: layout.headerHeight,
+          paddingHorizontal: layout.gutter,
+          backgroundColor: colors.surface.default,
+          borderBottomColor: colors.border.subtle,
         },
       ]}>
       {leading ? <View style={styles.accessory}>{leading}</View> : null}
-      <Text
-        accessibilityRole="header"
-        maxFontSizeMultiplier={1.35}
-        numberOfLines={1}
-        style={[styles.title, { color: theme.text }]}>
+      <Text accessibilityRole="header" variant="titleLarge" numberOfLines={1} style={styles.title}>
         {title}
       </Text>
       {accessory ? <View style={styles.accessory}>{accessory}</View> : null}
@@ -41,19 +39,13 @@ export function ScreenHeader({ accessory, leading, title }: ScreenHeaderProps) {
 
 const styles = StyleSheet.create({
   container: {
-    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 8,
   },
   title: {
     flexShrink: 1,
-    fontSize: 22,
-    lineHeight: 28,
-    fontWeight: '700',
-    letterSpacing: -0.3,
   },
   accessory: {
     minWidth: 24,

@@ -3,22 +3,23 @@ import {
   Image,
   ScrollView,
   StyleSheet,
-  Text,
-  TouchableOpacity,
   View,
   useWindowDimensions,
 } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import { AntDesign, Ionicons } from '@expo/vector-icons';
 import { ActionSheet } from '@ant-design/react-native';
-import { ThemeProvider } from '@ant-design/react-native/lib/style';
 
 import { ScreenHeader } from '@/components/screen-header';
-import { Reveal as FadeIn } from '@/components/ui/motion';
-import { useTheme } from '@/hooks/use-theme';
-import { useStorefrontTheme } from '@/hooks/use-storefront-theme';
+import { Button } from '@/components/ui/button';
+import { HeartButton } from '@/components/ui/heart-button';
+import { Reveal as FadeIn, RollingText } from '@/components/ui/motion';
+import { PressableScale } from '@/components/ui/pressable';
+import { Touchable } from '@/components/ui/touchable';
+import { duration, font, pressScale, radius, shape, typography, useAppTheme } from '@/theme';
 
 type WishlistItem = {
   id: string;
@@ -47,11 +48,9 @@ const priceValue = (price: string) => Number(price.replace(/[^\d.-]/g, '')) || 0
 
 export default function WishlistScreen() {
   const router = useRouter();
-  const theme = useTheme();
-  const ui = useStorefrontTheme();
+  const { colors, isDark } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
-  const isLight = theme.background === '#F8F7F4';
   const [likedItems, setLikedItems] = useState<Record<string, boolean>>(
     WISHLIST_ITEMS.reduce((acc, item) => ({ ...acc, [item.id]: item.liked }), {})
   );
@@ -66,45 +65,52 @@ export default function WishlistScreen() {
     return saved;
   }, [likedItems, sortIndex]);
 
-  const toggleLike = (id: string) => setLikedItems(current => ({ ...current, [id]: !current[id] }));
+  // Unsaving lets the heart empty first, then the card leaves and the grid closes up.
+  const [leaving, setLeaving] = useState<Record<string, boolean>>({});
+  const toggleLike = (id: string) => {
+    setLeaving(current => ({ ...current, [id]: true }));
+    setTimeout(() => {
+      setLikedItems(current => ({ ...current, [id]: false }));
+      setLeaving(({ [id]: _done, ...rest }) => rest);
+    }, duration.normal);
+  };
   const showSort = () => {
     ActionSheet.showActionSheetWithOptions({
       title: 'Sort saved items',
       options: [...SORT_OPTIONS, 'Cancel'],
       cancelButtonIndex: SORT_OPTIONS.length,
-      tintColor: ui.color_text_base,
-      userInterfaceStyle: isLight ? 'light' : 'dark',
+      tintColor: colors.text.primary,
+      userInterfaceStyle: isDark ? 'dark' : 'light',
     }, index => {
       if (index >= 0 && index < SORT_OPTIONS.length) setSortIndex(index);
     });
   };
 
   return (
-    <ThemeProvider value={ui}>
-      <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: theme.background }]}>
-        <StatusBar style={isLight ? 'dark' : 'light'} />
-        <View style={[styles.page, { backgroundColor: theme.backgroundElement }]}>
+    <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: colors.background.canvas }]}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <View style={[styles.page, { backgroundColor: colors.background.default }]}>
           <ScreenHeader title="Wishlist" />
 
-          <View style={[styles.listHeader, { borderBottomColor: ui.border_color_base }]}>
+          <View style={[styles.listHeader, { borderBottomColor: colors.border.default }]}>
             <View style={styles.listHeading}>
-              <Text accessibilityRole="header" style={[styles.sectionTitle, { color: ui.color_text_base }]}>Saved items</Text>
-              <View style={[styles.countBadge, { backgroundColor: ui.fill_tap }]}>
-                <Text style={[styles.countText, { color: ui.color_text_caption }]}>{savedItems.length}</Text>
+              <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.text.primary }]}>Saved items</Text>
+              <View style={[styles.countBadge, { backgroundColor: colors.surface.muted }]}>
+                <RollingText style={[styles.countText, { color: colors.text.secondary }]}>{savedItems.length}</RollingText>
               </View>
             </View>
             {savedItems.length > 0 && (
-              <TouchableOpacity
+              <Touchable
                 accessibilityRole="button"
                 accessibilityLabel={`Sort saved items, ${SORT_OPTIONS[sortIndex]}`}
                 onPress={showSort}
                 activeOpacity={0.7}
                 style={styles.sortButton}
               >
-                <Ionicons name="swap-vertical-outline" size={16} color={ui.color_text_base} />
-                <Text style={[styles.sortText, { color: ui.color_text_base }]}>{sortIndex === 0 ? 'Sort' : SORT_OPTIONS[sortIndex]}</Text>
-                <Ionicons name="chevron-down" size={13} color={ui.color_text_caption} />
-              </TouchableOpacity>
+                <Ionicons name="swap-vertical-outline" size={16} color={colors.text.primary} />
+                <Text style={[styles.sortText, { color: colors.text.primary }]}>{sortIndex === 0 ? 'Sort' : SORT_OPTIONS[sortIndex]}</Text>
+                <Ionicons name="chevron-down" size={13} color={colors.text.secondary} />
+              </Touchable>
             )}
           </View>
 
@@ -115,76 +121,67 @@ export default function WishlistScreen() {
             {savedItems.length > 0 ? (
               <View style={styles.productGrid}>
                 {savedItems.map((item, index) => (
-                  <FadeIn key={item.id} delay={index * 50}>
-                    <View style={[styles.productCard, { width: cardWidth, backgroundColor: ui.fill_base, borderColor: ui.border_color_base }]}>
-                      <TouchableOpacity
-                        accessibilityRole="button"
+                  <FadeIn key={item.id} delay={index * 50} exitLeft layout>
+                    <View style={[styles.productCard, { width: cardWidth, backgroundColor: colors.surface.default, borderColor: colors.border.default }]}>
+                      <PressableScale
                         accessibilityLabel={`View ${item.name}`}
-                        activeOpacity={0.85}
+                        scaleTo={pressScale.card}
                         onPress={() => router.push(`/product/${item.slug}` as any)}
                       >
-                        <View style={[styles.productImageFrame, { backgroundColor: ui.fill_tap }]}>
+                        <View style={[styles.productImageFrame, { backgroundColor: colors.surface.muted }]}>
                           <Image source={item.image} style={styles.productImage} />
                           {item.tag && (
-                            <View style={[styles.productTag, { backgroundColor: ui.fill_base }]}>
-                              <Text style={[styles.productTagText, { color: ui.color_text_base }]}>{item.tag}</Text>
+                            <View style={[styles.productTag, { backgroundColor: colors.surface.default }]}>
+                              <Text style={[styles.productTagText, { color: colors.text.primary }]}>{item.tag}</Text>
                             </View>
                           )}
                         </View>
                         <View style={styles.productInfo}>
                           <View style={styles.swatches}>
                             {item.colors.map((color, colorIndex) => (
-                              <View key={`${item.id}-${colorIndex}`} style={[styles.swatch, { backgroundColor: color }]} />
+                              <View key={`${item.id}-${colorIndex}`} style={[styles.swatch, { backgroundColor: color, borderColor: colors.border.strong }]} />
                             ))}
                           </View>
-                          <Text style={[styles.productName, { color: ui.color_text_base }]} numberOfLines={2}>{item.name}</Text>
+                          <Text style={[styles.productName, { color: colors.text.primary }]} numberOfLines={2}>{item.name}</Text>
                           <View style={styles.productMetaRow}>
-                            <Text style={[styles.productSubtitle, { color: ui.color_text_caption }]} numberOfLines={1}>{item.subtitle}</Text>
+                            <Text style={[styles.productSubtitle, { color: colors.text.secondary }]} numberOfLines={1}>{item.subtitle}</Text>
                             <View style={styles.rating}>
-                              <AntDesign name="star" size={12} color="#B77912" />
-                              <Text style={[styles.ratingText, { color: ui.color_text_caption }]}>{item.rating}</Text>
+                              <AntDesign name="star" size={12} color={colors.commerce.rating} />
+                              <Text style={[styles.ratingText, { color: colors.text.secondary }]}>{item.rating}</Text>
                             </View>
                           </View>
-                          <Text style={[styles.productPrice, { color: ui.color_text_base }]}>{item.price}</Text>
+                          <Text style={[styles.productPrice, { color: colors.text.primary }]}>{item.price}</Text>
                         </View>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        accessibilityRole="button"
+                      </PressableScale>
+                      <HeartButton
+                        active={!leaving[item.id]}
+                        onToggle={() => { if (!leaving[item.id]) toggleLike(item.id); }}
                         accessibilityLabel={`Remove ${item.name} from wishlist`}
-                        accessibilityHint="Removes this item from your saved items"
-                        accessibilityState={{ selected: true }}
-                        onPress={() => toggleLike(item.id)}
-                        activeOpacity={0.75}
-                        style={[styles.saveButton, { backgroundColor: ui.fill_base }]}
-                      >
-                        <AntDesign name="heart" size={18} color="#C53543" />
-                      </TouchableOpacity>
+                        size="lg"
+                        style={styles.saveButton}
+                      />
                     </View>
                   </FadeIn>
                 ))}
               </View>
             ) : (
-              <View style={[styles.emptyState, { backgroundColor: ui.fill_base, borderColor: ui.border_color_base }]}>
-                <View style={[styles.emptyIcon, { backgroundColor: ui.fill_tap }]}>
-                  <Ionicons name="heart-outline" size={28} color={ui.color_text_caption} />
+              <View style={[styles.emptyState, { backgroundColor: colors.surface.default, borderColor: colors.border.default }]}>
+                <View style={[styles.emptyIcon, { backgroundColor: colors.surface.muted }]}>
+                  <Ionicons name="heart-outline" size={28} color={colors.text.secondary} />
                 </View>
-                <Text style={[styles.emptyTitle, { color: ui.color_text_base }]}>Your wishlist is empty</Text>
-                <Text style={[styles.emptyDescription, { color: ui.color_text_caption }]}>Save pieces you love and they’ll be waiting here.</Text>
-                <TouchableOpacity
-                  accessibilityRole="button"
+                <Text style={[styles.emptyTitle, { color: colors.text.primary }]}>Your wishlist is empty</Text>
+                <Text style={[styles.emptyDescription, { color: colors.text.secondary }]}>Save pieces you love and they’ll be waiting here.</Text>
+                <Button
+                  title="Explore the collection"
+                  icon="arrow-forward"
+                  iconPosition="trailing"
                   onPress={() => router.push('/shop')}
-                  activeOpacity={0.85}
-                  style={[styles.browseButton, { backgroundColor: ui.brand_primary }]}
-                >
-                  <Text style={[styles.browseButtonText, { color: ui.color_text_base_inverse }]}>Explore the collection</Text>
-                  <AntDesign name="arrow-right" size={15} color={ui.color_text_base_inverse} />
-                </TouchableOpacity>
+                />
               </View>
             )}
           </ScrollView>
         </View>
       </SafeAreaView>
-    </ThemeProvider>
   );
 }
 
@@ -193,32 +190,30 @@ const styles = StyleSheet.create({
   page: { flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center' },
   listHeader: { minHeight: 58, paddingHorizontal: 20, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   listHeading: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  sectionTitle: { fontSize: 16, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2 },
-  countBadge: { minWidth: 24, height: 24, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
-  countText: { fontSize: 12, lineHeight: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  sectionTitle: { ...typography.titleSmall },
+  countBadge: { minWidth: 24, height: 24, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full },
+  countText: { ...typography.labelSmall, ...font('semibold') },
   sortButton: { minHeight: 44, maxWidth: '58%', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6, paddingLeft: 8 },
-  sortText: { flexShrink: 1, fontSize: 13, lineHeight: 18, fontWeight: '500' },
+  sortText: { flexShrink: 1, ...typography.bodySmall, ...font('medium') },
   scrollContent: { paddingHorizontal: 20, paddingTop: 16 },
   productGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-start', columnGap: 12, rowGap: 16 },
-  productCard: { position: 'relative', borderWidth: 1, borderRadius: 16, overflow: 'hidden' },
+  productCard: { position: 'relative', borderWidth: 1, borderRadius: shape.tile, overflow: 'hidden' },
   productImageFrame: { width: '100%', aspectRatio: 0.92, position: 'relative', overflow: 'hidden' },
   productImage: { width: '100%', height: '100%', resizeMode: 'cover' },
-  productTag: { position: 'absolute', top: 10, left: 10, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 },
-  productTagText: { fontSize: 9, lineHeight: 12, fontWeight: '600', letterSpacing: 0.55, textTransform: 'uppercase' },
-  saveButton: { position: 'absolute', top: 8, right: 8, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  productTag: { position: 'absolute', top: 10, left: 10, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
+  productTagText: { ...typography.badge },
+  saveButton: { position: 'absolute', top: 8, right: 8 },
   productInfo: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12 },
   swatches: { flexDirection: 'row', gap: 5, marginBottom: 8 },
-  swatch: { width: 12, height: 12, borderRadius: 6, borderWidth: 1, borderColor: 'rgba(0,0,0,0.12)' },
-  productName: { minHeight: 40, fontSize: 14, lineHeight: 19, fontWeight: '600', letterSpacing: -0.15 },
+  swatch: { width: 12, height: 12, borderRadius: 6, borderWidth: 1 },
+  productName: { minHeight: 40, ...typography.label, ...font('semibold') },
   productMetaRow: { minHeight: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5, marginTop: 2 },
-  productSubtitle: { flex: 1, minWidth: 0, fontSize: 11, lineHeight: 16 },
+  productSubtitle: { flex: 1, minWidth: 0, ...typography.caption },
   rating: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  ratingText: { fontSize: 11, lineHeight: 15, fontWeight: '500', fontVariant: ['tabular-nums'] },
-  productPrice: { fontSize: 15, lineHeight: 21, fontWeight: '600', marginTop: 7, fontVariant: ['tabular-nums'] },
-  emptyState: { minHeight: 300, paddingHorizontal: 24, paddingVertical: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 20, borderWidth: 1 },
+  ratingText: { ...typography.micro },
+  productPrice: { ...typography.price, marginTop: 7 },
+  emptyState: { minHeight: 300, paddingHorizontal: 24, paddingVertical: 32, alignItems: 'center', justifyContent: 'center', borderRadius: shape.card, borderWidth: 1 },
   emptyIcon: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
-  emptyTitle: { fontSize: 18, lineHeight: 24, fontWeight: '600', textAlign: 'center' },
-  emptyDescription: { maxWidth: 270, fontSize: 14, lineHeight: 20, textAlign: 'center', marginTop: 7, marginBottom: 20 },
-  browseButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 18, borderRadius: 14 },
-  browseButtonText: { fontSize: 14, fontWeight: '600' },
+  emptyTitle: { ...typography.title, textAlign: 'center' },
+  emptyDescription: { maxWidth: 270, ...typography.body, textAlign: 'center', marginTop: 7, marginBottom: 20 },
 });

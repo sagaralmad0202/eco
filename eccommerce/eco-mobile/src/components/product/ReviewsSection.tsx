@@ -2,17 +2,16 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
   View,
-  Text,
-  TouchableOpacity,
-  TextInput,
   Modal,
   Image,
   ActivityIndicator,
 } from 'react-native';
+import { Text, TextInput } from '@/components/ui/text';
+import { Touchable } from '@/components/ui/touchable';
 import { Ionicons } from '@expo/vector-icons';
 import { Icon } from '@ant-design/react-native';
 import { useRouter } from 'expo-router';
-import { useTheme } from '@/hooks/use-theme';
+import { font, haptics, palette, typography, useAppTheme } from '@/theme';
 import { useAuth } from '@/context/auth-context';
 import {
   reviewsApi,
@@ -27,12 +26,12 @@ interface ReviewsSectionProps {
 }
 
 const AVATAR_COLORS = [
-  '#3b82f6',
-  '#ec4899',
-  '#10b981',
-  '#f59e0b',
-  '#8b5cf6',
-  '#6366f1',
+  palette.sage[600],
+  palette.sand[600],
+  palette.blue[600],
+  palette.amber[600],
+  palette.green[600],
+  palette.stone[700],
 ];
 
 function formatDate(dateString?: string): string {
@@ -61,22 +60,27 @@ function StarRow({
   interactive?: boolean;
   onRate?: (r: number) => void;
 }) {
+  const { colors } = useAppTheme();
   return (
     <View style={styles.starRow}>
       {[1, 2, 3, 4, 5].map((star) => (
-        <TouchableOpacity
+        <Touchable
           key={star}
           disabled={!interactive}
-          onPress={() => onRate && onRate(star)}
+          onPress={() => {
+            if (!onRate) return;
+            haptics.selection();
+            onRate(star);
+          }}
           activeOpacity={0.7}
           hitSlop={interactive ? 6 : 0}
         >
           <Ionicons
             name={star <= rating ? 'star' : 'star-outline'}
             size={size}
-            color={star <= rating ? '#eab308' : '#d1d5db'}
+            color={star <= rating ? colors.commerce.rating : colors.commerce.ratingEmpty}
           />
-        </TouchableOpacity>
+        </Touchable>
       ))}
     </View>
   );
@@ -84,8 +88,7 @@ function StarRow({
 
 export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSectionProps) {
   const router = useRouter();
-  const theme = useTheme();
-  const isLight = theme.background === '#F8F7F4';
+  const { colors, elevation } = useAppTheme();
   const { user, isAuthenticated } = useAuth();
 
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
@@ -244,32 +247,32 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
       <View style={styles.headerRow}>
         <View>
           <View style={styles.avgTitleRow}>
-            <Ionicons name="star" size={22} color="#eab308" />
-            <Text style={[styles.avgRatingText, { color: theme.text }]}>
+            <Ionicons name="star" size={22} color={colors.commerce.rating} />
+            <Text style={[styles.avgRatingText, { color: colors.text.primary }]}>
               {avgFormatted}
             </Text>
-            <Text style={[styles.countText, { color: theme.textSecondary }]}>
+            <Text style={[styles.countText, { color: colors.text.secondary }]}>
               · {count} {count === 1 ? 'Review' : 'Reviews'}
             </Text>
           </View>
         </View>
 
-        <TouchableOpacity
-          style={[styles.writeBtn, { backgroundColor: theme.text }]}
+        <Touchable
+          style={[styles.writeBtn, { backgroundColor: colors.action.primary }]}
           onPress={() => openWriteModal()}
           activeOpacity={0.85}
         >
-          <Ionicons name="create-outline" size={16} color={theme.backgroundElement} />
-          <Text style={[styles.writeBtnText, { color: theme.backgroundElement }]}>
+          <Ionicons name="create-outline" size={16} color={colors.action.onPrimary} />
+          <Text style={[styles.writeBtnText, { color: colors.action.onPrimary }]}>
             Write a review
           </Text>
-        </TouchableOpacity>
+        </Touchable>
       </View>
 
       {/* Sort row */}
       {count > 0 && (
         <View style={styles.sortContainer}>
-          <Text style={[styles.sortLabel, { color: theme.textSecondary }]}>Sort by:</Text>
+          <Text style={[styles.sortLabel, { color: colors.text.secondary }]}>Sort by:</Text>
           <View style={styles.sortChips}>
             {[
               { id: 'newest', label: 'Newest' },
@@ -278,13 +281,13 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
             ].map((chip) => {
               const active = sort === chip.id;
               return (
-                <TouchableOpacity
+                <Touchable
                   key={chip.id}
                   style={[
                     styles.sortChip,
                     active
-                      ? { backgroundColor: theme.text, borderColor: theme.text }
-                      : { backgroundColor: isLight ? '#f4f4f5' : '#222225', borderColor: isLight ? '#e5e7eb' : '#333336' },
+                      ? { backgroundColor: colors.action.primary, borderColor: colors.action.primary }
+                      : { backgroundColor: colors.surface.muted, borderColor: colors.border.default },
                   ]}
                   onPress={() => setSort(chip.id as any)}
                   activeOpacity={0.7}
@@ -292,12 +295,12 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
                   <Text
                     style={[
                       styles.sortChipText,
-                      { color: active ? theme.backgroundElement : theme.textSecondary },
+                      { color: active ? colors.action.onPrimary : colors.text.secondary },
                     ]}
                   >
                     {chip.label}
                   </Text>
-                </TouchableOpacity>
+                </Touchable>
               );
             })}
           </View>
@@ -307,25 +310,25 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
       {/* Reviews list */}
       {loading && reviews.length === 0 ? (
         <View style={styles.loaderBox}>
-          <ActivityIndicator size="small" color={theme.text} />
+          <ActivityIndicator size="small" color={colors.text.primary} />
         </View>
       ) : error ? (
-        <View style={[styles.errorCard, { backgroundColor: isLight ? '#fef2f2' : '#2c1616' }]}>
-          <Text style={styles.errorText}>{error}</Text>
-          <TouchableOpacity onPress={fetchReviews} style={styles.retryBtn}>
-            <Text style={styles.retryText}>Retry</Text>
-          </TouchableOpacity>
+        <View style={[styles.errorCard, { backgroundColor: colors.status.danger.surface }]}>
+          <Text style={[styles.errorText, { color: colors.status.danger.text }]}>{error}</Text>
+          <Touchable onPress={fetchReviews} style={[styles.retryBtn, { backgroundColor: colors.status.danger.solid }]}>
+            <Text style={[styles.retryText, { color: colors.status.danger.onSolid }]}>Retry</Text>
+          </Touchable>
         </View>
       ) : reviews.length === 0 ? (
         <View
           style={[
             styles.emptyCard,
-            { backgroundColor: isLight ? '#f9fafb' : '#1c1c1f', borderColor: isLight ? '#e5e7eb' : '#2c2c30' },
+            { backgroundColor: colors.background.canvas, borderColor: colors.border.default },
           ]}
         >
-          <Ionicons name="chatbubbles-outline" size={36} color={theme.textSecondary} />
-          <Text style={[styles.emptyTitle, { color: theme.text }]}>No reviews yet</Text>
-          <Text style={[styles.emptySub, { color: theme.textSecondary }]}>
+          <Ionicons name="chatbubbles-outline" size={36} color={colors.text.secondary} />
+          <Text style={[styles.emptyTitle, { color: colors.text.primary }]}>No reviews yet</Text>
+          <Text style={[styles.emptySub, { color: colors.text.secondary }]}>
             Be the first to share your thoughts about this product!
           </Text>
         </View>
@@ -343,9 +346,10 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
                 key={item.id}
                 style={[
                   styles.reviewCard,
+                  elevation.xs,
                   {
-                    backgroundColor: theme.backgroundElement,
-                    borderColor: isLight ? '#f1f1f3' : '#2c2c30',
+                    backgroundColor: colors.surface.default,
+                    borderColor: colors.border.subtle,
                   },
                 ]}
               >
@@ -361,16 +365,16 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
                     )}
                     <View style={styles.authorMeta}>
                       <View style={styles.nameRow}>
-                        <Text style={[styles.authorName, { color: theme.text }]}>
+                        <Text style={[styles.authorName, { color: colors.text.primary }]}>
                           {authorName}
                         </Text>
                         {isOwner && (
-                          <View style={styles.youBadge}>
-                            <Text style={styles.youText}>You</Text>
+                          <View style={[styles.youBadge, { backgroundColor: colors.surface.muted }]}>
+                            <Text style={[styles.youText, { color: colors.text.secondary }]}>You</Text>
                           </View>
                         )}
                       </View>
-                      <Text style={[styles.dateText, { color: theme.textSecondary }]}>
+                      <Text style={[styles.dateText, { color: colors.text.secondary }]}>
                         {formatDate(item.createdAt)}
                       </Text>
                     </View>
@@ -384,25 +388,25 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
 
                 {/* Title and Comment */}
                 {!!item.title && (
-                  <Text style={[styles.reviewTitle, { color: theme.text }]}>
+                  <Text style={[styles.reviewTitle, { color: colors.text.primary }]}>
                     {item.title}
                   </Text>
                 )}
-                <Text style={[styles.reviewComment, { color: theme.textSecondary }]}>
+                <Text style={[styles.reviewComment, { color: colors.text.secondary }]}>
                   {item.comment}
                 </Text>
                 {isOwner && (
                   <View style={styles.reviewActions}>
-                    <TouchableOpacity
+                    <Touchable
                       accessibilityRole="button"
                       accessibilityLabel="Edit your review"
                       style={styles.actionIconBtn}
                       onPress={() => openWriteModal(item)}
                       activeOpacity={0.7}
                     >
-                      <Icon name="edit" size={18} color={theme.textSecondary} />
-                    </TouchableOpacity>
-                    <TouchableOpacity
+                      <Icon name="edit" size={18} color={colors.text.secondary} />
+                    </Touchable>
+                    <Touchable
                       accessibilityRole="button"
                       accessibilityLabel="Delete your review"
                       style={styles.actionIconBtn}
@@ -412,8 +416,8 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
                       }}
                       activeOpacity={0.7}
                     >
-                      <Icon name="delete" size={18} color={isLight ? '#B42332' : '#FF858D'} />
-                    </TouchableOpacity>
+                      <Icon name="delete" size={18} color={colors.status.danger.text} />
+                    </Touchable>
                   </View>
                 )}
               </View>
@@ -423,31 +427,31 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
           {/* Pagination */}
           {pagination.totalPages > 1 && (
             <View style={styles.paginationRow}>
-              <TouchableOpacity
+              <Touchable
                 disabled={!pagination.hasPreviousPage || loading}
                 onPress={() => setPage((p) => Math.max(1, p - 1))}
                 style={[
                   styles.pageBtn,
-                  { borderColor: isLight ? '#d1d5db' : '#444' },
+                  { borderColor: colors.border.strong },
                   !pagination.hasPreviousPage && styles.disabledBtn,
                 ]}
               >
-                <Text style={[styles.pageBtnText, { color: theme.text }]}>Previous</Text>
-              </TouchableOpacity>
-              <Text style={[styles.pageInfoText, { color: theme.textSecondary }]}>
+                <Text style={[styles.pageBtnText, { color: colors.text.primary }]}>Previous</Text>
+              </Touchable>
+              <Text style={[styles.pageInfoText, { color: colors.text.secondary }]}>
                 {pagination.page} of {pagination.totalPages}
               </Text>
-              <TouchableOpacity
+              <Touchable
                 disabled={!pagination.hasNextPage || loading}
                 onPress={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
                 style={[
                   styles.pageBtn,
-                  { borderColor: isLight ? '#d1d5db' : '#444' },
+                  { borderColor: colors.border.strong },
                   !pagination.hasNextPage && styles.disabledBtn,
                 ]}
               >
-                <Text style={[styles.pageBtnText, { color: theme.text }]}>Next</Text>
-              </TouchableOpacity>
+                <Text style={[styles.pageBtnText, { color: colors.text.primary }]}>Next</Text>
+              </Touchable>
             </View>
           )}
         </View>
@@ -455,49 +459,49 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
 
       {/* Write / Edit Modal */}
       <Modal visible={writeModalOpen} transparent animationType="slide" onRequestClose={() => setWriteModalOpen(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalBox, { backgroundColor: theme.backgroundElement }]}>
+        <View style={[styles.modalBackdrop, { backgroundColor: colors.overlay.scrim }]}>
+          <View style={[styles.modalBox, elevation.xl, { backgroundColor: colors.surface.raised }]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: theme.text }]}>
+              <Text style={[styles.modalTitle, { color: colors.text.primary }]}>
                 {editingReview ? 'Edit Your Review' : 'Write a Review'}
               </Text>
-              <TouchableOpacity onPress={() => setWriteModalOpen(false)} hitSlop={8}>
-                <Ionicons name="close" size={22} color={theme.text} />
-              </TouchableOpacity>
+              <Touchable onPress={() => setWriteModalOpen(false)} hitSlop={8}>
+                <Ionicons name="close" size={22} color={colors.text.primary} />
+              </Touchable>
             </View>
 
             {formError && (
-              <View style={styles.formErrorBox}>
-                <Text style={styles.formErrorText}>{formError}</Text>
+              <View style={[styles.formErrorBox, { backgroundColor: colors.status.danger.surface, borderColor: colors.status.danger.border }]}>
+                <Text style={[styles.formErrorText, { color: colors.status.danger.text }]}>{formError}</Text>
               </View>
             )}
 
-            <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Your Rating *</Text>
+            <Text style={[styles.fieldLabel, { color: colors.text.secondary }]}>Your Rating *</Text>
             <View style={styles.starPickRow}>
               <StarRow rating={ratingInput} size={28} interactive onRate={setRatingInput} />
-              <Text style={[styles.starPickVal, { color: theme.text }]}>{ratingInput} / 5</Text>
+              <Text style={[styles.starPickVal, { color: colors.text.primary }]}>{ratingInput} / 5</Text>
             </View>
 
-            <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Review Title (optional)</Text>
+            <Text style={[styles.fieldLabel, { color: colors.text.secondary }]}>Review Title (optional)</Text>
             <TextInput
               style={[
                 styles.textInput,
                 {
-                  color: theme.text,
-                  backgroundColor: isLight ? '#f9fafb' : '#222225',
-                  borderColor: isLight ? '#e5e7eb' : '#333336',
+                  color: colors.text.primary,
+                  backgroundColor: colors.surface.muted,
+                  borderColor: colors.border.default,
                 },
               ]}
               placeholder="e.g. Beautiful leather craftsmanship"
-              placeholderTextColor="#9ca3af"
+              placeholderTextColor={colors.text.tertiary}
               value={titleInput}
               onChangeText={setTitleInput}
               maxLength={150}
             />
 
             <View style={styles.commentLabelRow}>
-              <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>Your Review *</Text>
-              <Text style={[styles.counterText, { color: theme.textSecondary }]}>
+              <Text style={[styles.fieldLabel, { color: colors.text.secondary }]}>Your Review *</Text>
+              <Text style={[styles.counterText, { color: colors.text.secondary }]}>
                 {commentInput.length}/2000
               </Text>
             </View>
@@ -505,13 +509,13 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
               style={[
                 styles.textAreaInput,
                 {
-                  color: theme.text,
-                  backgroundColor: isLight ? '#f9fafb' : '#222225',
-                  borderColor: isLight ? '#e5e7eb' : '#333336',
+                  color: colors.text.primary,
+                  backgroundColor: colors.surface.muted,
+                  borderColor: colors.border.default,
                 },
               ]}
               placeholder="Share what you liked or how it fits..."
-              placeholderTextColor="#9ca3af"
+              placeholderTextColor={colors.text.tertiary}
               multiline
               numberOfLines={4}
               value={commentInput}
@@ -520,26 +524,26 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
             />
 
             <View style={styles.modalActions}>
-              <TouchableOpacity
-                style={[styles.cancelBtn, { borderColor: isLight ? '#e5e7eb' : '#333' }]}
+              <Touchable
+                style={[styles.cancelBtn, { borderColor: colors.border.default }]}
                 onPress={() => setWriteModalOpen(false)}
                 disabled={isSubmitting}
               >
-                <Text style={[styles.cancelBtnText, { color: theme.textSecondary }]}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.submitBtn, { backgroundColor: theme.text }]}
+                <Text style={[styles.cancelBtnText, { color: colors.text.secondary }]}>Cancel</Text>
+              </Touchable>
+              <Touchable
+                style={[styles.submitBtn, { backgroundColor: colors.action.primary }]}
                 onPress={handleSubmitReview}
                 disabled={isSubmitting}
               >
                 {isSubmitting ? (
-                  <ActivityIndicator size="small" color={theme.backgroundElement} />
+                  <ActivityIndicator size="small" color={colors.action.onPrimary} />
                 ) : (
-                  <Text style={[styles.submitBtnText, { color: theme.backgroundElement }]}>
+                  <Text style={[styles.submitBtnText, { color: colors.action.onPrimary }]}>
                     {editingReview ? 'Update review' : 'Submit review'}
                   </Text>
                 )}
-              </TouchableOpacity>
+              </Touchable>
             </View>
           </View>
         </View>
@@ -547,34 +551,34 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
 
       {/* Delete Confirmation Modal */}
       <Modal visible={deleteModalOpen} transparent animationType="fade" onRequestClose={() => setDeleteModalOpen(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.deleteDialog, { backgroundColor: theme.backgroundElement }]}>
-            <View style={styles.deleteIconWrap}>
-              <Ionicons name="trash-outline" size={28} color="#ef4444" />
+        <View style={[styles.modalBackdrop, { backgroundColor: colors.overlay.scrim }]}>
+          <View style={[styles.deleteDialog, elevation.xl, { backgroundColor: colors.surface.raised }]}>
+            <View style={[styles.deleteIconWrap, { backgroundColor: colors.status.danger.surface }]}>
+              <Ionicons name="trash-outline" size={28} color={colors.status.danger.text} />
             </View>
-            <Text style={[styles.deleteTitle, { color: theme.text }]}>Delete your review?</Text>
-            <Text style={[styles.deleteSub, { color: theme.textSecondary }]}>
+            <Text style={[styles.deleteTitle, { color: colors.text.primary }]}>Delete your review?</Text>
+            <Text style={[styles.deleteSub, { color: colors.text.secondary }]}>
               This action cannot be undone. Are you sure you want to delete this review?
             </Text>
             <View style={styles.deleteBtnRow}>
-              <TouchableOpacity
-                style={[styles.cancelBtn, { borderColor: isLight ? '#e5e7eb' : '#333' }]}
+              <Touchable
+                style={[styles.cancelBtn, { borderColor: colors.border.default }]}
                 onPress={() => setDeleteModalOpen(false)}
                 disabled={isSubmitting}
               >
-                <Text style={[styles.cancelBtnText, { color: theme.textSecondary }]}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.confirmDeleteBtn, { backgroundColor: '#ef4444' }]}
+                <Text style={[styles.cancelBtnText, { color: colors.text.secondary }]}>Cancel</Text>
+              </Touchable>
+              <Touchable
+                style={[styles.confirmDeleteBtn, { backgroundColor: colors.status.danger.solid }]}
                 onPress={handleDeleteReview}
                 disabled={isSubmitting}
               >
                 {isSubmitting ? (
-                  <ActivityIndicator size="small" color="#fff" />
+                  <ActivityIndicator size="small" color={colors.status.danger.onSolid} />
                 ) : (
-                  <Text style={styles.confirmDeleteText}>Delete</Text>
+                  <Text style={[styles.confirmDeleteText, { color: colors.status.danger.onSolid }]}>Delete</Text>
                 )}
-              </TouchableOpacity>
+              </Touchable>
             </View>
           </View>
         </View>
@@ -601,12 +605,11 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   avgRatingText: {
-    fontSize: 20,
-    fontWeight: '800',
+    ...typography.titleLarge,
+    ...font('bold'),
   },
   countText: {
-    fontSize: 14,
-    fontWeight: '500',
+    ...typography.label,
   },
   writeBtn: {
     minHeight: 44,
@@ -618,8 +621,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   writeBtnText: {
-    fontSize: 12,
-    fontWeight: '600',
+    ...typography.labelSmall,
+    ...font('semibold'),
   },
   sortContainer: {
     flexDirection: 'row',
@@ -629,8 +632,8 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   sortLabel: {
-    fontSize: 12,
-    fontWeight: '600',
+    ...typography.labelSmall,
+    ...font('semibold'),
   },
   sortChips: {
     flexDirection: 'row',
@@ -645,8 +648,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   sortChipText: {
-    fontSize: 11,
-    fontWeight: '600',
+    ...typography.labelSmall,
+    ...font('semibold'),
   },
   reviewsList: {
     gap: 12,
@@ -655,11 +658,6 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 16,
     borderWidth: 1,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.03,
-    shadowRadius: 6,
-    elevation: 1,
   },
   reviewHeader: {
     flexDirection: 'row',
@@ -687,9 +685,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarInitial: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '700',
+    ...typography.label,
+    ...font('bold'),
+    color: palette.white,
   },
   authorMeta: {
     gap: 2,
@@ -701,22 +699,19 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   authorName: {
-    fontSize: 14,
-    fontWeight: '600',
+    ...typography.label,
+    ...font('semibold'),
   },
   youBadge: {
-    backgroundColor: '#f3f4f6',
     paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: 6,
   },
   youText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#4b5563',
+    ...typography.badge,
   },
   dateText: {
-    fontSize: 11,
+    ...typography.caption,
   },
   headerRight: {
     alignItems: 'flex-end',
@@ -740,14 +735,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   reviewTitle: {
-    fontSize: 14,
-    fontWeight: '700',
+    ...typography.label,
+    ...font('semibold'),
     marginTop: 4,
     marginBottom: 2,
   },
   reviewComment: {
-    fontSize: 13,
-    lineHeight: 18,
+    ...typography.bodySmall,
     marginTop: 4,
   },
   loaderBox: {
@@ -761,19 +755,16 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   errorText: {
-    color: '#dc2626',
-    fontSize: 13,
+    ...typography.bodySmall,
   },
   retryBtn: {
     paddingHorizontal: 14,
     paddingVertical: 6,
-    backgroundColor: '#dc2626',
     borderRadius: 14,
   },
   retryText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
+    ...typography.labelSmall,
+    ...font('semibold'),
   },
   emptyCard: {
     padding: 30,
@@ -783,12 +774,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   emptyTitle: {
-    fontSize: 16,
-    fontWeight: '700',
+    ...typography.titleSmall,
     marginTop: 6,
   },
   emptySub: {
-    fontSize: 13,
+    ...typography.bodySmall,
     textAlign: 'center',
     maxWidth: 260,
   },
@@ -805,19 +795,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   pageBtnText: {
-    fontSize: 12,
-    fontWeight: '600',
+    ...typography.labelSmall,
+    ...font('semibold'),
   },
   disabledBtn: {
     opacity: 0.35,
   },
   pageInfoText: {
-    fontSize: 12,
-    fontWeight: '500',
+    ...typography.labelSmall,
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'flex-end',
   },
   modalBox: {
@@ -833,24 +821,20 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   modalTitle: {
-    fontSize: 18,
-    fontWeight: '700',
+    ...typography.title,
   },
   formErrorBox: {
-    backgroundColor: '#fef2f2',
     borderWidth: 1,
-    borderColor: '#fca5a5',
     padding: 10,
     borderRadius: 10,
     marginBottom: 12,
   },
   formErrorText: {
-    color: '#b91c1c',
-    fontSize: 12,
+    ...typography.caption,
   },
   fieldLabel: {
-    fontSize: 12,
-    fontWeight: '600',
+    ...typography.labelSmall,
+    ...font('semibold'),
     marginBottom: 6,
     marginTop: 10,
   },
@@ -861,15 +845,15 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   starPickVal: {
-    fontSize: 14,
-    fontWeight: '700',
+    ...typography.label,
+    ...font('bold'),
   },
   textInput: {
+    fontSize: typography.bodyLarge.fontSize,
     height: 44,
     borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 14,
-    fontSize: 13,
   },
   commentLabelRow: {
     flexDirection: 'row',
@@ -877,14 +861,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   counterText: {
-    fontSize: 11,
+    ...typography.caption,
   },
   textAreaInput: {
+    fontSize: typography.bodyLarge.fontSize,
     height: 100,
     borderRadius: 14,
     borderWidth: 1,
     padding: 12,
-    fontSize: 13,
     textAlignVertical: 'top',
   },
   modalActions: {
@@ -901,8 +885,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   cancelBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
+    ...typography.label,
+    ...font('semibold'),
   },
   submitBtn: {
     paddingHorizontal: 20,
@@ -913,8 +897,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   submitBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
+    ...typography.label,
+    ...font('semibold'),
   },
   deleteDialog: {
     margin: 24,
@@ -927,17 +911,15 @@ const styles = StyleSheet.create({
     width: 50,
     height: 50,
     borderRadius: 25,
-    backgroundColor: '#fef2f2',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 6,
   },
   deleteTitle: {
-    fontSize: 17,
-    fontWeight: '700',
+    ...typography.title,
   },
   deleteSub: {
-    fontSize: 13,
+    ...typography.bodySmall,
     textAlign: 'center',
     marginBottom: 12,
   },
@@ -955,8 +937,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   confirmDeleteText: {
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: '700',
+    ...typography.label,
+    ...font('semibold'),
   },
 });

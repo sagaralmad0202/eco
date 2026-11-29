@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "ecomobile",
+    "scheme": ["ecomobile", "exp+eco-mobile"],
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
@@ -51,14 +51,6 @@
         "react-native-nitro-google-signin",
         {
           "iosUrlScheme": "com.googleusercontent.apps.892674961130-2ncq0mdcjv039oe3eu7s9vupfiipjkca"
-        }
-      ],
-      [
-        "expo-build-properties",
-        {
-          "ios": {
-            "enableSceneSupport": true
-          }
         }
       ],
       "expo-sharing"

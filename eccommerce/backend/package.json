@@ -24,7 +24,8 @@
     "db:seed": "node prisma/seed.js",
     "db:reset": "prisma migrate reset",
     "migrate-images": "node scripts/migrateImagesToStorage.js",
-    "test:redis": "node scripts/testRedis.js"
+    "test:redis": "node scripts/testRedis.js",
+    "tunnel": "node scripts/tunnel.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"
@@ -58,6 +59,7 @@
     "zod": "3.23.8"
   },
   "devDependencies": {
+    "@ngrok/ngrok": "^1.8.1",
     "eslint": "8.57.1",
     "eslint-config-prettier": "9.1.0",
     "eslint-plugin-jest": "28.9.0",

@@ -140,6 +140,20 @@ const envSchema = z.object({
   GOOGLE_CLIENT_SECRET: blankToUndefined(z.string().optional()),
   GOOGLE_REDIRECT_URI: blankToUndefined(z.string().url().optional()),
 
+  // Development only: a fixed public HTTPS tunnel (ngrok free static domain) so
+  // Google sign-in works on a physical phone. Google only redirects to
+  // localhost or public https URLs, and on a phone "localhost" is the phone.
+  // When both are set, `npm start` opens the tunnel and sign-ins started from
+  // a phone (any non-localhost host) are redirected back through it. Register
+  // https://<NGROK_DOMAIN>/auth/google/callback in Google Cloud Console too.
+  NGROK_AUTHTOKEN: blankToUndefined(z.string().optional()),
+  NGROK_DOMAIN: blankToUndefined(
+    z
+      .string()
+      .regex(/^[a-z0-9.-]+$/i, "NGROK_DOMAIN is a bare hostname, e.g. my-app.ngrok-free.app")
+      .optional(),
+  ),
+
   FACEBOOK_CLIENT_ID: blankToUndefined(z.string().optional()),
   FACEBOOK_CLIENT_SECRET: blankToUndefined(z.string().optional()),
   FACEBOOK_REDIRECT_URI: blankToUndefined(z.string().url().optional()),
@@ -437,9 +451,16 @@ const OAUTH_PROVIDERS = {
   },
 };
 
+// The dev tunnel is never used in production, whatever the env file says.
+const DEV_TUNNEL_ORIGIN =
+  parsed.data.NODE_ENV !== "production" && parsed.data.NGROK_AUTHTOKEN && parsed.data.NGROK_DOMAIN
+    ? `https://${parsed.data.NGROK_DOMAIN}`
+    : null;
+
 module.exports = {
   ...parsed.data,
   MAIL_ENABLED,
   PAYMENTS_ENABLED,
   OAUTH_PROVIDERS,
+  DEV_TUNNEL_ORIGIN,
 };

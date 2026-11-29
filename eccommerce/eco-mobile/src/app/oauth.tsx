@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
-import { useTheme } from '@/hooks/use-theme';
+import { typography, useAppTheme } from '@/theme';
 import { useAuth } from '@/context/auth-context';
 import { AuthButton } from '@/components/auth/AuthUI';
 
@@ -21,8 +22,7 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 export default function OAuthCallbackScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ code?: string; error?: string }>();
-  const theme = useTheme();
-  const isLight = theme.background === '#F8F7F4';
+  const { colors, isDark } = useAppTheme();
   const { loginWithOAuthCode } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const handled = useRef(false);
@@ -55,21 +55,21 @@ export default function OAuthCallbackScreen() {
   }, [params, loginWithOAuthCode, router]);
 
   return (
-    <SafeAreaView edges={['top', 'bottom']} style={[styles.safeArea, { backgroundColor: theme.background }]}>
-      <StatusBar style={isLight ? 'dark' : 'light'} />
+    <SafeAreaView edges={['top', 'bottom']} style={[styles.safeArea, { backgroundColor: colors.background.canvas }]}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <View style={styles.content}>
         {error ? (
           <>
-            <Text style={[styles.title, { color: theme.text }]}>Sign-in didn&apos;t finish</Text>
-            <Text style={[styles.message, { color: theme.textSecondary }]}>{error}</Text>
+            <Text style={[styles.title, { color: colors.text.primary }]}>Sign-in didn&apos;t finish</Text>
+            <Text style={[styles.message, { color: colors.text.secondary }]}>{error}</Text>
             <View style={styles.action}>
               <AuthButton label="Back to sign in" onPress={() => router.replace('/login')} />
             </View>
           </>
         ) : (
           <>
-            <ActivityIndicator size="small" color={theme.text} />
-            <Text style={[styles.message, { color: theme.textSecondary }]}>Completing sign-in…</Text>
+            <ActivityIndicator size="small" color={colors.text.primary} />
+            <Text style={[styles.message, { color: colors.text.secondary }]}>Completing sign-in…</Text>
           </>
         )}
       </View>
@@ -87,15 +87,11 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   title: {
-    fontSize: 22,
-    lineHeight: 28,
-    fontWeight: '700',
-    letterSpacing: -0.4,
+    ...typography.titleLarge,
     textAlign: 'center',
   },
   message: {
-    fontSize: 13.5,
-    lineHeight: 20,
+    ...typography.bodySmall,
     textAlign: 'center',
   },
   action: {

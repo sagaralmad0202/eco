@@ -1,17 +1,19 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   View,
-  Text,
   ScrollView,
-  TouchableOpacity,
   Image,
   useWindowDimensions,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Text } from '@/components/ui/text';
 import { useRouter } from 'expo-router';
 import { Card } from '@ant-design/react-native';
-import { ThemeContext } from '@ant-design/react-native/lib/style';
 import { QuickAddButton } from '@/components/product/QuickAddButton';
+import { PressableScale } from '@/components/ui/pressable';
+import { FadeImage } from '@/components/ui/fade-image';
+import { font, pressScale, shape, typography, useAppTheme } from '@/theme';
 import { productsApi, CardProduct } from '@/services/products-api';
 
 interface RelatedProductsProps {
@@ -56,7 +58,7 @@ function ProductCardImage({ imageUrl, slug }: { imageUrl?: string; slug?: string
   }
 
   return (
-    <Image
+    <FadeImage
       source={{ uri: imageUrl }}
       style={styles.cardImg}
       resizeMode="cover"
@@ -70,7 +72,7 @@ export default function RelatedProducts({
   currentProductSlug,
 }: RelatedProductsProps) {
   const router = useRouter();
-  const ui = useContext(ThemeContext);
+  const { colors } = useAppTheme();
   const { width } = useWindowDimensions();
   const cardWidth = Math.min(194, width * 0.46);
   const [products, setProducts] = useState<CardProduct[]>([]);
@@ -106,7 +108,7 @@ export default function RelatedProducts({
 
   return (
     <View style={styles.container}>
-      <Text accessibilityRole="header" style={[styles.heading, { color: ui.color_text_base }]}>
+      <Text accessibilityRole="header" style={[styles.heading, { color: colors.text.primary }]}>
         You may also like
       </Text>
 
@@ -116,21 +118,20 @@ export default function RelatedProducts({
         contentContainerStyle={styles.scrollContent}
       >
         {products.map((item) => (
-          <Card key={item.id} style={[styles.card, { width: cardWidth, borderRadius: ui.radius_md }]}>
-            <TouchableOpacity
+          <Card key={item.id} style={[styles.card, { width: cardWidth, borderRadius: shape.tile, backgroundColor: colors.surface.default, borderColor: colors.border.default }]}>
+            <PressableScale
               onPress={() => router.push(`/product/${item.slug || item.id}` as any)}
-              activeOpacity={0.88}
-              accessibilityRole="button"
+              scaleTo={pressScale.card}
               accessibilityLabel={`View ${item.name}`}
             >
               {/* Image Wrap */}
-              <View style={styles.imgWrap}>
+              <View style={[styles.imgWrap, { backgroundColor: colors.surface.muted }]}>
                 <ProductCardImage imageUrl={item.image} slug={item.slug} />
 
                 {/* Tag / Badge */}
                 {item.tag && (
-                  <View style={styles.tagBadge}>
-                    <Text style={styles.tagText}>
+                  <View style={[styles.tagBadge, { backgroundColor: colors.surface.default }]}>
+                    <Text style={[styles.tagText, { color: colors.text.primary }]}>
                       {item.tag.replace('🔥', '').replace(/hot/i, 'Popular').trim()}
                     </Text>
                   </View>
@@ -146,37 +147,36 @@ export default function RelatedProducts({
                       key={i}
                       style={[
                         styles.colorDot,
-                        { backgroundColor: c },
-                        c.toLowerCase() === '#ffffff' && styles.colorDotBorder,
+                        { backgroundColor: c, borderColor: colors.border.strong },
                       ]}
                     />
                   ))}
                 </View>
 
-                <Text style={[styles.name, { color: ui.color_text_base }]} numberOfLines={1}>
+                <Text style={[styles.name, { color: colors.text.primary }]} numberOfLines={1}>
                   {item.name}
                 </Text>
                 <View style={styles.subRow}>
-                  <Text style={[styles.sub, { color: ui.color_text_caption }]} numberOfLines={1}>
+                  <Text style={[styles.sub, { color: colors.text.secondary }]} numberOfLines={1}>
                     {item.subtitle}
                   </Text>
                   {item.rating && (
                     <View style={styles.ratingBadge}>
-                      <Text style={styles.starText}>★</Text>
-                      <Text style={[styles.ratingVal, { color: ui.color_text_caption }]}>
+                      <Ionicons name="star" size={11} color={colors.commerce.rating} />
+                      <Text style={[styles.ratingVal, { color: colors.text.secondary }]}>
                         {item.rating}
                       </Text>
                     </View>
                   )}
                 </View>
               </View>
-            </TouchableOpacity>
+            </PressableScale>
 
             <View style={styles.cardFooter}>
               <View style={styles.cardPrices}>
-                <Text style={[styles.priceText, { color: ui.color_text_base }]}>{item.price}</Text>
+                <Text style={[styles.priceText, { color: colors.text.primary }]}>{item.price}</Text>
                 {item.oldPrice && (
-                  <Text style={[styles.oldPriceText, { color: ui.color_text_caption }]}>
+                  <Text style={[styles.oldPriceText, { color: colors.text.tertiary }]}>
                     {item.oldPrice}
                   </Text>
                 )}
@@ -196,8 +196,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   heading: {
-    fontSize: 20,
-    fontWeight: '600',
+    ...typography.titleLarge,
     marginBottom: 14,
   },
   scrollContent: {
@@ -211,7 +210,6 @@ const styles = StyleSheet.create({
   imgWrap: {
     width: '100%',
     aspectRatio: 1,
-    backgroundColor: '#F1F1F1',
     position: 'relative',
     overflow: 'hidden',
   },
@@ -226,13 +224,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
-    backgroundColor: '#FFFFFF',
   },
   tagText: {
-    color: '#272727',
-    fontSize: 10,
-    fontWeight: '600',
-    letterSpacing: 0.5,
+    ...typography.badge,
     textTransform: 'uppercase',
   },
   cardBody: {
@@ -250,15 +244,11 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: 5,
-  },
-  colorDotBorder: {
     borderWidth: 1,
-    borderColor: '#d1d5db',
   },
   name: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '700',
+    ...typography.bodySmall,
+    ...font('semibold'),
   },
   subRow: {
     flexDirection: 'row',
@@ -268,9 +258,8 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   sub: {
+    ...typography.caption,
     flex: 1,
-    fontSize: 11,
-    lineHeight: 15,
   },
   cardFooter: {
     minHeight: 44,
@@ -287,29 +276,18 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   priceText: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-    letterSpacing: -0.3,
-    fontVariant: ['tabular-nums'],
+    ...typography.priceSmall,
   },
   oldPriceText: {
-    fontSize: 11,
-    color: '#9CA3AF',
+    ...typography.caption,
     textDecorationLine: 'line-through',
-    fontWeight: '500',
   },
   ratingBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
   },
-  starText: {
-    color: '#B77912',
-    fontSize: 11,
-  },
   ratingVal: {
-    fontSize: 11,
-    fontWeight: '500',
+    ...typography.micro,
   },
 });

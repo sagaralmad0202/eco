@@ -7,13 +7,14 @@ import {
   TabListProps,
 } from 'expo-router/ui';
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, useColorScheme, View, StyleSheet } from 'react-native';
+import { Pressable, View, StyleSheet } from 'react-native';
 
 import { ExternalLink } from './external-link';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 
-import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { useAppTheme } from '@/theme';
 
 import { usePathname } from 'expo-router';
 import { useCart } from '@/context/cart-context';
@@ -52,6 +53,7 @@ export default function AppTabs() {
 }
 
 export function TabButton({ children, isFocused, badge, ...props }: TabTriggerSlotProps & { badge?: number }) {
+  const { colors } = useAppTheme();
   return (
     <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
       <ThemedView
@@ -61,8 +63,8 @@ export function TabButton({ children, isFocused, badge, ...props }: TabTriggerSl
           {children}
         </ThemedText>
         {badge != null && badge > 0 && (
-          <View style={{ backgroundColor: '#ef4444', borderRadius: 10, paddingHorizontal: 6, paddingVertical: 1 }}>
-            <ThemedText style={{ color: '#fff', fontSize: 10, fontWeight: '700' }}>{badge}</ThemedText>
+          <View style={{ backgroundColor: colors.commerce.badgeSale, borderRadius: 10, paddingHorizontal: 6, paddingVertical: 1 }}>
+            <ThemedText style={{ color: colors.commerce.onBadgeSale, fontSize: 11, lineHeight: 14, fontWeight: '600' }}>{badge}</ThemedText>
           </View>
         )}
       </ThemedView>
@@ -71,8 +73,7 @@ export function TabButton({ children, isFocused, badge, ...props }: TabTriggerSl
 }
 
 export function CustomTabList(props: TabListProps) {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'unspecified' ? 'light' : scheme];
+  const { colors } = useAppTheme();
 
   return (
     <View {...props} style={styles.tabListContainer}>
@@ -87,7 +88,7 @@ export function CustomTabList(props: TabListProps) {
           <Pressable style={styles.externalPressable}>
             <ThemedText type="link">Docs</ThemedText>
             <Ionicons
-              color={colors.text}
+              color={colors.text.primary}
               name="open-outline"
               size={12}
             />

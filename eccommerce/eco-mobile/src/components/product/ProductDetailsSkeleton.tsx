@@ -1,13 +1,20 @@
 import React, { useEffect, useRef } from 'react';
 import { StyleSheet, View, Animated } from 'react-native';
-import { useTheme } from '@/hooks/use-theme';
+import { useReducedMotion } from 'react-native-reanimated';
+
+import { useAppTheme } from '@/theme';
 
 export default function ProductDetailsSkeleton() {
-  const theme = useTheme();
-  const isLight = theme.background === '#F8F7F4';
+  const { colors } = useAppTheme();
+  const reduceMotion = useReducedMotion();
   const pulseAnim = useRef(new Animated.Value(0.4)).current;
 
   useEffect(() => {
+    // A steady placeholder is enough when the user has asked for less motion.
+    if (reduceMotion) {
+      pulseAnim.setValue(0.7);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, {
@@ -24,9 +31,9 @@ export default function ProductDetailsSkeleton() {
     );
     loop.start();
     return () => loop.stop();
-  }, [pulseAnim]);
+  }, [pulseAnim, reduceMotion]);
 
-  const blockColor = isLight ? '#E5E7EB' : '#2A2A2E';
+  const blockColor = colors.skeleton.base;
 
   return (
     <Animated.View style={[styles.container, { opacity: pulseAnim }]}>

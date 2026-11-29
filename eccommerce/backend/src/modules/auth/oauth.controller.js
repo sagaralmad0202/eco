@@ -37,6 +37,26 @@ function redirectToFrontend(res, params, customReturn) {
 
 // Validates :provider against a fixed list BEFORE it reaches anything that
 // builds URLs or queries the database from it.
+/**
+ * Which Google redirect URI this request belongs with. Sign-ins started on this
+ * machine (simulator, web on localhost) keep the configured localhost URI. When
+ * the dev tunnel is on, anything else — a phone calling the Mac's LAN address,
+ * or Google's callback arriving through the tunnel — uses the tunnel's URI,
+ * because a phone can't follow a redirect to "localhost". The callback is matched
+ * the same way, so the token exchange always repeats the URI Google saw.
+ */
+function redirectUriFor(req, provider) {
+  const configured = env.OAUTH_PROVIDERS[provider]?.redirectUri;
+  if (provider !== "google" || !env.DEV_TUNNEL_ORIGIN) return configured;
+  const host = String(req.get("x-forwarded-host") || req.get("host") || "")
+    .split(",")[0]
+    .trim()
+    .toLowerCase()
+    .replace(/:\d+$/, "");
+  const local = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(host);
+  return local ? configured : `${env.DEV_TUNNEL_ORIGIN}/auth/google/callback`;
+}
+
 function parseProvider(req, res, next) {
   const { provider } = req.params;
   if (!PROVIDERS.includes(provider)) {
@@ -51,7 +71,7 @@ function parseProvider(req, res, next) {
 // GET /api/auth/oauth/:provider — the browser is sent to the provider.
 const start = asyncHandler(async (req, res) => {
   const returnUrl = req.query.return_url || req.query.redirect_uri;
-  const authUrl = await oauthService.createState(req.oauthProvider, returnUrl);
+  const authUrl = await oauthService.createState(req.oauthProvider, returnUrl, redirectUriFor(req, req.oauthProvider));
   // Fire-and-forget cleanup of expired state rows; see the service.
   oauthService.pruneExpiredStates();
   res.redirect(302, authUrl);
@@ -63,7 +83,7 @@ const start = asyncHandler(async (req, res) => {
 // the API's localhost origin.
 const startUrl = asyncHandler(async (req, res) => {
   const returnUrl = req.query.return_url || req.query.redirect_uri;
-  const authUrl = await oauthService.createState(req.oauthProvider, returnUrl);
+  const authUrl = await oauthService.createState(req.oauthProvider, returnUrl, redirectUriFor(req, req.oauthProvider));
   oauthService.pruneExpiredStates();
   res.json({ success: true, url: authUrl });
 });
@@ -89,6 +109,7 @@ const callback = asyncHandler(async (req, res) => {
     const user = await oauthService.handleCallback(provider, {
       code: req.query.code,
       state: req.query.state,
+      redirectUri: redirectUriFor(req, provider),
     });
 
     // Absorb the guest cart while the request still has session cookies.

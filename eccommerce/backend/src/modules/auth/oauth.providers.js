@@ -139,7 +139,7 @@ function getProvider(name) {
 
 // Builds the URL the browser is sent to. Returns { url, state, codeVerifier }
 // so the caller can persist state/verifier server-side before redirecting.
-function buildAuthorizationUrl(providerName, returnUrl) {
+function buildAuthorizationUrl(providerName, returnUrl, redirectUri = getProvider(providerName).redirectUri()) {
   const provider = getProvider(providerName);
   const rawState = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const state = returnUrl
@@ -148,7 +148,7 @@ function buildAuthorizationUrl(providerName, returnUrl) {
   const url = new URL(provider.authUrl);
 
   url.searchParams.set("client_id", provider.clientId());
-  url.searchParams.set("redirect_uri", provider.redirectUri());
+  url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("response_type", "code");
   url.searchParams.set("scope", provider.scope);
   url.searchParams.set("state", state);
@@ -173,13 +173,14 @@ function buildAuthorizationUrl(providerName, returnUrl) {
 // expired code, redirect_uri mismatch, network error — surfaces as one vague
 // ApiError so the provider's exact complaint is not relayed back to whoever
 // is poking the callback with forged parameters.
-async function exchangeCode(providerName, { code, codeVerifier }) {
+// `redirectUri` must be the exact one the authorization request used.
+async function exchangeCode(providerName, { code, codeVerifier, redirectUri }) {
   const provider = getProvider(providerName);
 
   const body = new URLSearchParams({
     grant_type: "authorization_code",
     code,
-    redirect_uri: provider.redirectUri(),
+    redirect_uri: redirectUri || provider.redirectUri(),
     client_id: provider.clientId(),
     client_secret: provider.clientSecret(),
   });

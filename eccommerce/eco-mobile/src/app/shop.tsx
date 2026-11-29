@@ -1,33 +1,37 @@
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Image,
   Keyboard,
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
-  TouchableOpacity,
   View,
   useWindowDimensions,
   type ImageSourcePropType,
   type ImageStyle,
   type StyleProp,
 } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { ActionSheet, Badge, Button, Card, InputItem, Toast } from '@ant-design/react-native';
-import { ThemeContext, ThemeProvider } from '@ant-design/react-native/lib/style';
+import { ActionSheet, Card, InputItem, Toast } from '@ant-design/react-native';
 
-import { useTheme } from '@/hooks/use-theme';
-import { useStorefrontTheme } from '@/hooks/use-storefront-theme';
 import { useCart } from '@/context/cart-context';
 import { useAuth } from '@/context/auth-context';
 import { productsApi, type CardProduct, type CategoryItem } from '@/services/products-api';
 import { QuickAddButton } from '@/components/product/QuickAddButton';
+import { Button } from '@/components/ui/button';
+import { Chip } from '@/components/ui/chip';
+import { HeartButton } from '@/components/ui/heart-button';
+import { IconButton } from '@/components/ui/icon-button';
+import { PressableScale } from '@/components/ui/pressable';
+import { FadeImage } from '@/components/ui/fade-image';
+import { Reveal, staggerDelay } from '@/components/ui/motion';
+import { Touchable } from '@/components/ui/touchable';
+import { font, pressScale, shape, typography, useAppTheme } from '@/theme';
 
 // The installed Ant Design declaration omits the children rendered by Card.Body.
 const CardBody = Card.Body as React.ComponentType<
@@ -94,7 +98,7 @@ function ProductImage({ imageUrl, slug, style }: {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [imageUrl]);
   const fallback = LOCAL_ASSETS_MAP[slug] || LOCAL_ASSETS_MAP['1'];
-  return <Image source={!imageUrl || failed ? fallback : { uri: imageUrl }}
+  return <FadeImage source={!imageUrl || failed ? fallback : { uri: imageUrl }}
     style={style} resizeMode="cover" onError={() => setFailed(true)} />;
 }
 
@@ -105,53 +109,48 @@ function ShopProductCard({ product, width, saved, onSave }: {
   onSave: () => void;
 }) {
   const router = useRouter();
-  const ui = useContext(ThemeContext);
+  const { colors } = useAppTheme();
   const tag = product.tag?.replace('🔥', '').replace(/hot/i, 'Popular').trim();
 
   return (
-    <Card style={[styles.productCard, { width }]}>
+    <Card style={[styles.productCard, { width, backgroundColor: colors.surface.default, borderColor: colors.border.default }]}>
       <CardBody style={styles.cardBody}>
-        <TouchableOpacity
-          accessibilityRole="button"
+        <PressableScale
           accessibilityLabel={`View ${product.name}, ${product.price}`}
-          activeOpacity={0.88}
+          scaleTo={pressScale.card}
           style={styles.productLink}
           onPress={() => router.push(`/product/${product.slug || product.id}` as any)}>
-          <View style={styles.productImageFrame}>
+          <View style={[styles.productImageFrame, { backgroundColor: colors.surface.muted }]}>
             <ProductImage imageUrl={product.image} slug={product.slug} style={styles.productImage} />
-            {!!tag && <View style={styles.productTag}>
-              <Text style={styles.productTagText}>{tag}</Text>
+            {!!tag && <View style={[styles.productTag, { backgroundColor: colors.surface.default }]}>
+              <Text style={[styles.productTagText, { color: colors.text.primary }]}>{tag}</Text>
             </View>}
           </View>
           <View style={styles.productInfo}>
             <View style={styles.swatches} accessible={false}>
               {product.colors.map((color, index) => <View key={`${color}-${index}`}
-                style={[styles.swatch, { backgroundColor: color }]} />)}
+                style={[styles.swatch, { backgroundColor: color, borderColor: colors.border.strong }]} />)}
             </View>
-            <Text style={[styles.productName, { color: ui.color_text_base }]} numberOfLines={2}>{product.name}</Text>
+            <Text style={[styles.productName, { color: colors.text.primary }]} numberOfLines={2}>{product.name}</Text>
             <View style={styles.productDetails}>
-              <Text style={[styles.productSubtitle, { color: ui.color_text_caption }]} numberOfLines={1}>{product.subtitle}</Text>
-              {Number(product.rating) > 0 && <View style={styles.rating}>
-                <Ionicons name="star" size={11} color="#B77912" />
-                <Text style={[styles.ratingText, { color: ui.color_text_caption }]}>{product.rating}</Text>
+              <Text style={[styles.productSubtitle, { color: colors.text.secondary }]} numberOfLines={1}>{product.subtitle}</Text>
+              {Number(product.rating) > 0 && <View style={styles.rating} accessible accessibilityLabel={`Rated ${product.rating} out of 5`}>
+                <Ionicons name="star" size={11} color={colors.commerce.rating} />
+                <Text style={[styles.ratingText, { color: colors.text.secondary }]}>{product.rating}</Text>
               </View>}
             </View>
           </View>
-        </TouchableOpacity>
-        <TouchableOpacity
-          accessibilityRole="button"
+        </PressableScale>
+        <HeartButton
+          active={saved}
+          onToggle={onSave}
           accessibilityLabel={`${saved ? 'Remove' : 'Save'} ${product.name} ${saved ? 'from' : 'to'} wishlist`}
-          accessibilityState={{ selected: saved }}
-          activeOpacity={0.75}
-          hitSlop={2}
-          onPress={onSave}
-          style={styles.saveButton}>
-          <Ionicons name={saved ? 'heart' : 'heart-outline'} size={19} color={saved ? '#C53543' : '#5E6268'} />
-        </TouchableOpacity>
+          style={styles.saveButton}
+        />
         <View style={styles.productFooter}>
           <View style={styles.productPrices}>
-            <Text style={[styles.price, { color: ui.color_text_base }]}>{product.price}</Text>
-            {!!product.oldPrice && <Text style={[styles.oldPrice, { color: ui.color_text_caption }]}>{product.oldPrice}</Text>}
+            <Text style={[styles.price, { color: colors.text.primary }]}>{product.price}</Text>
+            {!!product.oldPrice && <Text style={[styles.oldPrice, { color: colors.text.tertiary }]}>{product.oldPrice}</Text>}
           </View>
           <QuickAddButton product={product} />
         </View>
@@ -162,9 +161,7 @@ function ShopProductCard({ product, width, saved, onSave }: {
 
 export default function ShopScreen() {
   const router = useRouter();
-  const theme = useTheme();
-  const ui = useStorefrontTheme();
-  const isLight = theme.background === '#F8F7F4';
+  const { colors, isDark } = useAppTheme();
   const { cartCount } = useCart();
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { width } = useWindowDimensions();
@@ -172,7 +169,12 @@ export default function ShopScreen() {
   const cardWidth = (contentWidth - 56) / 2;
   const mounted = useRef(false);
   const productList = useRef<FlatList<CardProduct>>(null);
-  const [activeFilter, setActiveFilter] = useState('all');
+  // `/shop?category=women` (e.g. from the home menu) preselects that category.
+  const { category: categoryParam } = useLocalSearchParams<{ category?: string }>();
+  const [activeFilter, setActiveFilter] = useState(categoryParam || 'all');
+  useEffect(() => {
+    if (categoryParam) setActiveFilter(categoryParam);
+  }, [categoryParam]);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortIndex, setSortIndex] = useState(0);
   const [searchFocused, setSearchFocused] = useState(false);
@@ -236,8 +238,8 @@ export default function ShopScreen() {
       title: 'Sort products',
       options: [...SORT_OPTIONS, 'Cancel'],
       cancelButtonIndex: SORT_OPTIONS.length,
-      tintColor: ui.color_text_base,
-      userInterfaceStyle: isLight ? 'light' : 'dark',
+      tintColor: colors.text.primary,
+      userInterfaceStyle: isDark ? 'dark' : 'light',
     }, index => {
       if (index >= 0 && index < SORT_OPTIONS.length) setSortIndex(index);
     });
@@ -250,106 +252,97 @@ export default function ShopScreen() {
   };
 
   return (
-    <ThemeProvider value={ui}>
-      <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.backgroundElement }]}>
-        <StatusBar style={isLight ? 'dark' : 'light'} />
-        <View style={styles.page}>
-          <View style={[styles.header, { borderBottomColor: ui.border_color_base }]}>
-            <Text accessibilityRole="header" style={[styles.title, { color: ui.color_text_base }]}>Shop</Text>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={`Open bag, ${cartCount} items`}
-              disabled={authLoading}
-              activeOpacity={0.7}
-              onPress={() => router.push(isAuthenticated ? '/bag' : '/login')}
-              style={styles.bagButton}>
-              <Badge text={cartCount > 0 ? cartCount : undefined} styles={{
-                textDom: { backgroundColor: ui.brand_primary, top: -8, right: -8, borderRadius: 10, paddingHorizontal: 5, paddingVertical: 2, borderWidth: 2, borderColor: ui.fill_base },
-                text: { color: ui.color_text_base_inverse, fontSize: 9, lineHeight: 12, fontWeight: '600' },
-              }}>
-                <Ionicons name="bag-handle-outline" size={23} color={ui.color_text_base} />
-              </Badge>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.searchArea}>
-            <View style={[styles.searchFrame, { borderColor: searchFocused ? ui.brand_primary : ui.border_color_base, backgroundColor: ui.fill_base }]}>
-              <InputItem
-                last clear labelNumber={1.4}
-                accessibilityLabel="Search products"
-                placeholder="Search products"
-                placeholderTextColor={ui.color_text_caption}
-                value={searchQuery}
-                onChange={setSearchQuery}
-                onFocus={() => setSearchFocused(true)}
-                onBlur={() => setSearchFocused(false)}
-                autoCapitalize="none"
-                autoCorrect={false}
-                returnKeyType="search"
-                onSubmitEditing={Keyboard.dismiss}
-                styles={{ container: styles.searchInputContainer, input: { color: ui.color_text_base, fontSize: 15 } }}>
-                <Ionicons name="search-outline" size={20} color={ui.color_text_caption} />
-              </InputItem>
-            </View>
-          </View>
-
-          <View style={styles.filterArea}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.filterRow}>
-              {filters.map(filter => {
-                const selected = [filter.slug.toLowerCase(), filter.name.toLowerCase()].includes(activeFilter.toLowerCase());
-                return <Button key={filter.slug}
-                  type={selected ? 'primary' : 'ghost'} size="small"
-                  accessibilityLabel={`Filter ${filter.name}`}
-                  accessibilityState={{ selected }}
-                  onPress={() => setActiveFilter(filter.slug)}
-                  activeStyle={{ opacity: 0.75 }}
-                  styles={{
-                    underlayStyle: { width: 'auto' },
-                    smallUnderlayContainerRaw: { paddingLeft: 20, paddingRight: 20 },
-                    smallRawText: { fontSize: ui.button_font_size_sm, fontWeight: selected ? '600' : '500' },
-                    ghostRawText: { color: ui.color_text_caption },
-                  }}
-                  style={{ ...styles.filterButton, backgroundColor: selected ? ui.brand_primary : ui.fill_base, borderColor: selected ? ui.brand_primary : ui.border_color_base }}>
-                  {filter.name}
-                </Button>;
-              })}
-            </ScrollView>
-          </View>
-
-          <View style={styles.resultsHeader}>
-            <View style={styles.resultStatus}>
-              <Text accessibilityLiveRegion="polite" style={[styles.resultsCount, { color: ui.color_text_caption }]}>{visibleProducts.length} {visibleProducts.length === 1 ? 'product' : 'products'}</Text>
-              {isLoading && <ActivityIndicator size="small" color={ui.color_text_caption} accessibilityLabel="Updating products" />}
-            </View>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Sort products, ${SORT_OPTIONS[sortIndex]}`} activeOpacity={0.65} onPress={showSort} style={styles.sortButton}>
-              <Ionicons name="swap-vertical-outline" size={16} color={ui.color_text_base} />
-              <Text style={[styles.sortLabel, { color: ui.color_text_base }]}>{sortIndex === 0 ? 'Sort' : SORT_OPTIONS[sortIndex]}</Text>
-              <Ionicons name="chevron-down" size={12} color={ui.color_text_caption} />
-            </TouchableOpacity>
-          </View>
-
-          <FlatList
-            ref={productList}
-            data={visibleProducts}
-            keyExtractor={product => product.id}
-            numColumns={2}
-            renderItem={({ item }) => <ShopProductCard product={item} width={cardWidth} saved={!!likedItems[item.id]} onSave={() => toggleLike(item.id)} />}
-            contentContainerStyle={styles.listContent}
-            columnWrapperStyle={styles.productRow}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} tintColor={ui.brand_primary} colors={[ui.brand_primary]} />}
-            ListEmptyComponent={<View style={styles.empty}>
-              <Ionicons name="search-outline" size={32} color={ui.color_text_caption} />
-              <Text style={[styles.emptyTitle, { color: ui.color_text_base }]}>No products found</Text>
-              <Text style={[styles.emptyDescription, { color: ui.color_text_caption }]}>{searchQuery.trim() ? `Try a different search or category for “${searchQuery.trim()}”.` : 'Try another category to explore the collection.'}</Text>
-              <Button type="primary" onPress={clearFilters} style={styles.resetButton}>Clear filters</Button>
-            </View>}
+    <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: colors.background.default }]}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <View style={styles.page}>
+        <View style={[styles.header, { borderBottomColor: colors.border.subtle }]}>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={1.2} style={[styles.title, { color: colors.text.primary }]}>Shop</Text>
+          <IconButton
+            icon="bag-handle-outline"
+            accessibilityLabel={`Open bag, ${cartCount} items`}
+            size="lg"
+            badge={cartCount}
+            disabled={authLoading}
+            onPress={() => router.push(isAuthenticated ? '/bag' : '/login')}
           />
         </View>
-      </SafeAreaView>
-    </ThemeProvider>
+
+        <View style={styles.searchArea}>
+          <View style={[styles.searchFrame, { borderColor: searchFocused ? colors.border.focus : colors.border.default, backgroundColor: colors.surface.default }]}>
+            <InputItem
+              last clear labelNumber={1.4}
+              accessibilityLabel="Search products"
+              placeholder="Search products"
+              placeholderTextColor={colors.text.tertiary}
+              value={searchQuery}
+              onChange={setSearchQuery}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+              onSubmitEditing={Keyboard.dismiss}
+              styles={{ container: styles.searchInputContainer, input: { color: colors.text.primary, fontSize: typography.bodyLarge.fontSize } }}>
+              <Ionicons name="search-outline" size={20} color={colors.icon.secondary} />
+            </InputItem>
+          </View>
+        </View>
+
+        <View style={styles.filterArea}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.filterRow}>
+            {filters.map(filter => {
+              const selected = [filter.slug.toLowerCase(), filter.name.toLowerCase()].includes(activeFilter.toLowerCase());
+              return (
+                <Chip
+                  key={filter.slug}
+                  label={filter.name}
+                  selected={selected}
+                  accessibilityLabel={`Filter ${filter.name}`}
+                  onPress={() => setActiveFilter(filter.slug)}
+                />
+              );
+            })}
+          </ScrollView>
+        </View>
+
+        <View style={styles.resultsHeader}>
+          <View style={styles.resultStatus}>
+            <Text accessibilityLiveRegion="polite" style={[styles.resultsCount, { color: colors.text.secondary }]}>{visibleProducts.length} {visibleProducts.length === 1 ? 'product' : 'products'}</Text>
+            {isLoading && <ActivityIndicator size="small" color={colors.icon.secondary} accessibilityLabel="Updating products" />}
+          </View>
+          <Touchable accessibilityRole="button" accessibilityLabel={`Sort products, ${SORT_OPTIONS[sortIndex]}`} activeOpacity={0.65} onPress={showSort} style={styles.sortButton}>
+            <Ionicons name="swap-vertical-outline" size={16} color={colors.icon.primary} />
+            <Text style={[styles.sortLabel, { color: colors.text.primary }]}>{sortIndex === 0 ? 'Sort' : SORT_OPTIONS[sortIndex]}</Text>
+            <Ionicons name="chevron-down" size={12} color={colors.icon.secondary} />
+          </Touchable>
+        </View>
+
+        <FlatList
+          ref={productList}
+          data={visibleProducts}
+          keyExtractor={product => product.id}
+          numColumns={2}
+          renderItem={({ item, index }) => (
+            // Cards rise in row by row; new results fade in when the filter or search changes.
+            <Reveal delay={staggerDelay(Math.floor(index / 2) % 4, 60)}>
+              <ShopProductCard product={item} width={cardWidth} saved={!!likedItems[item.id]} onSave={() => toggleLike(item.id)} />
+            </Reveal>
+          )}
+          contentContainerStyle={styles.listContent}
+          columnWrapperStyle={styles.productRow}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} tintColor={colors.text.primary} colors={[colors.action.primary]} progressBackgroundColor={colors.surface.raised} />}
+          ListEmptyComponent={<View style={styles.empty}>
+            <Ionicons name="search-outline" size={32} color={colors.icon.tertiary} />
+            <Text style={[styles.emptyTitle, { color: colors.text.primary }]}>No products found</Text>
+            <Text style={[styles.emptyDescription, { color: colors.text.secondary }]}>{searchQuery.trim() ? `Try a different search or category for “${searchQuery.trim()}”.` : 'Try another category to explore the collection.'}</Text>
+            <Button title="Clear filters" size="md" onPress={clearFilters} style={styles.resetButton} />
+          </View>}
+        />
+      </View>
+    </SafeAreaView>
   );
 }
 
@@ -364,43 +357,41 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  title: { fontSize: 26, lineHeight: 34, fontWeight: '600', letterSpacing: -0.8 },
-  bagButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  title: { ...typography.display },
   searchArea: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 20 },
-  searchFrame: { minHeight: 52, borderWidth: 1, borderRadius: 14, overflow: 'hidden' },
+  searchFrame: { minHeight: 52, borderWidth: 1, borderRadius: shape.input, overflow: 'hidden' },
   searchInputContainer: { height: 52, borderBottomWidth: 0, marginLeft: 0, paddingLeft: 16, paddingRight: 16 },
   filterArea: { marginBottom: 14 },
-  filterRow: { paddingHorizontal: 20, paddingVertical: 2, alignItems: 'center', gap: 12 },
-  filterButton: { height: 44, flexGrow: 0, flexShrink: 0, alignSelf: 'flex-start', borderWidth: 1, borderRadius: 12 },
+  filterRow: { paddingHorizontal: 20, paddingVertical: 4, alignItems: 'center', gap: 8 },
   resultsHeader: { minHeight: 50, paddingHorizontal: 20, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   resultStatus: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  resultsCount: { fontSize: 12, lineHeight: 18 },
+  resultsCount: { ...typography.caption },
   sortButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7 },
-  sortLabel: { fontSize: 12, lineHeight: 18, fontWeight: '500' },
+  sortLabel: { ...typography.labelSmall },
   listContent: { paddingHorizontal: 20, paddingTop: 2, paddingBottom: 28, flexGrow: 1, rowGap: 20 },
   productRow: { gap: 16, alignItems: 'stretch' },
   productCard: { overflow: 'hidden', paddingBottom: 0, borderWidth: 1 },
   cardBody: { borderTopWidth: 0, paddingVertical: 0 },
   productLink: { flexGrow: 1 },
-  productImageFrame: { width: '100%', aspectRatio: 1, backgroundColor: '#F1F1F1', position: 'relative' },
+  productImageFrame: { width: '100%', aspectRatio: 1, position: 'relative' },
   productImage: { width: '100%', height: '100%' },
-  productTag: { position: 'absolute', top: 10, left: 10, paddingVertical: 4, paddingHorizontal: 7, borderRadius: 6, backgroundColor: '#FFFFFF', maxWidth: '62%' },
-  productTagText: { color: '#272727', fontSize: 8, lineHeight: 12, fontWeight: '600', letterSpacing: 0.7, textTransform: 'uppercase' },
-  saveButton: { position: 'absolute', top: 8, right: 8, width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  productTag: { position: 'absolute', top: 10, left: 10, paddingVertical: 3, paddingHorizontal: 7, borderRadius: 6, maxWidth: '62%' },
+  productTagText: { ...typography.badge },
+  saveButton: { position: 'absolute', top: 8, right: 8 },
   productInfo: { paddingHorizontal: 12, paddingTop: 14, paddingBottom: 6 },
   swatches: { flexDirection: 'row', gap: 5, marginBottom: 10 },
-  swatch: { width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: 'rgba(0,0,0,0.1)' },
-  productName: { fontSize: 14, lineHeight: 20, fontWeight: '600', letterSpacing: -0.2 },
+  swatch: { width: 10, height: 10, borderRadius: 5, borderWidth: 1 },
+  productName: { ...typography.label, ...font('semibold') },
   productDetails: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 4 },
-  productSubtitle: { flex: 1, fontSize: 12, lineHeight: 17 },
+  productSubtitle: { flex: 1, ...typography.caption },
   rating: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  ratingText: { fontSize: 11, lineHeight: 17 },
+  ratingText: { ...typography.labelSmall },
   productFooter: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingHorizontal: 12, paddingBottom: 8 },
   productPrices: { flex: 1, justifyContent: 'center', gap: 2 },
-  price: { fontSize: 14, lineHeight: 19, fontWeight: '600', letterSpacing: -0.3, fontVariant: ['tabular-nums'] },
-  oldPrice: { fontSize: 11, lineHeight: 15, textDecorationLine: 'line-through' },
+  price: { ...typography.priceSmall },
+  oldPrice: { ...typography.caption, textDecorationLine: 'line-through' },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 56, paddingHorizontal: 20 },
-  emptyTitle: { fontSize: 20, lineHeight: 28, fontWeight: '600', marginTop: 16 },
-  emptyDescription: { fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 8, maxWidth: 280 },
-  resetButton: { marginTop: 24, paddingHorizontal: 20, borderRadius: 12, height: 44 },
+  emptyTitle: { ...typography.titleLarge, marginTop: 16 },
+  emptyDescription: { ...typography.body, textAlign: 'center', marginTop: 8, maxWidth: 280 },
+  resetButton: { marginTop: 24, alignSelf: 'center' },
 });

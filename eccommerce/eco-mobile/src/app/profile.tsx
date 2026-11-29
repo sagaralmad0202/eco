@@ -1,50 +1,115 @@
-import React, { useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActionSheet, List, Modal } from '@ant-design/react-native';
+import Constants from 'expo-constants';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { AntDesign, Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useCallback, useRef, useState, type ReactElement } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/components/screen-header';
-import { Reveal as FadeIn } from '@/components/ui/motion';
-import { useTheme } from '@/hooks/use-theme';
-import { useStorefrontTheme } from '@/hooks/use-storefront-theme';
+import { Button } from '@/components/ui/button';
+import { OrderRow, OrderRowSkeleton } from '@/components/orders/order-row';
+import { FadeImage } from '@/components/ui/fade-image';
+import { Reveal, staggerDelay } from '@/components/ui/motion';
+import { Bone, Skeleton } from '@/components/ui/skeleton';
+import { PressableScale } from '@/components/ui/pressable';
+import { Text } from '@/components/ui/text';
 import { useAuth } from '@/context/auth-context';
+import { useCart } from '@/context/cart-context';
+import { authApi } from '@/services/auth-api';
+import { checkoutApi, type OrderHistoryItem } from '@/services/checkout-api';
+import {
+  borderWidth,
+  controlHeight,
+  haptics,
+  iconSize,
+  layout,
+  pressScale,
+  radius,
+  spacing,
+  typography,
+  useAppTheme,
+  useThemePreference,
+  type ThemePreference,
+} from '@/theme';
 
-const ACCOUNT_LINKS = [
-  { icon: 'receipt-outline' as const, label: 'Order history', description: 'Track recent purchases and payment status', route: '/orders' as const },
-  { icon: 'heart-outline' as const, label: 'Wishlist', description: 'Your saved pieces', route: '/wishlist' as const },
-  { icon: 'bag-handle-outline' as const, label: 'Shopping bag', description: 'Review items in your bag', route: '/bag' as const },
-  { icon: 'search-outline' as const, label: 'Explore the shop', description: 'Discover the collection', route: '/shop' as const },
+type AccountRow = {
+  label: string;
+  route?: Href;
+  onPress?: () => void;
+  /** Current value or count, shown before the chevron. */
+  value?: string;
+  danger?: boolean;
+  disabled?: boolean;
+};
+
+const showDesignSystem = __DEV__ || process.env.EXPO_PUBLIC_SHOW_DESIGN_SYSTEM === 'true';
+const APP_VERSION = Constants.expoConfig?.version;
+/** `checkoutApi.listOrders()` returns at most this many orders. */
+const ORDER_PAGE_SIZE = 50;
+
+const AVATAR_SIZE = spacing['5xl'] + spacing.sm;
+
+const APPEARANCE: { value: ThemePreference; label: string }[] = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
 ];
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const theme = useTheme();
-  const ui = useStorefrontTheme();
-  const insets = useSafeAreaInsets();
-  const isLight = theme.background === '#F8F7F4';
-  const { user, isAuthenticated, isLoading, logout } = useAuth();
+  const { colors, isDark } = useAppTheme();
+  const { preference, setPreference } = useThemePreference();
+  const { user, isAuthenticated, isLoading, logout, setUser } = useAuth();
+  const { cartCount, refreshCart } = useCart();
+  const { orders, reload: reloadOrders } = useOrderHistory(isAuthenticated ? user?.id : undefined);
+  const [refreshing, setRefreshing] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  const displayName = user?.fullName?.trim() || (user?.email ? user.email.split('@')[0] : 'Guest');
-  const displayEmail = user?.email || 'Sign in to see your account details';
+  const restoringSession = isLoading && !user;
+  const lastOrder = orders?.[0];
+  const orderCount = orders && orders.length > 0
+    ? orders.length >= ORDER_PAGE_SIZE ? `${ORDER_PAGE_SIZE}+` : String(orders.length)
+    : undefined;
 
-  const handleLogout = () => {
-    Alert.alert('Sign out?', 'You can sign back in at any time.', [
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.allSettled([
+      reloadOrders(),
+      refreshCart(),
+      authApi.getMe().then((response) => {
+        const fresh = response.data?.user ?? response.user;
+        if (fresh) setUser(fresh);
+      }),
+    ]);
+    setRefreshing(false);
+  }, [reloadOrders, refreshCart, setUser]);
+
+  function chooseAppearance() {
+    ActionSheet.showActionSheetWithOptions(
+      {
+        title: 'Appearance',
+        options: [...APPEARANCE.map((option) => option.label), 'Cancel'],
+        cancelButtonIndex: APPEARANCE.length,
+        tintColor: colors.text.primary,
+        userInterfaceStyle: isDark ? 'dark' : 'light',
+      },
+      (index) => {
+        const choice = APPEARANCE[index];
+        if (!choice || choice.value === preference) return;
+        haptics.selection();
+        setPreference(choice.value);
+      },
+    );
+  }
+
+  function confirmLogout() {
+    haptics.warning();
+    Modal.alert('Sign out?', 'You can sign back in at any time.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Sign out',
-        style: 'destructive',
+        style: { color: colors.status.danger.text },
         onPress: async () => {
           setIsLoggingOut(true);
           try {
@@ -56,161 +121,314 @@ export default function ProfileScreen() {
         },
       },
     ]);
-  };
+  }
+
+  const shoppingRows: AccountRow[] = [
+    ...(isAuthenticated ? [{ label: 'Orders', route: '/orders' as const, value: orderCount }] : []),
+    { label: 'Wishlist', route: '/wishlist' },
+    { label: 'Bag', route: '/bag', value: isAuthenticated && cartCount > 0 ? String(cartCount) : undefined },
+  ];
+
+  const settingRows: AccountRow[] = [
+    {
+      label: 'Appearance',
+      value: APPEARANCE.find((option) => option.value === preference)?.label,
+      onPress: chooseAppearance,
+    },
+    ...(showDesignSystem ? [{ label: 'Design system', route: '/design-system' as const }] : []),
+  ];
 
   return (
-    <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: theme.background }]}>
-      <StatusBar style={isLight ? 'dark' : 'light'} />
-      <View style={[styles.page, { backgroundColor: theme.background }]}>
-        <ScreenHeader title="My Account" />
-        <ScrollView
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 16) + 84 }]}
-          showsVerticalScrollIndicator={false}
-        >
-          <FadeIn delay={0}>
-            <View style={[styles.identityCard, { backgroundColor: ui.fill_base, borderColor: ui.border_color_base }]}>
-              <Image
-                source={user?.avatar ? { uri: user.avatar } : require('@/assets/images/avatar1.webp')}
-                style={[styles.avatar, { backgroundColor: ui.fill_tap, borderColor: ui.border_color_base }]}
+    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.surface.default }]}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <ScreenHeader title="Account" />
+      <ScrollView
+        style={{ backgroundColor: colors.background.default }}
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          isAuthenticated ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={refresh}
+              tintColor={colors.text.primary}
+              colors={[colors.text.primary]}
+              progressBackgroundColor={colors.surface.raised}
+            />
+          ) : undefined
+        }>
+        <View style={styles.column}>
+          {/* Blocks rise in one after another; real content fades in over its skeleton. */}
+          <Reveal key={restoringSession ? 'identity-loading' : isAuthenticated ? 'identity' : 'signed-out'}>
+            {restoringSession ? (
+              <IdentitySkeleton />
+            ) : isAuthenticated && user ? (
+              <Identity name={displayName(user.fullName, user.email)} email={user.email} phone={user.phone} avatar={user.avatar} />
+            ) : (
+              <SignedOut onSignIn={() => router.push('/login')} onCreateAccount={() => router.push('/signup')} />
+            )}
+          </Reveal>
+
+          {isAuthenticated && (orders === null || lastOrder) ? (
+            <Reveal delay={staggerDelay(1)} style={styles.lastOrder}>
+              <View style={styles.blockHeader}>
+                <Text variant="titleSmall" accessibilityRole="header">Last order</Text>
+                {lastOrder ? (
+                  <PressableScale
+                    scaleTo={pressScale.chip}
+                    hitSlop={12}
+                    accessibilityLabel="See all orders"
+                    onPress={() => router.push('/orders')}>
+                    <Text variant="label" weight="semibold" style={{ color: colors.text.link }}>See all</Text>
+                  </PressableScale>
+                ) : null}
+              </View>
+              <Reveal key={lastOrder ? lastOrder.id : 'order-loading'}>
+                {lastOrder ? (
+                  <OrderRow
+                    order={lastOrder}
+                    onPress={() => router.push({ pathname: '/orders/[orderId]', params: { orderId: lastOrder.id } })}
+                  />
+                ) : (
+                  <OrderSkeleton />
+                )}
+              </Reveal>
+            </Reveal>
+          ) : null}
+
+          <Reveal delay={staggerDelay(2)}>
+            <RuledList title="Shopping" rows={shoppingRows} />
+          </Reveal>
+          <Reveal delay={staggerDelay(3)}>
+            <RuledList title="Settings" rows={settingRows} />
+          </Reveal>
+          {isAuthenticated ? (
+            <Reveal delay={staggerDelay(4)}>
+              <RuledList
+                rows={[{
+                  label: isLoggingOut ? 'Signing out…' : 'Sign out',
+                  danger: true,
+                  disabled: isLoggingOut || isLoading,
+                  onPress: confirmLogout,
+                }]}
               />
-              <View style={styles.identityText}>
-                <Text accessibilityRole="header" style={[styles.displayName, { color: ui.color_text_base }]} numberOfLines={2}>
-                  {displayName}
-                </Text>
-                <Text style={[styles.displayEmail, { color: ui.color_text_caption }]} numberOfLines={2}>
-                  {displayEmail}
-                </Text>
-                <View style={[styles.accountStatus, { backgroundColor: ui.fill_tap }]}>
-                  <View style={[styles.statusDot, { backgroundColor: isAuthenticated ? '#32805A' : ui.color_text_caption }]} />
-                  <Text style={[styles.statusText, { color: ui.color_text_caption }]}>
-                    {isAuthenticated ? 'Signed in' : 'Guest account'}
-                  </Text>
-                </View>
-              </View>
-              {isAuthenticated && <Ionicons name="checkmark-circle" size={21} color="#32805A" />}
-            </View>
-          </FadeIn>
+            </Reveal>
+          ) : null}
 
-          {!isAuthenticated && (
-            <FadeIn delay={50}>
-              <View style={[styles.welcomeCard, { backgroundColor: ui.fill_base, borderColor: ui.border_color_base }]}>
-                <Text style={[styles.welcomeTitle, { color: ui.color_text_base }]}>Welcome to eco</Text>
-                <Text style={[styles.welcomeDescription, { color: ui.color_text_caption }]}>Sign in to manage your account and keep your shopping together.</Text>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  onPress={() => router.push('/login')}
-                  activeOpacity={0.85}
-                  style={[styles.primaryButton, { backgroundColor: ui.brand_primary }]}
-                >
-                  <Text style={[styles.primaryButtonText, { color: ui.color_text_base_inverse }]}>Sign in or create account</Text>
-                  <AntDesign name="arrow-right" size={15} color={ui.color_text_base_inverse} />
-                </TouchableOpacity>
-              </View>
-            </FadeIn>
-          )}
-
-          {isAuthenticated && (
-            <FadeIn delay={70}>
-              <View style={[styles.detailsCard, { backgroundColor: ui.fill_base, borderColor: ui.border_color_base }]}>
-                <Text style={[styles.sectionTitle, { color: ui.color_text_base }]}>Account details</Text>
-                <View style={[styles.detailRow, { borderBottomColor: ui.border_color_base }]}>
-                  <Text style={[styles.detailLabel, { color: ui.color_text_caption }]}>Full name</Text>
-                  <Text style={[styles.detailValue, { color: ui.color_text_base }]} numberOfLines={2}>{user?.fullName?.trim() || 'Not added'}</Text>
-                </View>
-                <View style={[styles.detailRow, { borderBottomColor: ui.border_color_base }]}>
-                  <Text style={[styles.detailLabel, { color: ui.color_text_caption }]}>Email</Text>
-                  <Text style={[styles.detailValue, { color: ui.color_text_base }]} numberOfLines={2}>{user?.email || 'Not added'}</Text>
-                </View>
-                <View style={[styles.detailRow, styles.lastDetailRow]}>
-                  <Text style={[styles.detailLabel, { color: ui.color_text_caption }]}>Phone</Text>
-                  <Text style={[styles.detailValue, { color: ui.color_text_base }]}>{user?.phone || 'Not added'}</Text>
-                </View>
-              </View>
-            </FadeIn>
-          )}
-
-          <FadeIn delay={130}>
-            <View style={styles.linksSection}>
-              <Text style={[styles.sectionTitle, { color: ui.color_text_base }]}>Your shopping</Text>
-              <View style={[styles.linksCard, { backgroundColor: ui.fill_base, borderColor: ui.border_color_base }]}>
-                {ACCOUNT_LINKS.map((item, index) => (
-                  <TouchableOpacity
-                    key={item.label}
-                    accessibilityRole="button"
-                    onPress={() => router.push(item.route)}
-                    activeOpacity={0.75}
-                    style={[
-                      styles.linkRow,
-                      index < ACCOUNT_LINKS.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: ui.border_color_base },
-                    ]}
-                  >
-                    <View style={[styles.linkIconWrap, { backgroundColor: ui.fill_tap }]}>
-                      <Ionicons name={item.icon} size={19} color={ui.color_text_base} />
-                    </View>
-                    <View style={styles.linkText}>
-                      <Text style={[styles.linkLabel, { color: ui.color_text_base }]}>{item.label}</Text>
-                      <Text style={[styles.linkDescription, { color: ui.color_text_caption }]}>{item.description}</Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={17} color={ui.color_text_caption} />
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-          </FadeIn>
-
-          {isAuthenticated && (
-            <FadeIn delay={180}>
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Sign out"
-                onPress={handleLogout}
-                disabled={isLoggingOut || isLoading}
-                activeOpacity={0.75}
-                style={[styles.signOutButton, { borderColor: isLight ? '#E7C9C9' : '#5B3434' }]}
-              >
-                {isLoggingOut ? <ActivityIndicator size="small" color="#B4232F" /> : <>
-                  <Ionicons name="log-out-outline" size={18} color="#B4232F" />
-                  <Text style={styles.signOutText}>Sign out</Text>
-                </>}
-              </TouchableOpacity>
-            </FadeIn>
-          )}
-        </ScrollView>
-      </View>
+          {APP_VERSION ? (
+            <Text variant="caption" tone="tertiary" style={styles.version}>Version {APP_VERSION}</Text>
+          ) : null}
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
+/** The signed-in shopper's order history, reloaded each time the tab comes into focus. */
+function useOrderHistory(userId?: string) {
+  const [result, setResult] = useState<{ userId: string; items: OrderHistoryItem[] }>();
+  const latestRequest = useRef(0);
+
+  const reload = useCallback(async () => {
+    if (!userId) return;
+    const request = ++latestRequest.current;
+    try {
+      const response = await checkoutApi.listOrders();
+      if (request !== latestRequest.current) return;
+      setResult({ userId, items: Array.isArray(response.items) ? response.items : [] });
+    } catch {
+      // The Orders row still opens the full history, which has its own error and retry.
+      if (request !== latestRequest.current) return;
+      setResult((previous) => (previous?.userId === userId ? previous : { userId, items: [] }));
+    }
+  }, [userId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void reload();
+    }, [reload]),
+  );
+
+  // Never show one shopper's orders to the next one on this device.
+  const orders = userId && result?.userId === userId ? result.items : null;
+  return { orders, reload };
+}
+
+function displayName(fullName?: string, email?: string) {
+  return fullName?.trim() || email?.split('@')[0] || 'Your account';
+}
+
+function initialsOf(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => Array.from(part)[0])
+    .join('')
+    .toUpperCase();
+}
+
+function Identity({ name, email, phone, avatar }: { name: string; email: string; phone?: string; avatar?: string }) {
+  const { colors } = useAppTheme();
+  const [failedAvatar, setFailedAvatar] = useState<string>();
+  const showPhoto = Boolean(avatar) && avatar !== failedAvatar;
+
+  return (
+    <View style={styles.identity} accessible accessibilityLabel={[name, email, phone].filter(Boolean).join(', ')}>
+      <View style={[styles.avatar, { backgroundColor: colors.surface.muted }]}>
+        {showPhoto ? (
+          <FadeImage accessible={false} source={{ uri: avatar }} style={styles.fill} onError={() => setFailedAvatar(avatar)} />
+        ) : (
+          <Text variant="title" maxFontSizeMultiplier={1.2}>{initialsOf(name)}</Text>
+        )}
+      </View>
+      <View style={styles.identityText}>
+        <Text variant="title" numberOfLines={1}>{name}</Text>
+        <Text variant="body" tone="secondary" numberOfLines={1}>{email}</Text>
+        {phone ? <Text variant="body" tone="secondary" numberOfLines={1}>{phone}</Text> : null}
+      </View>
+    </View>
+  );
+}
+
+function SignedOut({ onSignIn, onCreateAccount }: { onSignIn: () => void; onCreateAccount: () => void }) {
+  const { colors } = useAppTheme();
+  return (
+    <View style={styles.signedOut}>
+      <Text variant="headline" accessibilityRole="header">Sign in to eco</Text>
+      <Text variant="body" tone="secondary" style={styles.signedOutBody}>
+        See your orders and keep your bag on every device.
+      </Text>
+      <Button
+        title="Sign in"
+        fullWidth
+        onPress={() => {
+          haptics.light();
+          onSignIn();
+        }}
+      />
+      <View style={styles.signedOutFooter}>
+        <Text variant="body" tone="secondary">New to eco?</Text>
+        <PressableScale scaleTo={pressScale.chip} hitSlop={12} accessibilityLabel="Create an account" onPress={onCreateAccount}>
+          <Text variant="label" weight="semibold" style={{ color: colors.text.link }}>Create an account</Text>
+        </PressableScale>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Text rows ruled with hairlines, as in a printed catalogue. antd List.Item underneath.
+ * A titled group reads as one unit; rules sit between rows, never under the last one.
+ * An untitled group (Sign out) is ruled above instead.
+ */
+function RuledList({ title, rows }: { title?: string; rows: AccountRow[] }) {
+  const router = useRouter();
+  const { colors } = useAppTheme();
+
+  const items: ReactElement[] = rows.map((row, index) => {
+    const onPress = row.onPress ?? (row.route ? () => router.push(row.route!) : undefined);
+    return (
+      <List.Item
+        key={row.label}
+        arrow={row.danger ? undefined : 'horizontal'}
+        extra={row.value}
+        disabled={row.disabled}
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={row.value ? `${row.label}, ${row.value}` : row.label}
+        accessibilityState={{ disabled: Boolean(row.disabled) }}
+        styles={{
+          underlayColor: { backgroundColor: colors.surface.muted },
+          Item: { paddingLeft: 0, backgroundColor: colors.background.default },
+          Line: {
+            minHeight: controlHeight.lg,
+            paddingVertical: spacing.sm,
+            paddingRight: 0,
+            borderBottomWidth: index === rows.length - 1 ? 0 : borderWidth.hairline,
+            borderBottomColor: colors.border.default,
+          },
+          Content: { ...typography.bodyLarge, color: row.danger ? colors.status.danger.text : colors.text.primary },
+          Extra: { ...typography.body, color: colors.text.secondary },
+          Arrow: { marginTop: 0, marginLeft: spacing.sm, fontSize: iconSize.sm, color: colors.icon.tertiary },
+        }}>
+        {row.label}
+      </List.Item>
+    );
+  });
+
+  return (
+    <View>
+      {title ? <Text variant="titleSmall" accessibilityRole="header">{title}</Text> : null}
+      {/* Without a heading, a rule above keeps the group (Sign out) anchored. */}
+      <List
+        styles={title ? LIST_CHROME : {
+          ...LIST_CHROME,
+          Body: { ...LIST_CHROME.Body, borderTopWidth: borderWidth.hairline, borderTopColor: colors.border.default },
+        }}>
+        {items}
+      </List>
+    </View>
+  );
+}
+
+function IdentitySkeleton() {
+  return (
+    <Skeleton label="Loading your account" style={styles.identity}>
+      <Bone width={AVATAR_SIZE} height={AVATAR_SIZE} round />
+      <View style={[styles.identityText, styles.boneStack]}>
+        <Bone width="50%" height={typography.title.fontSize} />
+        <Bone width="70%" height={typography.body.fontSize} />
+      </View>
+    </Skeleton>
+  );
+}
+
+function OrderSkeleton() {
+  return (
+    <Skeleton label="Loading your last order">
+      <OrderRowSkeleton />
+    </Skeleton>
+  );
+}
+
+/** Strip antd's grouped-list chrome; the hairline rules replace it. */
+const LIST_CHROME = {
+  List: { backgroundColor: 'transparent' },
+  Body: { borderTopWidth: 0, backgroundColor: 'transparent' },
+  BodyBottomLine: { height: 0 },
+};
+
+/**
+ * A plain, typographic page — no cards. Browse-screen rhythm (DESIGN.md §5, §6.5):
+ *   16 gutters · max 720 wide · 24 above the name · 28 between groups · 52 rows
+ * Type: name `title` 18 (below the 20pt screen title) · group headings `titleSmall` 16 ·
+ *   rows `bodyLarge` 16 · order meta `bodySmall` 13 (iOS footnote size, never 12 for reading).
+ */
 const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
-  page: { flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center' },
-  scrollContent: { paddingHorizontal: 20, paddingTop: 16, gap: 14 },
-  identityCard: { minHeight: 112, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: 20, borderWidth: 1 },
-  avatar: { width: 64, height: 64, borderRadius: 32, borderWidth: 1 },
-  identityText: { flex: 1, minWidth: 0 },
-  displayName: { fontSize: 18, lineHeight: 24, fontWeight: '600', letterSpacing: -0.3 },
-  displayEmail: { fontSize: 13, lineHeight: 18, marginTop: 2 },
-  accountStatus: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 9, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 10 },
-  statusDot: { width: 6, height: 6, borderRadius: 3 },
-  statusText: { fontSize: 11, lineHeight: 15, fontWeight: '500' },
-  welcomeCard: { padding: 18, borderRadius: 20, borderWidth: 1 },
-  welcomeTitle: { fontSize: 18, lineHeight: 24, fontWeight: '600' },
-  welcomeDescription: { fontSize: 14, lineHeight: 20, marginTop: 6, marginBottom: 16 },
-  primaryButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 18, borderRadius: 14 },
-  primaryButtonText: { fontSize: 14, fontWeight: '600' },
-  detailsCard: { paddingHorizontal: 16, paddingTop: 16, borderRadius: 20, borderWidth: 1 },
-  sectionTitle: { fontSize: 16, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2, marginBottom: 8 },
-  detailRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth },
-  lastDetailRow: { borderBottomWidth: 0 },
-  detailLabel: { fontSize: 13, lineHeight: 19 },
-  detailValue: { flex: 1, fontSize: 14, lineHeight: 19, fontWeight: '500', textAlign: 'right' },
-  linksSection: { marginTop: 2 },
-  linksCard: { borderRadius: 20, borderWidth: 1, paddingHorizontal: 14 },
-  linkRow: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  linkIconWrap: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
-  linkText: { flex: 1, minWidth: 0 },
-  linkLabel: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
-  linkDescription: { fontSize: 12, lineHeight: 17, marginTop: 2 },
-  signOutButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderRadius: 14 },
-  signOutText: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: '#B4232F' },
+  screen: { flex: 1 },
+  scroll: { flexGrow: 1, paddingHorizontal: layout.gutter, paddingBottom: spacing['3xl'] },
+  column: { width: '100%', maxWidth: layout.maxContentWidth, alignSelf: 'center', gap: layout.sectionGap },
+  fill: { width: '100%', height: '100%' },
+
+  identity: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingTop: spacing['2xl'] },
+  identityText: { flex: 1, minWidth: 0, gap: spacing['2xs'] },
+  avatar: {
+    width: AVATAR_SIZE,
+    height: AVATAR_SIZE,
+    borderRadius: radius.full,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  signedOut: { paddingTop: spacing['2xl'] },
+  signedOutBody: { marginTop: spacing.sm, marginBottom: spacing.xl },
+  signedOutFooter: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs, marginTop: spacing.lg },
+
+  lastOrder: { gap: spacing.md },
+  blockHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+
+  boneStack: { gap: spacing.sm },
+  version: { marginTop: -spacing.md },
 });

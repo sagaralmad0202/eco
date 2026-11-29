@@ -2,34 +2,75 @@ import React, { useState, useCallback } from 'react';
 import {
   StyleSheet,
   View,
-  Text,
-  Image,
   ScrollView,
-  TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
   Alert,
 } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Redirect, useRouter } from 'expo-router';
 import { AntDesign, Ionicons } from '@expo/vector-icons';
 import { Toast } from '@ant-design/react-native';
-import { ThemeProvider } from '@ant-design/react-native/lib/style';
 import { StatusBar } from 'expo-status-bar';
 
-import { Reveal as FadeIn } from '@/components/ui/motion';
-import { useTheme } from '@/hooks/use-theme';
-import { useStorefrontTheme } from '@/hooks/use-storefront-theme';
+import { Button } from '@/components/ui/button';
+import { FadeImage } from '@/components/ui/fade-image';
+import { Reveal as FadeIn, RollingText } from '@/components/ui/motion';
+import { Bone, Skeleton } from '@/components/ui/skeleton';
+import { Touchable } from '@/components/ui/touchable';
+import { font, haptics, radius, shape, typography, useAppTheme } from '@/theme';
 import { useCart } from '@/context/cart-context';
 import { useAuth } from '@/context/auth-context';
 import { formatInr } from '@/utils/currency';
 
+/** Placeholder for the bag: two lines shaped like the real ones, then the order summary. */
+function BagSkeleton() {
+  const { colors } = useAppTheme();
+  const surface = { backgroundColor: colors.surface.default, borderColor: colors.border.default };
+
+  return (
+    <Skeleton label="Loading your bag">
+      {[0, 1].map((key) => (
+        <View key={key} style={[styles.cartCard, surface]}>
+          <Bone width={76} height={104} radius={shape.thumbnail} />
+          <View style={styles.cartBody}>
+            <View style={styles.boneStack}>
+              <Bone width="74%" height={18} />
+              <Bone width="46%" height={12} />
+              <Bone width="28%" height={12} />
+            </View>
+            <View style={styles.stepperAndPriceRow}>
+              <Bone width={112} height={44} round />
+              <Bone width={64} height={18} />
+            </View>
+          </View>
+        </View>
+      ))}
+      <View style={styles.summarySection}>
+        <Bone width="42%" height={22} style={styles.summaryTitle} />
+        <View style={[styles.summaryBox, surface]}>
+          {[0, 1, 2].map((row) => (
+            <View key={row} style={styles.summaryRow}>
+              <Bone width="36%" height={14} />
+              <Bone width="20%" height={14} />
+            </View>
+          ))}
+          <View style={[styles.summaryTotalRow, styles.boneTotal]}>
+            <Bone width="32%" height={18} />
+            <Bone width="26%" height={22} />
+          </View>
+        </View>
+        <Bone height={52} round />
+      </View>
+    </Skeleton>
+  );
+}
+
 export default function BagScreen() {
   const router = useRouter();
-  const theme = useTheme();
-  const ui = useStorefrontTheme();
+  const { colors, isDark } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const isLight = theme.background === '#F8F7F4';
   const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
 
   const {
@@ -60,11 +101,13 @@ export default function BagScreen() {
       }
 
       if (maxStock !== undefined && targetQty > maxStock) {
+        haptics.warning();
         Toast.info(`Only ${maxStock} item${maxStock === 1 ? '' : 's'} in stock`, 1.5);
         return;
       }
 
       try {
+        haptics.light();
         setUpdatingItemId(id);
         const res = await updateQuantity(id, targetQty);
         if (!res.success) {
@@ -82,6 +125,7 @@ export default function BagScreen() {
   // Professional removal confirmation and action
   const handleRemove = useCallback(
     (id: string, name: string) => {
+      haptics.warning();
       Alert.alert(
         'Remove Item',
         `Are you sure you want to remove ${name} from your cart?`,
@@ -127,9 +171,9 @@ export default function BagScreen() {
 
   if (isAuthLoading) {
     return (
-      <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: theme.background }]}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="small" color={theme.text} />
+      <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: colors.background.canvas }]}>
+        <View style={[styles.scrollContent, styles.pageWidth]}>
+          <BagSkeleton />
         </View>
       </SafeAreaView>
     );
@@ -138,26 +182,25 @@ export default function BagScreen() {
   if (!isAuthenticated) return <Redirect href="/login" />;
 
   return (
-    <ThemeProvider value={ui}>
-    <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: theme.background }]}>
-      <StatusBar style={isLight ? 'dark' : 'light'} />
+    <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: colors.background.canvas }]}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
 
-      <View style={[styles.headerContainer, { backgroundColor: theme.backgroundElement, borderBottomColor: ui.border_color_base }]}>
+      <View style={[styles.headerContainer, { backgroundColor: colors.surface.default, borderBottomColor: colors.border.default }]}>
         <View style={styles.pageWidth}>
         <View style={styles.headerTitleRow}>
-          <Text accessibilityRole="header" style={[styles.headerTitle, { color: theme.text }]}>Shopping bag</Text>
+          <Text accessibilityRole="header" style={[styles.headerTitle, { color: colors.text.primary }]}>Shopping bag</Text>
           <View
             style={[
               styles.itemCountBadge,
-              { backgroundColor: ui.fill_tap },
+              { backgroundColor: colors.surface.muted },
             ]}
           >
-            <Text style={[styles.itemCountText, { color: ui.color_text_caption }]}>
+            <Text style={[styles.itemCountText, { color: colors.text.secondary }]}>
               {cartCount}
             </Text>
           </View>
         </View>
-        {items.length > 0 && <Text style={[styles.headerSubtitle, { color: ui.color_text_caption }]}>Review your items before checkout</Text>}
+        {items.length > 0 && <Text style={[styles.headerSubtitle, { color: colors.text.secondary }]}>Review your items before checkout</Text>}
         </View>
       </View>
 
@@ -167,18 +210,18 @@ export default function BagScreen() {
           style={[
             styles.errorBanner,
             {
-              backgroundColor: isLight ? '#FEF2F2' : '#3F1818',
-              borderColor: isLight ? '#FECACA' : '#7F1D1D',
+              backgroundColor: colors.status.danger.surface,
+              borderColor: colors.status.danger.border,
             },
           ]}
         >
-          <AntDesign name="exclamation-circle" size={14} color="#DC2626" />
-          <Text style={[styles.errorBannerText, { color: isLight ? '#991B1B' : '#FCA5A5' }]}>
+          <AntDesign name="exclamation-circle" size={14} color={colors.status.danger.text} />
+          <Text style={[styles.errorBannerText, { color: colors.status.danger.text }]}>
             {cartError}
           </Text>
-          <TouchableOpacity onPress={refreshCart} style={styles.errorBannerRetry}>
-            <Text style={styles.errorBannerRetryText}>Retry</Text>
-          </TouchableOpacity>
+          <Touchable onPress={refreshCart} style={styles.errorBannerRetry}>
+            <Text style={[styles.errorBannerRetryText, { color: colors.status.danger.text }]}>Retry</Text>
+          </Touchable>
         </View>
       )}
 
@@ -190,9 +233,10 @@ export default function BagScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={isLoading && !updatingItemId}
+            // The skeleton already shows a first load; the pull spinner is for refreshing a full bag.
+            refreshing={isLoading && !updatingItemId && items.length > 0}
             onRefresh={refreshCart}
-            tintColor={theme.text}
+            tintColor={colors.text.primary}
           />
         }
       >
@@ -215,21 +259,21 @@ export default function BagScreen() {
           const canIncrement = stock === undefined || item.quantity < stock;
 
           return (
-            <FadeIn delay={index * 40} key={item.id}>
+            <FadeIn delay={index * 40} key={item.id} exitLeft layout>
               <View
                 style={[
                   styles.cartCard,
                   {
-                    backgroundColor: ui.fill_base,
-                    borderColor: ui.border_color_base,
+                    backgroundColor: colors.surface.default,
+                    borderColor: colors.border.default,
                   },
                 ]}
               >
                 {/* Left: Product Image */}
-                <TouchableOpacity
+                <Touchable
                   style={[
                     styles.cartImgWrap,
-                    { backgroundColor: ui.fill_tap },
+                    { backgroundColor: colors.surface.muted },
                   ]}
                   onPress={() => {
                     if (product?.slug) {
@@ -241,32 +285,32 @@ export default function BagScreen() {
                   accessibilityLabel={`View details for ${productName}`}
                 >
                   {imageUrl && !hasImgError ? (
-                    <Image
+                    <FadeImage
                       source={{ uri: imageUrl }}
                       style={styles.cartImg}
                       onError={() => setImgLoadErrors((prev) => ({ ...prev, [item.id]: true }))}
                     />
                   ) : (
-                    <Ionicons name="bag-handle-outline" size={24} color={ui.color_text_caption} />
+                    <Ionicons name="bag-handle-outline" size={24} color={colors.text.secondary} />
                   )}
-                </TouchableOpacity>
+                </Touchable>
 
                 {/* Right: Info & Actions */}
                 <View style={styles.cartBody}>
                   {/* Product Title & Variant Details */}
                   <View style={styles.itemDetails}>
                     <View style={styles.itemTitleRow}>
-                    <TouchableOpacity
+                    <Touchable
                       style={styles.productTitleButton}
                       onPress={() => product?.slug && router.push(`/product/${product.slug}` as any)}
                       activeOpacity={0.85}
                       disabled={!product?.slug}
                     >
-                      <Text style={[styles.cartItemName, { color: theme.text }]} numberOfLines={2}>
+                      <Text style={[styles.cartItemName, { color: colors.text.primary }]} numberOfLines={2}>
                         {productName}
                       </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
+                    </Touchable>
+                    <Touchable
                       accessibilityLabel={`Remove ${productName} from shopping bag`}
                       accessibilityRole="button"
                       onPress={() => handleRemove(item.id, productName)}
@@ -274,11 +318,11 @@ export default function BagScreen() {
                       style={styles.removeBtn}
                       activeOpacity={0.7}
                     >
-                      {isItemUpdating ? <ActivityIndicator size="small" color={ui.color_text_caption} /> : <AntDesign name="delete" size={17} color={ui.color_text_caption} />}
-                    </TouchableOpacity>
+                      {isItemUpdating ? <ActivityIndicator size="small" color={colors.text.secondary} /> : <AntDesign name="delete" size={17} color={colors.text.secondary} />}
+                    </Touchable>
                     </View>
                     <Text
-                      style={[styles.cartItemMeta, { color: theme.textSecondary }]}
+                      style={[styles.cartItemMeta, { color: colors.text.secondary }]}
                       numberOfLines={2}
                     >
                       {meta}
@@ -289,13 +333,13 @@ export default function BagScreen() {
                       <View
                         style={[
                           styles.stockDot,
-                          { backgroundColor: inStock ? '#32805A' : '#C64747' },
+                          { backgroundColor: inStock ? colors.status.success.text : colors.status.danger.text },
                         ]}
                       />
                       <Text
                         style={[
                           styles.stockText,
-                          { color: inStock ? '#32805A' : '#C64747' },
+                          { color: inStock ? colors.status.success.text : colors.status.danger.text },
                         ]}
                       >
                         {inStock ? 'In Stock' : 'Out of Stock'}
@@ -310,10 +354,10 @@ export default function BagScreen() {
                     <View
                       style={[
                         styles.stepper,
-                        { backgroundColor: ui.fill_tap },
+                        { backgroundColor: colors.surface.muted },
                       ]}
                     >
-                      <TouchableOpacity
+                      <Touchable
                         accessibilityLabel={`Decrease ${productName} quantity`}
                         accessibilityRole="button"
                         hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
@@ -324,20 +368,20 @@ export default function BagScreen() {
                           { opacity: !canDecrement || isItemUpdating ? 0.35 : 1 },
                         ]}
                       >
-                        <AntDesign name="minus" size={12} color={theme.text} />
-                      </TouchableOpacity>
+                        <AntDesign name="minus" size={12} color={colors.text.primary} />
+                      </Touchable>
 
                       <View style={styles.stepperValWrap}>
                         {isItemUpdating ? (
-                          <ActivityIndicator size="small" color={theme.text} />
+                          <ActivityIndicator size="small" color={colors.text.primary} />
                         ) : (
-                          <Text style={[styles.stepperVal, { color: theme.text }]}>
+                          <RollingText style={[styles.stepperVal, { color: colors.text.primary }]}>
                             {item.quantity}
-                          </Text>
+                          </RollingText>
                         )}
                       </View>
 
-                      <TouchableOpacity
+                      <Touchable
                         accessibilityLabel={`Increase ${productName} quantity`}
                         accessibilityRole="button"
                         hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
@@ -348,14 +392,14 @@ export default function BagScreen() {
                           { opacity: !canIncrement || isItemUpdating ? 0.35 : 1 },
                         ]}
                       >
-                        <AntDesign name="plus" size={12} color={theme.text} />
-                      </TouchableOpacity>
+                        <AntDesign name="plus" size={12} color={colors.text.primary} />
+                      </Touchable>
                     </View>
 
                     {/* Item Price */}
-                    <Text style={[styles.cartItemPrice, { color: theme.text }]}>
+                    <RollingText style={[styles.cartItemPrice, { color: colors.text.primary }]}>
                       {formattedPrice}
-                    </Text>
+                    </RollingText>
                   </View>
 
                 </View>
@@ -364,6 +408,9 @@ export default function BagScreen() {
           );
         })}
 
+        {/* First load: the bag's shape, not a blank page */}
+        {items.length === 0 && isLoading && <BagSkeleton />}
+
         {/* Empty State */}
         {items.length === 0 && !isLoading && (
           <FadeIn delay={100}>
@@ -371,51 +418,45 @@ export default function BagScreen() {
               style={[
                 styles.emptyCard,
                 {
-                  backgroundColor: ui.fill_base,
-                  borderColor: ui.border_color_base,
+                  backgroundColor: colors.surface.default,
+                  borderColor: colors.border.default,
                 },
               ]}
             >
               <View
                 style={[
                   styles.emptyIconCircle,
-                  { backgroundColor: ui.fill_tap },
+                  { backgroundColor: colors.surface.muted },
                 ]}
               >
                 <Ionicons
                   name="bag-handle-outline"
                   size={40}
-                  color={ui.color_text_caption}
+                  color={colors.text.secondary}
                 />
               </View>
-              <Text style={[styles.emptyTitle, { color: theme.text }]}>
+              <Text style={[styles.emptyTitle, { color: colors.text.primary }]}>
                 Your shopping bag is empty
               </Text>
-              <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>
+              <Text style={[styles.emptySubtitle, { color: colors.text.secondary }]}>
                 Explore our curated collection to discover sustainable, timeless pieces.
               </Text>
-              <TouchableOpacity
-                style={[styles.exploreBtn, { backgroundColor: theme.text }]}
+              <Button
+                title="Explore collection"
+                icon="arrow-forward"
+                iconPosition="trailing"
                 onPress={() => router.push('/shop')}
-                activeOpacity={0.88}
-                accessibilityRole="button"
-              >
-                <Text
-                  style={[styles.exploreBtnText, { color: theme.backgroundElement }]}
-                >
-                  Explore Collection
-                </Text>
-                <AntDesign name="arrow-right" size={15} color={theme.backgroundElement} />
-              </TouchableOpacity>
+                style={styles.exploreBtn}
+              />
             </View>
           </FadeIn>
         )}
 
         {/* Order Summary & Checkout Section */}
         {items.length > 0 && (
-          <FadeIn delay={200}>
+          <FadeIn delay={200} layout>
             <View style={styles.summarySection}>
-              <Text style={[styles.summaryTitle, { color: theme.text }]}>
+              <Text style={[styles.summaryTitle, { color: colors.text.primary }]}>
                 Order Summary
               </Text>
 
@@ -424,86 +465,65 @@ export default function BagScreen() {
                 style={[
                   styles.summaryBox,
                   {
-                  backgroundColor: ui.fill_base,
-                  borderColor: ui.border_color_base,
+                  backgroundColor: colors.surface.default,
+                  borderColor: colors.border.default,
                   },
                 ]}
               >
                 <View style={styles.summaryRow}>
-                  <Text style={[styles.summaryLabel, { color: theme.textSecondary }]}>
+                  <Text style={[styles.summaryLabel, { color: colors.text.secondary }]}>
                     Subtotal
                   </Text>
-                  <Text style={[styles.summaryValue, { color: theme.text }]}>
+                  <RollingText style={[styles.summaryValue, { color: colors.text.primary }]}>
                     {formatInr(subtotal || '0')}
-                  </Text>
+                  </RollingText>
                 </View>
 
                 <View style={styles.summaryRow}>
-                  <Text style={[styles.summaryLabel, { color: theme.textSecondary }]}>
+                  <Text style={[styles.summaryLabel, { color: colors.text.secondary }]}>
                     Shipping estimate
                   </Text>
-                  <Text style={[styles.summaryValue, { color: theme.text }]}>
+                  <RollingText style={[styles.summaryValue, { color: colors.text.primary }]}>
                     {formatInr(shippingFee || '5')}
-                  </Text>
+                  </RollingText>
                 </View>
 
                 <View style={styles.summaryRow}>
-                  <Text style={[styles.summaryLabel, { color: theme.textSecondary }]}>
+                  <Text style={[styles.summaryLabel, { color: colors.text.secondary }]}>
                     Tax estimate
                   </Text>
-                  <Text style={[styles.summaryValue, { color: theme.text }]}>
+                  <RollingText style={[styles.summaryValue, { color: colors.text.primary }]}>
                     {formatInr(tax || '0')}
-                  </Text>
+                  </RollingText>
                 </View>
 
                 <View
                   style={[
                     styles.summaryDivider,
-                    { backgroundColor: ui.border_color_base },
+                    { backgroundColor: colors.border.default },
                   ]}
                 />
 
                 <View style={styles.summaryTotalRow}>
-                  <Text style={[styles.summaryTotalLabel, { color: theme.text }]}>
+                  <Text style={[styles.summaryTotalLabel, { color: colors.text.primary }]}>
                     Order Total
                   </Text>
-                  <Text style={[styles.summaryTotalValue, { color: theme.text }]}>
+                  <RollingText style={[styles.summaryTotalValue, { color: colors.text.primary }]}>
                     {formatInr(total || '0')}
-                  </Text>
+                  </RollingText>
                 </View>
               </View>
 
               {/* Checkout Button */}
-              <TouchableOpacity
+              <Button
+                title="Checkout"
                 accessibilityLabel="Proceed to checkout"
-                accessibilityRole="button"
-                onPress={handleCheckout}
+                icon="arrow-forward"
+                iconPosition="trailing"
+                fullWidth
                 disabled={items.length === 0}
-                activeOpacity={0.88}
-                style={[
-                  styles.checkoutBtn,
-                  {
-                    backgroundColor: theme.text,
-                    opacity: items.length === 0 ? 0.5 : 1,
-                  },
-                ]}
-              >
-                <>
-                  <Text
-                    style={[
-                      styles.checkoutBtnText,
-                      { color: theme.backgroundElement },
-                    ]}
-                  >
-                    Checkout
-                  </Text>
-                  <AntDesign
-                    name="arrow-right"
-                    size={16}
-                    color={theme.backgroundElement}
-                  />
-                </>
-              </TouchableOpacity>
+                onPress={handleCheckout}
+              />
 
             </View>
           </FadeIn>
@@ -511,60 +531,57 @@ export default function BagScreen() {
         </View>
       </ScrollView>
     </SafeAreaView>
-    </ThemeProvider>
   );
 }
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  boneStack: { gap: 6 },
+  boneTotal: { marginTop: 4 },
   pageWidth: { width: '100%', maxWidth: 720, alignSelf: 'center' },
   headerContainer: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16, borderBottomWidth: StyleSheet.hairlineWidth },
   headerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  headerTitle: { fontSize: 26, lineHeight: 32, fontWeight: '600', letterSpacing: -0.8 },
-  headerSubtitle: { fontSize: 13, lineHeight: 19, marginTop: 4 },
-  itemCountBadge: { minWidth: 24, height: 24, paddingHorizontal: 7, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  itemCountText: { fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  errorBanner: { maxWidth: 680, alignSelf: 'center', width: '90%', flexDirection: 'row', alignItems: 'center', marginTop: 12, marginBottom: 4, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1, gap: 8 },
-  errorBannerText: { flex: 1, fontSize: 13, fontWeight: '500' },
+  headerTitle: { ...typography.display },
+  headerSubtitle: { ...typography.bodySmall, marginTop: 4 },
+  itemCountBadge: { minWidth: 24, height: 24, paddingHorizontal: 7, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
+  itemCountText: { ...typography.labelSmall, ...font('semibold') },
+  errorBanner: { maxWidth: 680, alignSelf: 'center', width: '90%', flexDirection: 'row', alignItems: 'center', marginTop: 12, marginBottom: 4, paddingHorizontal: 12, paddingVertical: 10, borderRadius: radius.md, borderWidth: 1, gap: 8 },
+  errorBannerText: { flex: 1, ...typography.bodySmall, ...font('medium') },
   errorBannerRetry: { minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  errorBannerRetryText: { fontSize: 13, fontWeight: '600', color: '#DC2626' },
+  errorBannerRetryText: { ...typography.bodySmall, ...font('semibold') },
   scrollContent: { paddingHorizontal: 20, paddingTop: 16 },
-  cartCard: { flexDirection: 'row', alignItems: 'stretch', padding: 12, borderRadius: 20, borderWidth: 1, marginBottom: 14 },
-  cartImgWrap: { width: 76, height: 104, flexShrink: 0, alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center', borderRadius: 14, overflow: 'hidden' },
+  cartCard: { flexDirection: 'row', alignItems: 'stretch', padding: 12, borderRadius: shape.card, borderWidth: 1, marginBottom: 14 },
+  cartImgWrap: { width: 76, height: 104, flexShrink: 0, alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center', borderRadius: shape.thumbnail, overflow: 'hidden' },
   cartImg: { width: '100%', height: '100%', resizeMode: 'contain' },
   cartBody: { flex: 1, minWidth: 0, marginLeft: 12, justifyContent: 'space-between' },
   itemDetails: { minWidth: 0 },
   itemTitleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 4 },
   productTitleButton: { flex: 1, minWidth: 0, minHeight: 40, justifyContent: 'center' },
-  cartItemName: { fontSize: 15, lineHeight: 20, fontWeight: '600', letterSpacing: -0.25 },
-  cartItemMeta: { fontSize: 12, lineHeight: 17, marginTop: 2 },
+  cartItemName: { ...typography.labelLarge },
+  cartItemMeta: { ...typography.caption, marginTop: 2 },
   stockBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 5 },
   stockDot: { width: 6, height: 6, borderRadius: 3 },
-  stockText: { fontSize: 12, lineHeight: 16, fontWeight: '500' },
+  stockText: { ...typography.labelSmall },
   stepperAndPriceRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', rowGap: 8, columnGap: 8, marginTop: 10 },
-  stepper: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, height: 44, paddingHorizontal: 4 },
+  stepper: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.full, height: 44, paddingHorizontal: 4 },
   stepperBtn: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
   stepperValWrap: { minWidth: 24, alignItems: 'center', justifyContent: 'center' },
-  stepperVal: { fontSize: 14, fontWeight: '600', textAlign: 'center', fontVariant: ['tabular-nums'] },
-  cartItemPrice: { fontSize: 16, lineHeight: 22, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  removeBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, marginTop: 0 },
-  emptyCard: { borderRadius: 20, borderWidth: 1, padding: 28, alignItems: 'center', marginTop: 4 },
+  stepperVal: { ...typography.label, ...font('semibold'), textAlign: 'center' },
+  cartItemPrice: { ...typography.price },
+  removeBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, marginTop: 0 },
+  emptyCard: { borderRadius: shape.card, borderWidth: 1, padding: 28, alignItems: 'center', marginTop: 4 },
   emptyIconCircle: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
-  emptyTitle: { fontSize: 18, lineHeight: 24, fontWeight: '600', marginBottom: 6, textAlign: 'center' },
-  emptySubtitle: { maxWidth: 320, fontSize: 14, lineHeight: 20, textAlign: 'center', marginBottom: 20 },
-  exploreBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 20, minHeight: 48, borderRadius: 14 },
-  exploreBtnText: { fontSize: 14, fontWeight: '600' },
+  emptyTitle: { ...typography.title, marginBottom: 6, textAlign: 'center' },
+  emptySubtitle: { maxWidth: 320, ...typography.body, textAlign: 'center', marginBottom: 20 },
+  exploreBtn: { alignSelf: 'center' },
   summarySection: { marginTop: 10, marginBottom: 8 },
-  summaryTitle: { fontSize: 19, lineHeight: 25, fontWeight: '600', letterSpacing: -0.35, marginBottom: 12 },
-  summaryBox: { borderRadius: 20, borderWidth: 1, padding: 18, marginBottom: 14 },
+  summaryTitle: { ...typography.title, marginBottom: 12 },
+  summaryBox: { borderRadius: shape.card, borderWidth: 1, padding: 18, marginBottom: 14 },
   summaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14 },
-  summaryLabel: { fontSize: 14, lineHeight: 20 },
-  summaryValue: { fontSize: 14, lineHeight: 20, fontWeight: '500', fontVariant: ['tabular-nums'] },
+  summaryLabel: { ...typography.body },
+  summaryValue: { ...typography.label },
   summaryDivider: { height: StyleSheet.hairlineWidth, marginVertical: 4 },
   summaryTotalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingTop: 10 },
-  summaryTotalLabel: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
-  summaryTotalValue: { fontSize: 18, lineHeight: 24, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  checkoutBtn: { minHeight: 52, borderRadius: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 18 },
-  checkoutBtnText: { fontSize: 15, fontWeight: '600' },
+  summaryTotalLabel: { ...typography.titleSmall },
+  summaryTotalValue: { ...typography.title },
 });

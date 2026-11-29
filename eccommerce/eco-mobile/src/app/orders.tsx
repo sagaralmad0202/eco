@@ -1,255 +1,88 @@
-import React, { useCallback, useContext, useMemo, useState } from 'react';
-import {
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import { Toast } from '@ant-design/react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import {
-  ActivityIndicator as AntActivityIndicator,
-  Badge as AntBadge,
-  Button as AntButton,
-  Card as AntCard,
-} from '@ant-design/react-native';
-import { ThemeContext as AntThemeContext, ThemeProvider as AntThemeProvider } from '@ant-design/react-native/lib/style';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { Pressable, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ORDER_ROW_TEXT_INSET, OrderRow, OrderRowSkeleton } from '@/components/orders/order-row';
 import { ScreenHeader } from '@/components/screen-header';
-import { useTheme } from '@/hooks/use-theme';
-import { useStorefrontTheme } from '@/hooks/use-storefront-theme';
-import { checkoutApi, OrderHistoryItem } from '@/services/checkout-api';
-import { formatInr } from '@/utils/currency';
+import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/ui/icon-button';
+import { Reveal, staggerDelay } from '@/components/ui/motion';
+import { Bone, Skeleton } from '@/components/ui/skeleton';
+import { Text } from '@/components/ui/text';
+import { checkoutApi, type OrderHistoryItem } from '@/services/checkout-api';
+import { borderWidth, haptics, layout, spacing, spring, useAppTheme } from '@/theme';
 
-// Card.Body renders children, but the installed package omits them from its declaration.
-const AntCardBody = AntCard.Body as React.ComponentType<
-  React.PropsWithChildren<React.ComponentProps<typeof AntCard.Body>>
->;
+type Filter = 'all' | 'active' | 'delivered' | 'cancelled';
 
-// Same type, radius, spacing and control tokens the home screen gives Ant Design.
-const HOME_SCALE = {
-  font_size_base: 14,
-  font_size_caption: 12,
-  font_size_subhead: 15,
-  font_size_heading: 20,
-  radius_sm: 8,
-  radius_md: 16,
-  radius_lg: 20,
-  h_spacing_sm: 4,
-  h_spacing_md: 8,
-  h_spacing_lg: 16,
-  v_spacing_sm: 8,
-  v_spacing_md: 12,
-  v_spacing_lg: 16,
-  v_spacing_xl: 24,
-  button_height: 48,
-  button_height_sm: 44,
-  button_font_size: 14,
-  button_font_size_sm: 13,
-};
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'active', label: 'In progress' },
+  { value: 'delivered', label: 'Delivered' },
+  { value: 'cancelled', label: 'Cancelled' },
+];
 
-const statusColors: Record<string, { background: string; text: string; label: string }> = {
-  DELIVERED: { background: '#E7F5EC', text: '#287346', label: 'Delivered' },
-  SHIPPED: { background: '#EAF2FF', text: '#315B9A', label: 'On its way' },
-  PROCESSING: { background: '#EAF2FF', text: '#315B9A', label: 'Preparing' },
-  CONFIRMED: { background: '#EAF2FF', text: '#315B9A', label: 'Confirmed' },
-  PAID: { background: '#E7F5EC', text: '#287346', label: 'Paid' },
-  PENDING: { background: '#FFF4D6', text: '#8A5B00', label: 'Payment pending' },
-  CANCELLED: { background: '#FDECEC', text: '#A62B2B', label: 'Cancelled' },
-};
+/** Which filter an order belongs to. Anything not finished or cancelled is still in progress. */
+function filterOf(status: string): Exclude<Filter, 'all'> {
+  const value = status?.toUpperCase();
+  if (value === 'DELIVERED') return 'delivered';
+  if (value === 'CANCELLED') return 'cancelled';
+  return 'active';
+}
 
-function displayDate(value: string) {
+const MONTH = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
+
+function monthOf(value: string) {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Date unavailable';
-  return new Intl.DateTimeFormat('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(date);
+  return Number.isNaN(date.getTime()) ? 'Earlier' : MONTH.format(date);
 }
 
-// Rendered inside the screen's AntThemeProvider, so the context is the storefront theme.
-function PrimaryAction({ label, onPress }: { label: string; onPress: () => void }) {
-  const ui = useContext(AntThemeContext);
+type MonthSection = { title: string; data: OrderHistoryItem[] };
 
-  return (
-    <AntButton
-      type="primary"
-      size="small"
-      accessibilityRole="button"
-      onPress={onPress}
-      activeStyle={{ opacity: 0.85 }}
-      styles={{
-        underlayStyle: { width: 'auto' },
-        smallUnderlayContainerRaw: { paddingLeft: 20, paddingRight: 20 },
-        smallRawText: { fontSize: ui.button_font_size_sm, fontWeight: '600' },
-      }}
-      style={StyleSheet.flatten([
-        styles.primaryAction,
-        { backgroundColor: ui.brand_primary, borderColor: ui.brand_primary },
-      ])}
-    >
-      {label}
-    </AntButton>
-  );
+/** Orders arrive newest first; group them by the month they were placed, keeping that order. */
+function groupByMonth(orders: OrderHistoryItem[]): MonthSection[] {
+  const sections: MonthSection[] = [];
+  for (const order of orders) {
+    const title = monthOf(order.placedAt);
+    const current = sections[sections.length - 1];
+    if (current?.title === title) current.data.push(order);
+    else sections.push({ title, data: [order] });
+  }
+  return sections;
 }
 
-function OrderCard({ order, isDark, onPress }: {
-  order: OrderHistoryItem;
-  isDark: boolean;
-  onPress: () => void;
-}) {
-  const ui = useContext(AntThemeContext);
-  const status = statusColors[order.status?.toUpperCase()] ?? statusColors.PENDING;
-  const itemCount = order.items?.reduce((count, item) => count + Number(item.quantity || 0), 0) ?? 0;
-  const previewItems = order.items?.slice(0, 3) ?? [];
-
-  return (
-    <AntCard
-      style={[
-        styles.card,
-        { backgroundColor: ui.fill_base, borderColor: ui.border_color_base, borderRadius: ui.radius_md },
-      ]}
-    >
-      <AntCardBody style={styles.cardBodyFlush}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={`View order ${order.orderNumber}`}
-          activeOpacity={0.88}
-          onPress={onPress}
-          style={styles.orderPressable}
-        >
-          <View style={styles.orderHeader}>
-            <View style={styles.orderHeadingCopy}>
-              <Text
-                style={[styles.orderNumber, { color: ui.color_text_base, fontSize: ui.font_size_subhead }]}
-                numberOfLines={1}
-              >
-                Order #{order.orderNumber}
-              </Text>
-              <Text style={[styles.orderDate, { color: ui.color_text_caption, fontSize: ui.font_size_caption }]}>
-                {displayDate(order.placedAt)}
-              </Text>
-            </View>
-            <View style={styles.orderActions}>
-              <AntBadge
-                text={status.label}
-                styles={{
-                  textDom: {
-                    position: 'relative',
-                    top: 0,
-                    right: 0,
-                    minWidth: 26,
-                    height: 26,
-                    borderRadius: 13,
-                    paddingHorizontal: 10,
-                    paddingVertical: 4,
-                    backgroundColor: isDark ? `${status.text}22` : status.background,
-                  },
-                  text: {
-                    color: isDark ? '#F5F5F5' : status.text,
-                    fontSize: 11,
-                    lineHeight: 18,
-                    fontWeight: '600',
-                  },
-                }}
-              />
-              <Ionicons name="chevron-forward" size={15} color={ui.color_text_caption} />
-            </View>
-          </View>
-
-          <View style={[styles.divider, { backgroundColor: ui.border_color_base }]} />
-
-          {previewItems.length > 0 ? (
-            <View style={styles.itemsPreview}>
-              {previewItems.map((item, index) => (
-                <View key={item.id || `${item.productName}-${index}`} style={styles.itemRow}>
-                  <View
-                    style={[
-                      styles.itemIcon,
-                      { borderRadius: ui.radius_sm, backgroundColor: isDark ? '#292929' : '#F7F0EA' },
-                    ]}
-                  >
-                    <Ionicons name="cube-outline" size={16} color={ui.color_text_caption} />
-                  </View>
-                  <View style={styles.itemCopy}>
-                    <Text
-                      style={[styles.itemName, { color: ui.color_text_base, fontSize: ui.font_size_base }]}
-                      numberOfLines={1}
-                    >
-                      {item.productName}
-                    </Text>
-                    <Text
-                      style={[styles.itemMeta, { color: ui.color_text_caption, fontSize: ui.font_size_caption }]}
-                      numberOfLines={1}
-                    >
-                      {item.variantTitle ? `${item.variantTitle} · ` : ''}Qty {item.quantity}
-                    </Text>
-                  </View>
-                  <Text style={[styles.itemPrice, { color: ui.color_text_base, fontSize: ui.font_size_base }]}>
-                    {formatInr(item.lineTotal)}
-                  </Text>
-                </View>
-              ))}
-              {order.items.length > previewItems.length && (
-                <Text style={[styles.moreItems, { color: ui.color_text_caption, fontSize: ui.font_size_caption }]}>
-                  +{order.items.length - previewItems.length} more item{order.items.length - previewItems.length === 1 ? '' : 's'}
-                </Text>
-              )}
-            </View>
-          ) : (
-            <Text style={[styles.itemMeta, { color: ui.color_text_caption, fontSize: ui.font_size_caption }]}>
-              Order details are unavailable.
-            </Text>
-          )}
-
-          <View style={[styles.totalRow, { borderTopColor: ui.border_color_base }]}>
-            <View>
-              <Text style={[styles.totalCaption, { color: ui.color_text_caption, fontSize: ui.font_size_caption }]}>
-                {itemCount} {itemCount === 1 ? 'item' : 'items'} · {order.paymentStatus || order.status}
-              </Text>
-              <Text style={[styles.totalLabel, { color: ui.color_text_base, fontSize: ui.font_size_base }]}>
-                Order total
-              </Text>
-            </View>
-            <Text style={[styles.totalValue, { color: ui.color_text_base }]}>{formatInr(order.total)}</Text>
-          </View>
-        </TouchableOpacity>
-      </AntCardBody>
-    </AntCard>
-  );
-}
-
+/**
+ * Order history. Quiet and typographic, like Account: filter tabs pinned under the title,
+ * orders grouped by month under small-caps headings that stick while you scroll, and rows
+ * that lead with status and product rather than reference numbers.
+ */
 export default function OrdersScreen() {
   const router = useRouter();
-  const theme = useTheme();
-  const insets = useSafeAreaInsets();
-  const inheritedAntTheme = useContext(AntThemeContext);
-  const storefront = useStorefrontTheme();
-  // Scope the Ant Design treatment to this screen, the same way the home screen does.
-  const ui = useMemo(
-    () => ({ ...inheritedAntTheme, ...storefront, ...HOME_SCALE }),
-    [inheritedAntTheme, storefront],
-  );
-  const isDark = theme.background !== '#F8F7F4';
+  const { colors, isDark } = useAppTheme();
   const [orders, setOrders] = useState<OrderHistoryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<Filter>('all');
+  const hasOrders = useRef(false);
 
   const loadOrders = useCallback(async (refresh = false) => {
     if (refresh) setIsRefreshing(true);
     else setIsLoading(true);
-    setError(null);
     try {
       const response = await checkoutApi.listOrders();
-      setOrders(Array.isArray(response.items) ? response.items : []);
-    } catch (loadError: any) {
-      setError(loadError?.message || 'Could not load your orders.');
+      const items = Array.isArray(response.items) ? response.items : [];
+      hasOrders.current = items.length > 0;
+      setOrders(items);
+      setError(null);
+    } catch (loadError: unknown) {
+      // With orders already on screen, keep them and say so; otherwise show the error state.
+      if (hasOrders.current) Toast.fail('Couldn’t refresh your orders. Pull down to try again.', 2.5);
+      else setError(loadError instanceof Error ? loadError.message : 'Check your connection and try again.');
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -257,180 +90,247 @@ export default function OrdersScreen() {
   }, []);
 
   useFocusEffect(useCallback(() => {
-    loadOrders();
+    void loadOrders();
   }, [loadOrders]));
 
-  const cardSurface = {
-    backgroundColor: ui.fill_base,
-    borderColor: ui.border_color_base,
-    borderRadius: ui.radius_md,
-  };
+  const counts = useMemo(() => {
+    const result: Record<Filter, number> = { all: orders.length, active: 0, delivered: 0, cancelled: 0 };
+    for (const order of orders) result[filterOf(order.status)] += 1;
+    return result;
+  }, [orders]);
+
+  // Offer only tabs that have orders, and only when there's more than one kind to tell apart.
+  const tabs = FILTERS.filter((option) => option.value === 'all' || counts[option.value] > 0);
+  const showTabs = tabs.length > 2;
+  const activeFilter = filter !== 'all' && counts[filter] > 0 ? filter : 'all';
+
+  const sections = useMemo(
+    () => groupByMonth(activeFilter === 'all' ? orders : orders.filter((order) => filterOf(order.status) === activeFilter)),
+    [orders, activeFilter],
+  );
+
+  const firstLoad = isLoading && orders.length === 0 && !error;
 
   return (
-    <AntThemeProvider value={ui}>
-      <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: theme.background }]}>
-        <StatusBar style={isDark ? 'light' : 'dark'} />
-        <View style={[styles.page, { backgroundColor: theme.background }]}>
-          <ScreenHeader
-            title="My orders"
-            accessory={(
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Back to profile"
-                activeOpacity={0.7}
-                onPress={() => router.replace('/profile')}
-                style={styles.headerButton}
-              >
-                <Ionicons name="close" size={20} color={ui.color_text_base} />
-              </TouchableOpacity>
-            )}
+    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background.default }]}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <ScreenHeader
+        title="Orders"
+        leading={
+          <IconButton
+            icon="arrow-back"
+            accessibilityLabel="Back to account"
+            haptic="light"
+            onPress={() => router.navigate('/profile')}
+            style={styles.back}
           />
+        }
+      />
 
-          <ScrollView
-            contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 20) + 24 }]}
-            refreshControl={(
+      {firstLoad ? (
+        <OrdersSkeleton />
+      ) : error ? (
+        <MessageState
+          icon="cloud-offline-outline"
+          title="Couldn’t load your orders"
+          body={error}
+          action="Try again"
+          onAction={() => void loadOrders()}
+        />
+      ) : orders.length === 0 ? (
+        <MessageState
+          icon="bag-handle-outline"
+          title="No orders yet"
+          body="When you place an order, you’ll find it here with its delivery status."
+          action="Start shopping"
+          onAction={() => router.navigate('/shop')}
+        />
+      ) : (
+        <>
+          {showTabs ? (
+            <FilterTabs
+              tabs={tabs}
+              counts={counts}
+              value={activeFilter}
+              onChange={setFilter}
+            />
+          ) : null}
+          <SectionList
+            sections={sections}
+            keyExtractor={(order) => order.id}
+            stickySectionHeadersEnabled
+            showsVerticalScrollIndicator={false}
+            style={styles.list}
+            contentContainerStyle={styles.listContent}
+            refreshControl={
               <RefreshControl
                 refreshing={isRefreshing}
-                onRefresh={() => loadOrders(true)}
-                tintColor={ui.color_text_base}
-                colors={[ui.color_text_base]}
+                onRefresh={() => void loadOrders(true)}
+                tintColor={colors.text.primary}
+                colors={[colors.text.primary]}
+                progressBackgroundColor={colors.surface.raised}
               />
-            )}
-            showsVerticalScrollIndicator={false}
-          >
-            <View>
-              <Text
-                accessibilityRole="header"
-                style={[styles.title, { color: ui.color_text_base, fontSize: ui.font_size_heading }]}
-              >
-                Order history
-              </Text>
-              <Text style={[styles.subtitle, { color: ui.color_text_caption }]}>
-                Your recent purchases and payment status.
-              </Text>
-            </View>
-
-            {isLoading ? (
-              <View style={styles.loadingWrap}>
-                <AntActivityIndicator text="Loading your orders…" color={ui.color_text_base} size="small" />
-              </View>
-            ) : error ? (
-              <AntCard style={[styles.card, cardSurface]}>
-                <AntCardBody style={styles.messageBody}>
-                  <Ionicons name="alert-circle-outline" size={26} color="#B4232F" />
-                  <Text style={[styles.messageTitle, { color: ui.color_text_base, fontSize: ui.font_size_subhead }]}>
-                    Orders couldn’t load
-                  </Text>
-                  <Text style={[styles.messageText, { color: ui.color_text_caption }]}>{error}</Text>
-                  <PrimaryAction label="Try again" onPress={() => loadOrders()} />
-                </AntCardBody>
-              </AntCard>
-            ) : orders.length === 0 ? (
-              <AntCard style={[styles.card, cardSurface]}>
-                <AntCardBody style={styles.messageBody}>
-                  <View style={[styles.emptyIcon, { backgroundColor: isDark ? '#292929' : '#F7F0EA' }]}>
-                    <Ionicons name="bag-handle-outline" size={24} color={ui.color_text_base} />
-                  </View>
-                  <Text style={[styles.messageTitle, { color: ui.color_text_base, fontSize: ui.font_size_subhead }]}>
-                    No orders yet
-                  </Text>
-                  <Text style={[styles.messageText, { color: ui.color_text_caption }]}>
-                    Once you place an order, it will appear here.
-                  </Text>
-                  <PrimaryAction label="Explore the shop" onPress={() => router.replace('/shop')} />
-                </AntCardBody>
-              </AntCard>
-            ) : (
-              <View style={styles.orderList}>
-                {orders.map((order) => (
-                  <OrderCard
-                    key={order.id}
-                    order={order}
-                    isDark={isDark}
-                    onPress={() => router.push({ pathname: '/orders/[orderId]', params: { orderId: order.id } })}
-                  />
-                ))}
+            }
+            renderSectionHeader={({ section }) => (
+              <View style={[styles.sectionHeader, { backgroundColor: colors.background.default }]}>
+                <Text variant="overline" tone="secondary" accessibilityRole="header">{section.title}</Text>
               </View>
             )}
-          </ScrollView>
-        </View>
-      </SafeAreaView>
-    </AntThemeProvider>
+            renderItem={({ item, index }) => (
+              <Reveal delay={staggerDelay(Math.min(index, 4))}>
+                <OrderRow
+                  order={item}
+                  onPress={() => router.push({ pathname: '/orders/[orderId]', params: { orderId: item.id } })}
+                  style={styles.row}
+                />
+              </Reveal>
+            )}
+            ItemSeparatorComponent={() => <View style={[styles.rule, { backgroundColor: colors.border.default }]} />}
+          />
+        </>
+      )}
+    </SafeAreaView>
   );
 }
 
+type FilterTabsProps = {
+  tabs: { value: Filter; label: string }[];
+  counts: Record<Filter, number>;
+  value: Filter;
+  onChange: (value: Filter) => void;
+};
+
+/** Text tabs with an ink underline that glides to the chosen one. */
+function FilterTabs({ tabs, counts, value, onChange }: FilterTabsProps) {
+  const { colors } = useAppTheme();
+  const layouts = useRef<Partial<Record<Filter, { x: number; width: number }>>>({});
+  const x = useSharedValue(0);
+  const width = useSharedValue(0);
+  const placed = useRef(false);
+
+  const moveTo = useCallback((target: Filter) => {
+    const frame = layouts.current[target];
+    if (!frame) return;
+    // The first placement is instant; after that the underline springs across.
+    if (placed.current) {
+      x.value = withSpring(frame.x, spring.snappy);
+      width.value = withSpring(frame.width, spring.snappy);
+    } else {
+      x.value = frame.x;
+      width.value = frame.width;
+      placed.current = true;
+    }
+  }, [x, width]);
+
+  useEffect(() => {
+    moveTo(value);
+  }, [value, moveTo]);
+
+  const indicatorStyle = useAnimatedStyle(() => ({ width: width.value, transform: [{ translateX: x.value }] }));
+
+  return (
+    <View accessibilityRole="tablist" style={[styles.tabs, { borderBottomColor: colors.border.default }]}>
+      {tabs.map((tab) => {
+        const selected = tab.value === value;
+        return (
+          <Pressable
+            key={tab.value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            accessibilityLabel={`${tab.label}, ${counts[tab.value]} ${counts[tab.value] === 1 ? 'order' : 'orders'}`}
+            hitSlop={{ top: 4, bottom: 4 }}
+            onLayout={(event) => {
+              const { x: left, width: tabWidth } = event.nativeEvent.layout;
+              layouts.current[tab.value] = { x: left, width: tabWidth };
+              if (tab.value === value) moveTo(tab.value);
+            }}
+            onPress={() => {
+              if (selected) return;
+              haptics.selection();
+              onChange(tab.value);
+            }}
+            style={styles.tab}>
+            <Text variant="label" weight={selected ? 'semibold' : 'medium'} tone={selected ? 'primary' : 'secondary'}>
+              {tab.label}
+            </Text>
+            <Text variant="caption" tone="tertiary" style={styles.tabCount}>{counts[tab.value]}</Text>
+          </Pressable>
+        );
+      })}
+      <Animated.View style={[styles.indicator, { backgroundColor: colors.text.primary }, indicatorStyle]} />
+    </View>
+  );
+}
+
+function MessageState({ icon, title, body, action, onAction }: {
+  icon: ComponentProps<typeof Ionicons>['name'];
+  title: string;
+  body: string;
+  action: string;
+  onAction: () => void;
+}) {
+  const { colors } = useAppTheme();
+  return (
+    <Reveal style={styles.message}>
+      <View style={[styles.messageIcon, { backgroundColor: colors.surface.muted }]}>
+        <Ionicons name={icon} size={26} color={colors.icon.secondary} />
+      </View>
+      <Text variant="title" align="center" accessibilityRole="header">{title}</Text>
+      <Text variant="body" tone="secondary" align="center" style={styles.messageBody}>{body}</Text>
+      <Button title={action} size="md" onPress={onAction} style={styles.messageAction} />
+    </Reveal>
+  );
+}
+
+/** First load: the tabs, a month heading and four rows, where the real ones will appear. */
+function OrdersSkeleton() {
+  const { colors } = useAppTheme();
+  return (
+    <Skeleton label="Loading your orders" style={styles.screen}>
+      <View style={[styles.tabs, styles.tabsSkeleton, { borderBottomColor: colors.border.default }]}>
+        {[28, 92, 76].map((boneWidth) => <Bone key={boneWidth} width={boneWidth} height={14} />)}
+      </View>
+      <View style={[styles.list, styles.listContent]}>
+        <View style={styles.sectionHeader}>
+          <Bone width={112} height={11} />
+        </View>
+        {[0, 1, 2, 3].map((key) => (
+          <View key={key}>
+            {key > 0 ? <View style={[styles.rule, { backgroundColor: colors.border.default }]} /> : null}
+            <OrderRowSkeleton style={styles.row} />
+          </View>
+        ))}
+      </View>
+    </Skeleton>
+  );
+}
+
+const TAB_HEIGHT = 46;
+
 const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
-  page: { flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center' },
-  headerButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  content: { paddingHorizontal: 20, paddingTop: 20, gap: 16 },
-
-  // ─── Intro ─────────────────────────────────────────
-  title: { fontSize: 20, lineHeight: 27, fontWeight: '600', letterSpacing: -0.5 },
-  subtitle: { fontSize: 13, lineHeight: 19, marginTop: 3, fontWeight: '400' },
-
-  // ─── Cards ─────────────────────────────────────────
-  card: {
-    borderWidth: 1,
-    paddingBottom: 0,
-    shadowColor: '#151518',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.035,
-    shadowRadius: 10,
-    elevation: 1,
-  },
-  cardBodyFlush: { borderTopWidth: 0, paddingVertical: 0, paddingHorizontal: 0 },
-
-  // ─── Order card ────────────────────────────────────
-  orderList: { gap: 12 },
-  orderPressable: { padding: 16, gap: 14 },
-  orderHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  orderActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  orderHeadingCopy: { flex: 1, minWidth: 0, gap: 3 },
-  orderNumber: { fontSize: 15, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2 },
-  orderDate: { fontSize: 12, lineHeight: 17 },
-  divider: { height: StyleSheet.hairlineWidth },
-  itemsPreview: { gap: 12 },
-  itemRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  itemIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  itemCopy: { flex: 1, minWidth: 0, gap: 2 },
-  itemName: { fontSize: 14, lineHeight: 20, fontWeight: '600', letterSpacing: -0.2 },
-  itemMeta: { fontSize: 12, lineHeight: 17 },
-  itemPrice: { fontSize: 14, lineHeight: 18, fontWeight: '600', letterSpacing: -0.3, fontVariant: ['tabular-nums'] },
-  moreItems: { paddingLeft: 46, fontSize: 12, lineHeight: 17 },
-  totalRow: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 14,
+  screen: { flex: 1 },
+  back: { marginLeft: -spacing.sm },
+  tabs: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  totalCaption: { fontSize: 12, lineHeight: 17, marginBottom: 3 },
-  totalLabel: { fontSize: 14, lineHeight: 20, fontWeight: '600', letterSpacing: -0.2 },
-  totalValue: { fontSize: 16, lineHeight: 22, fontWeight: '700', letterSpacing: -0.3, fontVariant: ['tabular-nums'] },
-
-  // ─── Loading, error and empty states ───────────────
-  loadingWrap: { minHeight: 140, alignItems: 'center', justifyContent: 'center' },
-  messageBody: {
-    borderTopWidth: 0,
-    minHeight: 140,
-    paddingHorizontal: 24,
-    paddingVertical: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-  },
-  emptyIcon: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
-  messageTitle: { marginTop: 2, fontSize: 15, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2, textAlign: 'center' },
-  messageText: { textAlign: 'center', fontSize: 13, lineHeight: 19 },
-  primaryAction: {
-    height: 44,
-    flexGrow: 0,
-    flexShrink: 0,
+    gap: spacing['2xl'],
+    height: TAB_HEIGHT,
+    paddingHorizontal: layout.gutter,
+    borderBottomWidth: borderWidth.hairline,
+    width: '100%',
+    maxWidth: layout.maxContentWidth,
     alignSelf: 'center',
-    borderRadius: 24,
-    borderWidth: 1,
-    marginTop: 4,
   },
+  tabsSkeleton: { alignItems: 'center' },
+  tab: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 1 },
+  tabCount: { marginTop: 1 },
+  indicator: { position: 'absolute', left: 0, bottom: -0.5, height: 2, borderRadius: 1 },
+  list: { flex: 1, width: '100%', maxWidth: layout.maxContentWidth, alignSelf: 'center' },
+  listContent: { paddingHorizontal: layout.gutter, paddingBottom: spacing['3xl'] },
+  sectionHeader: { paddingTop: spacing['2xl'], paddingBottom: spacing.sm },
+  row: { paddingVertical: spacing.lg + 2 },
+  rule: { height: borderWidth.hairline, marginLeft: ORDER_ROW_TEXT_INSET },
+  message: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing['3xl'], paddingBottom: spacing['5xl'] },
+  messageIcon: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.lg },
+  messageBody: { marginTop: spacing.sm, maxWidth: 300 },
+  messageAction: { alignSelf: 'center', marginTop: spacing.xl },
 });

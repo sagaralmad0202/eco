@@ -1,5 +1,7 @@
 import { useContext } from 'react';
-import { StyleSheet, View, Text } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '@/components/ui/text';
+import { font, typography } from '@/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemeContext } from '@ant-design/react-native/lib/style';
 
@@ -93,12 +95,10 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   title: {
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: -0.1,
+    ...typography.bodySmall,
+    ...font('semibold'),
   },
   desc: {
-    fontSize: 12,
-    lineHeight: 16,
+    ...typography.caption,
   },
 });

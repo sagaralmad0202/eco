@@ -10,38 +10,32 @@ import {
   ScrollView,
   type StyleProp,
   StyleSheet,
-  Text,
-  TextInput,
   TextInputProps,
-  TouchableOpacity,
   View,
   type ViewStyle,
 } from 'react-native';
+import { Text, TextInput } from '@/components/ui/text';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons, FontAwesome5 } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 
-import { useTheme } from '@/hooks/use-theme';
+import { Button } from '@/components/ui/button';
+import { PressableScale } from '@/components/ui/pressable';
+import { Touchable } from '@/components/ui/touchable';
+import { font, haptics, radius, shape, typography, useAppTheme } from '@/theme';
 
-const ACTION_BLUE = '#163A5F';
-const ACTION_BLUE_DARK = '#2C5F8E';
-const LIGHT_FIELD = '#F1EFE9';
-const LIGHT_LINE = '#E7E4DC';
-const DARK_FIELD = '#1C1E21';
-const DARK_LINE = '#2D2D30';
-const LIGHT_PLACEHOLDER = '#9A978F';
-const DARK_PLACEHOLDER = '#7C7F84';
-
+/** Auth surfaces read the same semantic roles as the rest of the app. */
 function usePalette() {
-  const theme = useTheme();
-  const isLight = theme.background === '#F8F7F4';
+  const { colors, isDark, elevation } = useAppTheme();
   return {
-    theme,
-    isLight,
-    action: isLight ? ACTION_BLUE : ACTION_BLUE_DARK,
-    field: isLight ? LIGHT_FIELD : DARK_FIELD,
-    line: isLight ? LIGHT_LINE : DARK_LINE,
-    placeholder: isLight ? LIGHT_PLACEHOLDER : DARK_PLACEHOLDER,
+    colors,
+    elevation,
+    isLight: !isDark,
+    action: colors.action.primary,
+    onAction: colors.action.onPrimary,
+    field: colors.surface.muted,
+    line: colors.border.default,
+    placeholder: colors.text.tertiary,
   };
 }
 
@@ -65,7 +59,7 @@ export function AuthScreen({
   variant,
 }: AuthScreenProps) {
   const router = useRouter();
-  const { theme } = usePalette();
+  const { colors } = usePalette();
   const isSignIn = variant === 'sign-in';
   const [keyboardVisible, setKeyboardVisible] = useState(false);
 
@@ -89,21 +83,20 @@ export function AuthScreen({
   return (
     <SafeAreaView
       edges={fitContent || isSignIn ? ['top', 'bottom'] : ['top']}
-      style={[styles.safeArea, { backgroundColor: theme.background }]}
+      style={[styles.safeArea, { backgroundColor: colors.background.canvas }]}
     >
       <View style={styles.topBar}>
-        <TouchableOpacity
+        <Touchable
           onPress={goBack}
           activeOpacity={0.7}
           style={[styles.backButton, isSignIn && styles.signInBackButton]}
           accessibilityRole="button"
           accessibilityLabel="Go back"
         >
-          <Ionicons name="arrow-back" size={isSignIn ? 20 : 22} color={theme.text} />
-        </TouchableOpacity>
+          <Ionicons name="arrow-back" size={isSignIn ? 20 : 22} color={colors.icon.primary} />
+        </Touchable>
         <View style={styles.brand} pointerEvents="none">
-          <FontAwesome5 name="hand-peace" size={16} color={theme.text} solid />
-          <Text style={[styles.brandText, isSignIn && styles.signInBrandText, { color: theme.text }]}>eco</Text>
+          <Text maxFontSizeMultiplier={1} style={[styles.brandText, isSignIn && styles.signInBrandText, { color: colors.text.primary }]}>eco</Text>
         </View>
       </View>
 
@@ -128,8 +121,14 @@ export function AuthScreen({
             ]}
           >
             <View style={[styles.headingBlock, isSignIn && styles.signInHeading]}>
-              <Text accessibilityRole="header" style={[styles.title, isSignIn && styles.signInTitle, { color: theme.text }]}>{title}</Text>
-              <Text style={[styles.subtitle, isSignIn && styles.signInSubtitle, { color: theme.textSecondary }]}>{subtitle}</Text>
+              <Text
+                accessibilityRole="header"
+                maxFontSizeMultiplier={1.2}
+                style={[styles.title, isSignIn && styles.signInTitle, { color: colors.text.primary }]}
+              >
+                {title}
+              </Text>
+              <Text style={[styles.subtitle, isSignIn && styles.signInSubtitle, { color: colors.text.secondary }]}>{subtitle}</Text>
             </View>
             {children}
             {footer}
@@ -151,14 +150,14 @@ type AuthFieldProps = TextInputProps & {
 };
 
 export function AuthField({ label, right, helper, password, outlined, dense, ref, style, onFocus, onBlur, ...props }: AuthFieldProps) {
-  const { theme, field, line, placeholder, isLight, action } = usePalette();
+  const { colors, field, line, placeholder } = usePalette();
   const [focused, setFocused] = useState(false);
   const [visible, setVisible] = useState(false);
 
   return (
     <View style={styles.field}>
       <View style={[styles.labelRow, dense && styles.denseLabelRow]}>
-        <Text style={[styles.label, dense && styles.denseLabel, { color: theme.text }]}>{label}</Text>
+        <Text style={[styles.label, dense && styles.denseLabel, { color: colors.text.primary }]}>{label}</Text>
         {right}
       </View>
 
@@ -168,8 +167,9 @@ export function AuthField({ label, right, helper, password, outlined, dense, ref
           outlined && styles.outlinedInputShell,
           dense && styles.denseInputShell,
           {
-            backgroundColor: outlined ? theme.backgroundElement : field,
-            borderColor: focused ? action : line,
+            backgroundColor: outlined ? colors.surface.default : field,
+            borderColor: focused ? colors.border.focus : line,
+            borderWidth: focused ? 1.5 : 1,
           },
         ]}
       >
@@ -177,8 +177,8 @@ export function AuthField({ label, right, helper, password, outlined, dense, ref
           {...props}
           ref={ref}
           accessibilityLabel={props.accessibilityLabel ?? label}
-          style={[styles.input, outlined && styles.outlinedInput, dense && styles.denseInput, { color: theme.text }, style]}
-          placeholderTextColor={outlined ? theme.textSecondary : placeholder}
+          style={[styles.input, outlined && styles.outlinedInput, dense && styles.denseInput, { color: colors.text.primary }, style]}
+          placeholderTextColor={placeholder}
           secureTextEntry={password ? !visible : props.secureTextEntry}
           onFocus={(event) => {
             setFocused(true);
@@ -190,8 +190,11 @@ export function AuthField({ label, right, helper, password, outlined, dense, ref
           }}
         />
         {password && (
-          <TouchableOpacity
-            onPress={() => setVisible((current) => !current)}
+          <Touchable
+            onPress={() => {
+              haptics.selection();
+              setVisible((current) => !current);
+            }}
             activeOpacity={0.7}
             hitSlop={outlined ? undefined : 8}
             style={[styles.eyeButton, outlined && styles.outlinedEyeButton, dense && styles.denseEyeButton]}
@@ -201,14 +204,14 @@ export function AuthField({ label, right, helper, password, outlined, dense, ref
             <Ionicons
               name={visible ? 'eye-off-outline' : 'eye-outline'}
               size={dense ? 17 : 18}
-              color={isLight ? '#8A877F' : '#9AA0A6'}
+              color={colors.icon.secondary}
             />
-          </TouchableOpacity>
+          </Touchable>
         )}
       </View>
 
       {helper ? (
-        <Text style={[styles.helper, dense && styles.denseHelper, { color: theme.textSecondary }]}>{helper}</Text>
+        <Text style={[styles.helper, dense && styles.denseHelper, { color: colors.text.secondary }]}>{helper}</Text>
       ) : null}
     </View>
   );
@@ -221,33 +224,9 @@ type AuthButtonProps = {
   disabled?: boolean;
 };
 
+/** Primary auth action — the design-system Button, so every CTA in the app matches. */
 export function AuthButton({ label, onPress, loading, disabled }: AuthButtonProps) {
-  const { action } = usePalette();
-  const inactive = loading || disabled;
-
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      disabled={inactive}
-      activeOpacity={0.88}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !!inactive, busy: !!loading }}
-      style={[
-        styles.primaryButton,
-        {
-          backgroundColor: action,
-          shadowColor: action,
-          opacity: inactive ? 0.6 : 1,
-        },
-      ]}
-    >
-      {loading ? (
-        <ActivityIndicator size="small" color="#FFFFFF" />
-      ) : (
-        <Text style={styles.primaryLabel}>{label}</Text>
-      )}
-    </TouchableOpacity>
-  );
+  return <Button title={label} onPress={onPress} loading={loading} disabled={disabled} fullWidth />;
 }
 
 export function AuthCheckbox({
@@ -259,12 +238,13 @@ export function AuthCheckbox({
   onChange: (checked: boolean) => void;
   label: string;
 }) {
-  const { theme, line, action } = usePalette();
+  const { colors, line, action, onAction } = usePalette();
 
   return (
-    <TouchableOpacity
+    <PressableScale
       onPress={() => onChange(!checked)}
-      activeOpacity={0.7}
+      haptic="selection"
+      scaleTo={0.97}
       style={styles.checkRow}
       accessibilityRole="checkbox"
       accessibilityLabel={label}
@@ -279,16 +259,16 @@ export function AuthCheckbox({
           },
         ]}
       >
-        {checked && <Ionicons name="checkmark" size={13} color="#FFFFFF" />}
+        {checked && <Ionicons name="checkmark" size={13} color={onAction} />}
       </View>
-      <Text style={[styles.checkLabel, { color: theme.text }]}>{label}</Text>
-    </TouchableOpacity>
+      <Text style={[styles.checkLabel, { color: colors.text.primary }]}>{label}</Text>
+    </PressableScale>
   );
 }
 
 export function AuthDivider({ label = 'OR CONTINUE WITH' }: { label?: string }) {
-  const { theme } = usePalette();
-  return <Text style={[styles.divider, { color: theme.textSecondary }]}>{label}</Text>;
+  const { colors } = usePalette();
+  return <Text style={[styles.divider, { color: colors.text.secondary }]}>{label}</Text>;
 }
 
 export function GoogleButton({ onPress, loading, disabled, style }: {
@@ -297,27 +277,26 @@ export function GoogleButton({ onPress, loading, disabled, style }: {
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { theme, isLight, action } = usePalette();
+  const { colors, line } = usePalette();
 
   return (
-    <TouchableOpacity
+    <PressableScale
       onPress={onPress}
       disabled={loading || disabled}
-      activeOpacity={0.8}
-      accessibilityRole="button"
+      pressedOpacity={0.9}
       accessibilityLabel="Continue with Google"
       accessibilityState={{ disabled: !!(loading || disabled), busy: !!loading }}
       style={[
         styles.googleButton,
         {
-          backgroundColor: theme.backgroundElement,
-          borderColor: isLight ? LIGHT_LINE : DARK_LINE,
+          backgroundColor: colors.surface.default,
+          borderColor: line,
         },
         style,
       ]}
     >
       {loading ? (
-        <ActivityIndicator size="small" color={action} style={styles.googleIcon} />
+        <ActivityIndicator size="small" color={colors.text.primary} style={styles.googleIcon} />
       ) : (
         <Image
           source={require('@/assets/images/google-g.png')}
@@ -326,27 +305,28 @@ export function GoogleButton({ onPress, loading, disabled, style }: {
           accessible={false}
         />
       )}
-      <Text style={[styles.googleLabel, { color: theme.text }]}>Continue with Google</Text>
-    </TouchableOpacity>
+      <Text style={[styles.googleLabel, { color: colors.text.primary }]}>Continue with Google</Text>
+    </PressableScale>
   );
 }
 
-export function AuthError({ message }: { message: string }) {
-  const { isLight } = usePalette();
+export function AuthError({ message, style }: { message: string; style?: StyleProp<ViewStyle> }) {
+  const { colors } = usePalette();
 
   return (
     <View
       style={[
         styles.errorBox,
         {
-          backgroundColor: isLight ? '#FDF2F2' : '#2A1618',
-          borderColor: isLight ? '#F4D5D5' : '#4C2327',
+          backgroundColor: colors.status.danger.surface,
+          borderColor: colors.status.danger.border,
         },
+        style,
       ]}
       accessibilityRole="alert"
     >
-      <Ionicons name="alert-circle" size={17} color={isLight ? '#C24141' : '#F0A1A1'} style={styles.errorIcon} />
-      <Text style={[styles.errorText, { color: isLight ? '#9F2D2D' : '#F0A1A1' }]}>{message}</Text>
+      <Ionicons name="alert-circle" size={17} color={colors.status.danger.text} style={styles.errorIcon} />
+      <Text style={[styles.errorText, { color: colors.status.danger.text }]}>{message}</Text>
     </View>
   );
 }
@@ -360,14 +340,14 @@ export function AuthFooter({
   action: string;
   onPress: () => void;
 }) {
-  const { theme } = usePalette();
+  const { colors } = usePalette();
 
   return (
     <View style={styles.footer}>
-      <Text style={[styles.footerPrompt, { color: theme.textSecondary }]}>{prompt} </Text>
-      <TouchableOpacity onPress={onPress} activeOpacity={0.7} hitSlop={8} accessibilityRole="button">
-        <Text style={[styles.footerAction, { color: theme.text }]}>{action}</Text>
-      </TouchableOpacity>
+      <Text style={[styles.footerPrompt, { color: colors.text.secondary }]}>{prompt} </Text>
+      <Touchable onPress={onPress} activeOpacity={0.7} hitSlop={8} accessibilityRole="button">
+        <Text style={[styles.footerAction, { color: colors.text.primary }]}>{action}</Text>
+      </Touchable>
     </View>
   );
 }
@@ -381,35 +361,36 @@ export function AuthModalShell({
   onClose: () => void;
   children: React.ReactNode;
 }) {
-  const { theme, isLight, line } = usePalette();
+  const { colors, elevation, line } = usePalette();
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.modalBackdrop}
+        style={[styles.modalBackdrop, { backgroundColor: colors.overlay.scrim }]}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} />
         <View
           accessibilityViewIsModal
           style={[
             styles.modalCard,
+            elevation.xl,
             {
-              backgroundColor: theme.backgroundElement,
-              borderColor: isLight ? LIGHT_LINE : DARK_LINE,
+              backgroundColor: colors.surface.raised,
+              borderColor: line,
             },
           ]}
         >
-          <TouchableOpacity
+          <Touchable
             onPress={onClose}
             activeOpacity={0.7}
             hitSlop={8}
-            style={styles.modalClose}
+            style={[styles.modalClose, { backgroundColor: colors.surface.muted }]}
             accessibilityRole="button"
             accessibilityLabel="Close dialog"
           >
-            <Ionicons name="close" size={20} color={theme.text} />
-          </TouchableOpacity>
+            <Ionicons name="close" size={20} color={colors.icon.primary} />
+          </Touchable>
           {children}
         </View>
       </KeyboardAvoidingView>
@@ -441,13 +422,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
   },
+  /** The "eco" wordmark. */
   brandText: {
+    ...font('bold'),
     fontSize: 18,
-    fontWeight: '700',
-    letterSpacing: -0.4,
+    lineHeight: 24,
+    letterSpacing: -0.5,
   },
   signInBackButton: { left: 18 },
-  signInBrandText: { fontSize: 22, letterSpacing: -0.6 },
+  signInBrandText: { fontSize: 22, lineHeight: 28, letterSpacing: -0.8 },
 
   scrollContent: {
     flexGrow: 1,
@@ -473,21 +456,17 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   title: {
-    fontSize: 30,
-    lineHeight: 36,
-    fontWeight: '700',
-    letterSpacing: -0.7,
+    ...typography.display,
     textAlign: 'center',
   },
   subtitle: {
-    fontSize: 14.5,
-    lineHeight: 21,
+    ...typography.body,
     marginTop: 8,
     textAlign: 'center',
   },
   signInHeading: { alignItems: 'flex-start', marginBottom: 26 },
-  signInTitle: { fontSize: 38, lineHeight: 44, letterSpacing: -1.6, textAlign: 'left' },
-  signInSubtitle: { fontSize: 15, lineHeight: 22, textAlign: 'left' },
+  signInTitle: { ...typography.displayLarge, textAlign: 'left' },
+  signInSubtitle: { ...typography.bodyLarge, textAlign: 'left' },
 
   field: { gap: 0 },
   labelRow: {
@@ -497,14 +476,12 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   label: {
-    fontSize: 13,
-    fontWeight: '600',
-    letterSpacing: 0.05,
+    ...typography.bodySmall,
+    ...font('semibold'),
   },
   inputShell: {
-    height: 46,
-    borderRadius: 12,
-    borderWidth: 1,
+    height: 48,
+    borderRadius: shape.input,
     paddingLeft: 16,
     paddingRight: 10,
     flexDirection: 'row',
@@ -513,7 +490,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     height: '100%',
-    fontSize: 15,
+    fontSize: typography.bodyLarge.fontSize,
     paddingVertical: 0,
     textAlignVertical: 'center',
   },
@@ -525,39 +502,19 @@ const styles = StyleSheet.create({
     marginRight: 2,
   },
   outlinedInputShell: { height: 54, paddingRight: 4 },
-  outlinedInput: { fontSize: 16 },
+  outlinedInput: { fontSize: typography.bodyLarge.fontSize },
   outlinedEyeButton: { width: 44, height: 44, marginRight: 0 },
   denseLabelRow: { marginBottom: 4 },
-  denseLabel: { fontSize: 12.5 },
-  denseInputShell: { height: 48, borderRadius: 13, paddingRight: 2 },
-  denseInput: { fontSize: 15.5 },
+  denseLabel: { ...typography.labelSmall, ...font('semibold') },
+  denseInputShell: { height: 48, paddingRight: 2 },
+  denseInput: { fontSize: typography.bodyLarge.fontSize },
   denseEyeButton: { width: 40, height: 40, marginRight: 0 },
   helper: {
-    fontSize: 11.5,
-    lineHeight: 14,
+    ...typography.caption,
     marginTop: 5,
   },
   denseHelper: {
-    fontSize: 11,
-    lineHeight: 14,
     marginTop: 3,
-  },
-
-  primaryButton: {
-    height: 48,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.12,
-    shadowRadius: 14,
-    elevation: 2,
-  },
-  primaryLabel: {
-    fontSize: 15,
-    fontWeight: '600',
-    letterSpacing: 0.1,
-    color: '#FFFFFF',
   },
 
   checkRow: {
@@ -576,23 +533,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checkLabel: {
-    fontSize: 13,
-    fontWeight: '500',
+    ...typography.bodySmall,
+    ...font('medium'),
   },
 
   divider: {
     marginTop: 18,
     marginBottom: 12,
-    fontSize: 10,
-    lineHeight: 14,
-    fontWeight: '700',
-    letterSpacing: 1.6,
+    ...typography.overline,
     textAlign: 'center',
   },
 
   googleButton: {
-    height: 48,
-    borderRadius: 12,
+    height: 52,
+    borderRadius: shape.button,
     borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -600,8 +554,8 @@ const styles = StyleSheet.create({
   },
   googleIcon: { width: 18, height: 18, marginRight: 10 },
   googleLabel: {
-    fontSize: 14,
-    fontWeight: '600',
+    ...typography.label,
+    ...font('semibold'),
   },
 
   errorBox: {
@@ -609,16 +563,15 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 8,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: radius.md,
     padding: 12,
     marginBottom: 16,
   },
   errorIcon: { marginTop: 1 },
   errorText: {
     flex: 1,
-    fontSize: 12.5,
-    lineHeight: 18,
-    fontWeight: '500',
+    ...typography.bodySmall,
+    ...font('medium'),
   },
 
   footer: {
@@ -629,13 +582,11 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   footerPrompt: {
-    fontSize: 13,
-    lineHeight: 19,
+    ...typography.bodySmall,
   },
   footerAction: {
-    fontSize: 13,
-    lineHeight: 19,
-    fontWeight: '600',
+    ...typography.bodySmall,
+    ...font('semibold'),
   },
 
   modalBackdrop: {
@@ -643,20 +594,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
-    backgroundColor: 'rgba(17, 17, 17, 0.45)',
   },
   modalCard: {
     width: '100%',
     maxWidth: 380,
-    borderRadius: 24,
+    borderRadius: shape.dialog,
     borderWidth: 1,
     padding: 24,
     paddingTop: 26,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 18 },
-    shadowOpacity: 0.22,
-    shadowRadius: 34,
-    elevation: 10,
   },
   modalClose: {
     position: 'absolute',

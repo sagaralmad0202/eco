@@ -4,6 +4,7 @@ import * as WebBrowser from 'expo-web-browser';
 
 import { useAuth } from '@/context/auth-context';
 import { authApi } from '@/services/auth-api';
+import { beginBrowserOAuth, endBrowserOAuth, oauthReturnUrl, waitForCapturedReturn } from '@/services/oauth-session';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -23,18 +24,27 @@ export function useGoogleAuth() {
     setIsGoogleLoading(true);
 
     try {
-      const returnUrl = Linking.createURL('oauth');
+      const returnUrl = oauthReturnUrl();
+      if (__DEV__) console.log('[google-oauth] return URL:', returnUrl);
       // Ask the backend for the Google URL, then open Google directly. The
       // system auth sheet is branded accounts.google.com instead of localhost.
       const googleUrl = await authApi.oauthAuthorizationUrl('google', returnUrl);
-      const session = await WebBrowser.openAuthSessionAsync(googleUrl, returnUrl);
+      beginBrowserOAuth();
+      // Android: launch the Google tab directly in its own no-history task, so Android closes it
+      // as soon as the return link brings the app back. The default proxy mode depends on a
+      // native hook to close it; when that doesn't run, the tab covers the app and the next
+      // sign-in reopens the stale tab instead of a fresh Google page.
+      const session = await WebBrowser.openAuthSessionAsync(googleUrl, returnUrl, { useProxyActivity: false });
 
-      if (session.type !== 'success') {
+      // Android can report "dismiss" when the return link brings the app back before the
+      // session sees the link itself; fall back to the copy captured during this sign-in.
+      const returnedUrl = session.type === 'success' ? session.url : await waitForCapturedReturn();
+      if (!returnedUrl) {
         // Closing the provider sheet is not an error; the user chose not to continue.
         return { success: false };
       }
 
-      const params = Linking.parse(session.url).queryParams ?? {};
+      const params = Linking.parse(returnedUrl).queryParams ?? {};
       const rawError = params.error;
       const providerError = Array.isArray(rawError) ? rawError[0] : rawError;
 
@@ -64,6 +74,7 @@ export function useGoogleAuth() {
         error: err instanceof Error ? err.message : 'Google sign-in failed. Please try again.',
       };
     } finally {
+      endBrowserOAuth();
       setIsGoogleLoading(false);
     }
   };

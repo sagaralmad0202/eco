@@ -1,56 +1,42 @@
 /**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
+ * Legacy theme constants, now derived from the eco design system in `@/theme`.
+ * Kept so older screens keep working; new code should use `useAppTheme()` instead.
  */
 
 import '@/global.css';
 
 import { Platform } from 'react-native';
 
+import { darkColors, fontFamily, layout, lightColors, monoFontFamily, type ColorTokens } from '@/theme';
+
+function legacyColors(colors: ColorTokens) {
+  return {
+    text: colors.text.primary,
+    background: colors.background.canvas,
+    backgroundElement: colors.surface.default,
+    backgroundSelected: colors.surface.selected,
+    textSecondary: colors.text.secondary,
+  };
+}
+
 export const Colors = {
-  light: {
-    text: '#111111',
-    background: '#F8F7F4',
-    backgroundElement: '#ffffff',
-    backgroundSelected: '#EAE8E3',
-    textSecondary: '#5E5E5E',
-  },
-  dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
-  },
+  light: legacyColors(lightColors),
+  dark: legacyColors(darkColors),
 } as const;
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
-export const Fonts = Platform.select({
-  ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
-    sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
-    serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
-    rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
-    mono: 'ui-monospace',
-  },
-  default: {
-    sans: 'normal',
-    serif: 'serif',
-    rounded: 'normal',
-    mono: 'monospace',
-  },
-  web: {
-    sans: 'var(--font-display)',
-    serif: 'var(--font-serif)',
-    rounded: 'var(--font-rounded)',
-    mono: 'var(--font-mono)',
-  },
-});
+export const Fonts = {
+  sans: fontFamily.regular,
+  sansMedium: fontFamily.medium,
+  sansSemiBold: fontFamily.semibold,
+  sansBold: fontFamily.bold,
+  serif: Platform.select({ ios: 'ui-serif', web: 'var(--font-serif)', default: 'serif' }) ?? 'serif',
+  rounded: fontFamily.medium,
+  mono: monoFontFamily,
+} as const;
 
+/** @deprecated Use `spacing` from `@/theme`. */
 export const Spacing = {
   half: 2,
   one: 4,
@@ -62,4 +48,4 @@ export const Spacing = {
 } as const;
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
-export const MaxContentWidth = 800;
+export const MaxContentWidth = layout.maxContentWidth;

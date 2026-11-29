@@ -1,17 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
   View,
   NativeModules,
 } from 'react-native';
+import { Text, TextInput } from '@/components/ui/text';
+import Animated, { ReduceMotion, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { AntDesign, Ionicons } from '@expo/vector-icons';
@@ -20,8 +18,14 @@ import { useRouter } from 'expo-router';
 
 import { useAuth } from '@/context/auth-context';
 import { useCart } from '@/context/cart-context';
-import { useStorefrontTheme } from '@/hooks/use-storefront-theme';
-import { useTheme } from '@/hooks/use-theme';
+import { Button } from '@/components/ui/button';
+import { Reveal, RollingText, staggerDelay } from '@/components/ui/motion';
+import { Bone, Skeleton } from '@/components/ui/skeleton';
+import { Touchable } from '@/components/ui/touchable';
+import { duration, font, haptics, lightColors, shape, spring, typography, useAppTheme } from '@/theme';
+
+/** The chosen address's radio dot springs in. */
+const RADIO_DOT_ENTERING = ZoomIn.springify().damping(spring.snappy.damping ?? 20).stiffness(spring.snappy.stiffness ?? 300).reduceMotion(ReduceMotion.System);
 import { checkoutApi, ShippingAddress, CheckoutOrder } from '@/services/checkout-api';
 import { cartApi } from '@/services/cart-api';
 import { formatInr } from '@/utils/currency';
@@ -51,12 +55,69 @@ function getErrorMessage(error: any) {
   return 'Checkout could not be completed. Please try again.';
 }
 
+/**
+ * Placeholder for checkout while sign-in and saved addresses load: the delivery title, two
+ * address cards, the order summary and the pay bar, where the real ones will appear.
+ */
+function CheckoutSkeleton({ bottomInset }: { bottomInset: number }) {
+  const { colors, elevation } = useAppTheme();
+  const surface = { backgroundColor: colors.surface.default, borderColor: colors.border.default };
+
+  return (
+    <Skeleton label="Loading checkout" style={styles.flex}>
+      <View style={[styles.content, styles.flex]}>
+        <View style={styles.titleBlock}>
+          <Bone width="62%" height={28} />
+          <Bone width="86%" height={14} />
+        </View>
+        <View style={styles.section}>
+          <View style={styles.sectionHeading}>
+            <Bone width="44%" height={20} />
+            <Bone width={72} height={16} />
+          </View>
+          {[0, 1].map((key) => (
+            <View key={key} style={[styles.addressCard, surface]}>
+              <Bone width={20} height={20} round />
+              <View style={[styles.addressCopy, styles.boneStack]}>
+                <Bone width="48%" height={16} />
+                <Bone width="88%" height={12} />
+                <Bone width="62%" height={12} />
+                <Bone width="38%" height={12} />
+              </View>
+            </View>
+          ))}
+        </View>
+        <View style={styles.section}>
+          <Bone width="40%" height={20} />
+          <View style={[styles.summaryCard, surface]}>
+            {[0, 1, 2].map((row) => (
+              <View key={row} style={styles.summaryRow}>
+                <Bone width="34%" height={14} />
+                <Bone width="20%" height={14} />
+              </View>
+            ))}
+            <View style={styles.summaryRow}>
+              <Bone width="22%" height={18} />
+              <Bone width="28%" height={22} />
+            </View>
+          </View>
+        </View>
+      </View>
+      <View style={[styles.footer, elevation.bar, { backgroundColor: colors.surface.default, borderTopColor: colors.border.subtle, paddingBottom: Math.max(bottomInset, 12) }]}>
+        <View style={[styles.footerPrice, styles.boneStack]}>
+          <Bone width={36} height={10} />
+          <Bone width={84} height={20} />
+        </View>
+        <Bone height={52} round style={styles.flex} />
+      </View>
+    </Skeleton>
+  );
+}
+
 export default function CheckoutScreen() {
   const router = useRouter();
-  const theme = useTheme();
-  const ui = useStorefrontTheme();
+  const { colors: tokens, elevation, isDark } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const isLight = theme.background === '#F8F7F4';
   const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const { items, subtotal, shippingFee, tax, total, refreshCart } = useCart();
   const [addresses, setAddresses] = useState<ShippingAddress[]>([]);
@@ -80,15 +141,13 @@ export default function CheckoutScreen() {
   const activeRef = useRef(false);
 
   const colors = useMemo(() => ({
-    page: theme.background,
-    card: ui.fill_base,
-    border: ui.border_color_base,
-    text: ui.color_text_base,
-    muted: ui.color_text_caption,
-    field: ui.fill_tap,
-    primary: ui.brand_primary,
-    primaryText: ui.color_text_base_inverse,
-  }), [theme.background, ui]);
+    page: tokens.background.canvas,
+    card: tokens.surface.default,
+    border: tokens.border.default,
+    text: tokens.text.primary,
+    muted: tokens.text.secondary,
+    field: tokens.surface.muted,
+  }), [tokens]);
 
   const loadAddresses = useCallback(async () => {
     try {
@@ -227,6 +286,7 @@ export default function CheckoutScreen() {
       const paymentResponse = await checkoutApi.createPaymentOrder(order.id);
       const paymentOrder = paymentResponse.data;
       if (paymentOrder.reconciled && paymentOrder.confirmed) {
+        haptics.success();
         Toast.success('Payment confirmed. Your order is placed.', 2.5);
         setActiveOrder(null);
         orderKeysByAddressRef.current.clear();
@@ -252,7 +312,8 @@ export default function CheckoutScreen() {
           email: user?.email ?? '',
           contact: contact ? `91${contact.slice(-10)}` : '',
         },
-        theme: { color: '#111111' },
+        // Razorpay's sheet is always light, so it always gets the brand ink.
+        theme: { color: lightColors.action.primary },
       });
 
       const verification = await checkoutApi.verifyPayment({
@@ -275,6 +336,7 @@ export default function CheckoutScreen() {
         } catch {
           // The payment is verified; a cart refresh failure must not block navigation.
         }
+        haptics.success();
         Toast.success(`Order ${order.orderNumber} is confirmed.`, 2.5);
         router.replace('/orders');
       } else {
@@ -282,6 +344,7 @@ export default function CheckoutScreen() {
       }
     } catch (error: any) {
       const message = getErrorMessage(error);
+      haptics.error();
       Toast.fail(message, 3);
       // A cancelled payment keeps the same order so retrying cannot reserve stock twice.
       if (error?.code === 'BAD_REQUEST_ERROR' || error?.code === 'PAYMENT_CANCELLED') {
@@ -310,15 +373,14 @@ export default function CheckoutScreen() {
     </View>
   );
 
-  if (isAuthLoading || isLoadingAddresses) {
-    return <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: colors.page }]}><View style={styles.loading}><ActivityIndicator color={colors.text} /></View></SafeAreaView>;
-  }
+  // The header (and its back button) stays put; only the body waits.
+  const isBooting = isAuthLoading || isLoadingAddresses;
 
   return (
     <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: colors.page }]}>
-      <StatusBar style={isLight ? 'dark' : 'light'} />
-      <View style={[styles.header, { backgroundColor: theme.backgroundElement, borderBottomColor: colors.border }]}>
-        <TouchableOpacity
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <View style={[styles.header, { backgroundColor: tokens.surface.default, borderBottomColor: tokens.border.subtle }]}>
+        <Touchable
           accessibilityRole="button"
           accessibilityLabel="Go back to shopping bag"
           onPress={handleBack}
@@ -326,10 +388,11 @@ export default function CheckoutScreen() {
           style={styles.backButton}
         >
           <AntDesign name="arrow-left" size={20} color={colors.text} />
-        </TouchableOpacity>
+        </Touchable>
         <Text accessibilityRole="header" numberOfLines={1} style={[styles.headerTitle, { color: colors.text }]}>Checkout</Text>
         <Ionicons name="lock-closed-outline" size={17} color={colors.muted} />
       </View>
+      {isBooting ? <CheckoutSkeleton bottomInset={insets.bottom} /> : (
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           keyboardShouldPersistTaps="handled"
@@ -337,16 +400,16 @@ export default function CheckoutScreen() {
           showsVerticalScrollIndicator
           persistentScrollbar={Platform.OS === 'android'}
         >
-          <View style={styles.titleBlock}>
+          <Reveal style={styles.titleBlock}>
             <Text style={[styles.title, { color: colors.text }]}>Delivery details</Text>
             <Text style={[styles.subtitle, { color: colors.muted }]}>Choose where you’d like your order delivered.</Text>
-          </View>
+          </Reveal>
 
           {addresses.length > 0 && !showNewAddress && (
-            <View style={styles.section}>
+            <Reveal delay={staggerDelay(1)} style={styles.section}>
               <View style={styles.sectionHeading}>
                 <Text style={[styles.sectionTitle, { color: colors.text }]}>Saved addresses</Text>
-                <TouchableOpacity accessibilityRole="button" onPress={() => {
+                <Touchable accessibilityRole="button" onPress={() => {
                   if (activeOrder) {
                     Toast.info('This payment retry uses the delivery address saved with the pending order.', 2.5);
                     return;
@@ -355,19 +418,19 @@ export default function CheckoutScreen() {
                 }} style={styles.addAddressButton}>
                   <AntDesign name="plus" size={14} color={colors.text} />
                   <Text style={[styles.addAddressText, { color: colors.text }]}>Add new</Text>
-                </TouchableOpacity>
+                </Touchable>
               </View>
               {addresses.slice(0, visibleAddressCount).map((address) => {
                 const selected = address.id === selectedAddressId;
                 return (
-                  <TouchableOpacity key={address.id} accessibilityRole="radio" accessibilityState={{ checked: selected }} onPress={() => {
+                  <Touchable key={address.id} accessibilityRole="radio" accessibilityState={{ checked: selected }} onPress={() => {
                     if (activeOrder && address.id !== selectedAddressId) {
                       Toast.info('This payment retry uses the delivery address saved with the pending order.', 2.5);
                       return;
                     }
                     setSelectedAddressId(address.id);
                   }} activeOpacity={0.82} style={[styles.addressCard, { backgroundColor: colors.card, borderColor: selected ? colors.text : colors.border }]}>
-                    <View style={[styles.radio, { borderColor: selected ? colors.text : colors.border }]}>{selected && <View style={[styles.radioDot, { backgroundColor: colors.text }]} />}</View>
+                    <View style={[styles.radio, { borderColor: selected ? colors.text : colors.border }]}>{selected && <Animated.View entering={RADIO_DOT_ENTERING} style={[styles.radioDot, { backgroundColor: colors.text }]} />}</View>
                     <View style={styles.addressCopy}>
                       <View style={styles.addressTitleRow}>
                         <Text style={[styles.addressName, { color: colors.text }]}>{address.fullName}</Text>
@@ -381,11 +444,11 @@ export default function CheckoutScreen() {
                       </Text>
                       <Text numberOfLines={1} style={[styles.addressText, { color: colors.muted, marginTop: 3 }]}>{address.phone}</Text>
                     </View>
-                  </TouchableOpacity>
+                  </Touchable>
                 );
               })}
               {addresses.length > visibleAddressCount && (
-                <TouchableOpacity
+                <Touchable
                   accessibilityRole="button"
                   accessibilityLabel={`Load ${Math.min(ADDRESS_PAGE_SIZE, addresses.length - visibleAddressCount)} more saved addresses`}
                   onPress={() => setVisibleAddressCount((current) => current + ADDRESS_PAGE_SIZE)}
@@ -394,10 +457,10 @@ export default function CheckoutScreen() {
                 >
                   <Text style={[styles.loadMoreText, { color: colors.text }]}>Load {Math.min(ADDRESS_PAGE_SIZE, addresses.length - visibleAddressCount)} more addresses</Text>
                   <AntDesign name="down" size={13} color={colors.muted} />
-                </TouchableOpacity>
+                </Touchable>
               )}
               {visibleAddressCount > ADDRESS_PAGE_SIZE && (
-                <TouchableOpacity
+                <Touchable
                   accessibilityRole="button"
                   accessibilityLabel="Show only the first three saved addresses"
                   onPress={() => setVisibleAddressCount(ADDRESS_PAGE_SIZE)}
@@ -406,24 +469,24 @@ export default function CheckoutScreen() {
                 >
                   <Text style={[styles.loadMoreText, { color: colors.muted }]}>Show less</Text>
                   <AntDesign name="up" size={13} color={colors.muted} />
-                </TouchableOpacity>
+                </Touchable>
               )}
-            </View>
+            </Reveal>
           )}
 
           {addressLoadError && addresses.length === 0 && !showNewAddress && (
             <View style={[styles.addressErrorCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <View style={styles.errorHeading}>
-                <Ionicons name="alert-circle-outline" size={20} color="#B45309" />
+                <Ionicons name="alert-circle-outline" size={20} color={tokens.status.warning.text} />
                 <Text style={[styles.sectionTitle, { color: colors.text }]}>Saved addresses couldn’t load</Text>
               </View>
               <Text style={[styles.addressText, { color: colors.muted }]}>{addressLoadError}</Text>
-              <TouchableOpacity accessibilityRole="button" onPress={loadAddresses} activeOpacity={0.78} style={[styles.retryButton, { borderColor: colors.border }]}>
+              <Touchable accessibilityRole="button" onPress={loadAddresses} activeOpacity={0.78} style={[styles.retryButton, { borderColor: colors.border }]}>
                 <Text style={[styles.retryText, { color: colors.text }]}>Try again</Text>
-              </TouchableOpacity>
-              <TouchableOpacity accessibilityRole="button" onPress={() => { setAddressLoadError(null); setShowNewAddress(true); }} activeOpacity={0.78} style={styles.manualAddressButton}>
+              </Touchable>
+              <Touchable accessibilityRole="button" onPress={() => { setAddressLoadError(null); setShowNewAddress(true); }} activeOpacity={0.78} style={styles.manualAddressButton}>
                 <Text style={[styles.manualAddressText, { color: colors.muted }]}>Add address instead</Text>
-              </TouchableOpacity>
+              </Touchable>
             </View>
           )}
 
@@ -431,7 +494,7 @@ export default function CheckoutScreen() {
             <View style={[styles.formCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <View style={styles.sectionHeading}>
                 <Text style={[styles.sectionTitle, { color: colors.text }]}>{addresses.length ? 'New delivery address' : 'Add a delivery address'}</Text>
-                {addresses.length > 0 && <TouchableOpacity onPress={() => setShowNewAddress(false)}><Text style={[styles.cancelText, { color: colors.muted }]}>Cancel</Text></TouchableOpacity>}
+                {addresses.length > 0 && <Touchable onPress={() => setShowNewAddress(false)}><Text style={[styles.cancelText, { color: colors.muted }]}>Cancel</Text></Touchable>}
               </View>
               {input('fullName', 'Recipient name', 'Full name')}
               <View style={styles.fieldRow}>{input('phone', 'Mobile number', '10-digit number', false, 'phone-pad')}{input('postalCode', 'PIN code', '6 digits', false, 'number-pad')}</View>
@@ -441,46 +504,54 @@ export default function CheckoutScreen() {
             </View>
           )}
 
-          <View style={styles.section}>
+          <Reveal delay={staggerDelay(2)} style={styles.section}>
             <Text style={[styles.sectionTitle, { color: colors.text, marginBottom: 12 }]}>Order summary</Text>
             <View style={[styles.summaryCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <View style={styles.summaryRow}><Text style={[styles.summaryLabel, { color: colors.muted }]}>Items ({items.reduce((sum, item) => sum + item.quantity, 0)})</Text><Text style={[styles.summaryValue, { color: colors.text }]}>{formatInr(subtotal || '0')}</Text></View>
               <View style={styles.summaryRow}><Text style={[styles.summaryLabel, { color: colors.muted }]}>Delivery</Text><Text style={[styles.summaryValue, { color: colors.text }]}>{formatInr(shippingFee || '0')}</Text></View>
               <View style={styles.summaryRow}><Text style={[styles.summaryLabel, { color: colors.muted }]}>Taxes</Text><Text style={[styles.summaryValue, { color: colors.text }]}>{formatInr(tax || '0')}</Text></View>
               <View style={[styles.divider, { backgroundColor: colors.border }]} />
-              <View style={styles.summaryRow}><Text style={[styles.totalLabel, { color: colors.text }]}>Total</Text><Text style={[styles.totalValue, { color: colors.text }]}>{formatInr(total || '0')}</Text></View>
+              <View style={styles.summaryRow}><Text style={[styles.totalLabel, { color: colors.text }]}>Total</Text><RollingText style={[styles.totalValue, { color: colors.text }]}>{formatInr(total || '0')}</RollingText></View>
             </View>
-          </View>
+          </Reveal>
 
           <View style={styles.secureNote}>
-            <Ionicons name="shield-checkmark-outline" size={18} color="#32805A" />
+            <Ionicons name="shield-checkmark-outline" size={18} color={tokens.status.success.text} />
             <Text style={[styles.secureText, { color: colors.muted }]}>Secure payment by Razorpay. Your payment is verified by our server before the order is confirmed.</Text>
           </View>
         </ScrollView>
 
-        <View style={[styles.footer, { backgroundColor: colors.page, borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, 12) }]}>
-          <View style={styles.footerPrice}><Text style={[styles.footerCaption, { color: colors.muted }]}>Total</Text><Text style={[styles.footerTotal, { color: colors.text }]}>{formatInr(total || '0')}</Text></View>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Continue to secure payment" onPress={handlePayment} disabled={isPaying || items.length === 0} activeOpacity={0.88} style={[styles.payButton, { backgroundColor: colors.primary, opacity: isPaying ? 0.78 : 1 }]}>
-            {isPaying ? <ActivityIndicator color={colors.primaryText} /> : <><Text style={[styles.payButtonText, { color: colors.primaryText }]}>Continue to payment</Text><AntDesign name="arrow-right" size={16} color={colors.primaryText} /></>}
-          </TouchableOpacity>
+        <View style={[styles.footer, elevation.bar, { backgroundColor: tokens.surface.default, borderTopColor: tokens.border.subtle, paddingBottom: Math.max(insets.bottom, 12) }]}>
+          <View style={styles.footerPrice}><Text style={[styles.footerCaption, { color: colors.muted }]}>Total</Text><RollingText style={[styles.footerTotal, { color: colors.text }]}>{formatInr(total || '0')}</RollingText></View>
+          <Button
+            title="Continue to payment"
+            accessibilityLabel="Continue to secure payment"
+            icon="arrow-forward"
+            iconPosition="trailing"
+            loading={isPaying}
+            disabled={items.length === 0}
+            onPress={handlePayment}
+            style={styles.payButton}
+          />
         </View>
       </KeyboardAvoidingView>
+      )}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1 }, flex: { flex: 1 }, loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  safeArea: { flex: 1 }, flex: { flex: 1 },
   header: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, borderBottomWidth: StyleSheet.hairlineWidth },
   backButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { flex: 1, fontSize: 21, lineHeight: 28, fontWeight: '700', letterSpacing: -0.35 },
-  content: { paddingHorizontal: 18, paddingTop: 20, gap: 22 }, titleBlock: { gap: 5 }, title: { fontSize: 23, lineHeight: 29, fontWeight: '700', letterSpacing: -0.4 }, subtitle: { fontSize: 14, lineHeight: 20 },
-  section: { gap: 10 }, sectionHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 32 }, sectionTitle: { fontSize: 17, lineHeight: 23, fontWeight: '700' },
-  addAddressButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 8 }, addAddressText: { fontSize: 14, fontWeight: '600' }, cancelText: { paddingHorizontal: 8, paddingVertical: 10, fontSize: 14 },
-  addressCard: { borderWidth: 1, borderRadius: 16, padding: 16, flexDirection: 'row', gap: 12 }, radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, marginTop: 2, alignItems: 'center', justifyContent: 'center' }, radioDot: { width: 10, height: 10, borderRadius: 5 }, addressCopy: { flex: 1 }, addressTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }, addressName: { fontSize: 15, fontWeight: '700' }, defaultTag: { fontSize: 9, lineHeight: 16, fontWeight: '700', letterSpacing: 0.6, overflow: 'hidden', paddingHorizontal: 7, borderRadius: 5 }, addressText: { fontSize: 13, lineHeight: 19 },
-  addressErrorCard: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 10 }, errorHeading: { flexDirection: 'row', alignItems: 'center', gap: 8 }, retryButton: { minHeight: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' }, retryText: { fontSize: 14, fontWeight: '600' }, manualAddressButton: { minHeight: 40, alignItems: 'center', justifyContent: 'center' }, manualAddressText: { fontSize: 13, fontWeight: '600' },
-  loadMoreButton: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 }, showLessButton: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 }, loadMoreText: { fontSize: 14, fontWeight: '600' },
-  formCard: { borderWidth: 1, borderRadius: 18, padding: 15, gap: 12 }, fieldRow: { flexDirection: 'row', gap: 10 }, field: { flex: 1, gap: 6 }, halfField: { minWidth: 0 }, fieldLabel: { fontSize: 12, fontWeight: '600' }, textInput: { height: 48, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, fontSize: 14 },
-  summaryCard: { borderWidth: 1, borderRadius: 18, padding: 16, gap: 14 }, summaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }, summaryLabel: { fontSize: 14 }, summaryValue: { fontSize: 14, fontWeight: '600' }, divider: { height: StyleSheet.hairlineWidth, marginVertical: 2 }, totalLabel: { fontSize: 16, fontWeight: '700' }, totalValue: { fontSize: 18, fontWeight: '700' },
-  secureNote: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, paddingHorizontal: 2 }, secureText: { flex: 1, fontSize: 12, lineHeight: 18 }, footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 14 }, footerPrice: { gap: 2 }, footerCaption: { fontSize: 11 }, footerTotal: { fontSize: 17, fontWeight: '700' }, payButton: { flex: 1, minHeight: 52, borderRadius: 14, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 }, payButtonText: { fontSize: 15, fontWeight: '700' },
+  headerTitle: { flex: 1, ...typography.titleLarge },
+  content: { paddingHorizontal: 18, paddingTop: 20, gap: 22 }, titleBlock: { gap: 5 }, title: { ...typography.headline }, subtitle: { ...typography.body },
+  section: { gap: 10 }, sectionHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 32 }, sectionTitle: { ...typography.title },
+  addAddressButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 8 }, addAddressText: { ...typography.label, ...font('semibold') }, cancelText: { paddingHorizontal: 8, paddingVertical: 10, ...typography.body },
+  addressCard: { borderWidth: 1, borderRadius: shape.tile, padding: 16, flexDirection: 'row', gap: 12 }, radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, marginTop: 2, alignItems: 'center', justifyContent: 'center' }, radioDot: { width: 10, height: 10, borderRadius: 5 }, addressCopy: { flex: 1 }, boneStack: { gap: 6 }, addressTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }, addressName: { ...typography.labelLarge }, defaultTag: { ...typography.badge, overflow: 'hidden', paddingHorizontal: 7, paddingVertical: 1, borderRadius: 5 }, addressText: { ...typography.bodySmall },
+  addressErrorCard: { borderWidth: 1, borderRadius: shape.tile, padding: 16, gap: 10 }, errorHeading: { flexDirection: 'row', alignItems: 'center', gap: 8 }, retryButton: { minHeight: 44, borderRadius: shape.button, borderWidth: 1, alignItems: 'center', justifyContent: 'center' }, retryText: { ...typography.label, ...font('semibold') }, manualAddressButton: { minHeight: 40, alignItems: 'center', justifyContent: 'center' }, manualAddressText: { ...typography.bodySmall, ...font('semibold') },
+  loadMoreButton: { minHeight: 46, borderWidth: 1, borderRadius: shape.button, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 }, showLessButton: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 }, loadMoreText: { ...typography.label, ...font('semibold') },
+  formCard: { borderWidth: 1, borderRadius: shape.card, padding: 15, gap: 12 }, fieldRow: { flexDirection: 'row', gap: 10 }, field: { flex: 1, gap: 6 }, halfField: { minWidth: 0 }, fieldLabel: { ...typography.labelSmall, ...font('semibold') }, textInput: { height: 48, borderRadius: shape.input, borderWidth: 1, paddingHorizontal: 12, fontSize: typography.bodyLarge.fontSize },
+  summaryCard: { borderWidth: 1, borderRadius: shape.card, padding: 16, gap: 14 }, summaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }, summaryLabel: { ...typography.body }, summaryValue: { ...typography.label, ...font('semibold') }, divider: { height: StyleSheet.hairlineWidth, marginVertical: 2 }, totalLabel: { ...typography.titleSmall }, totalValue: { ...typography.title },
+  secureNote: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, paddingHorizontal: 2 }, secureText: { flex: 1, ...typography.caption }, footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 14 }, footerPrice: { gap: 2 }, footerCaption: { ...typography.micro }, footerTotal: { ...typography.title }, payButton: { flex: 1 },
 });

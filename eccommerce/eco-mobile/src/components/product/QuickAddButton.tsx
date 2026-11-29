@@ -6,10 +6,10 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { Text } from '@/components/ui/text';
+import { Touchable } from '@/components/ui/touchable';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -17,8 +17,9 @@ import { Toast } from '@ant-design/react-native';
 
 import { useCart } from '@/context/cart-context';
 import { useAuth } from '@/context/auth-context';
-import { useTheme } from '@/hooks/use-theme';
+
 import { CardProduct, productsApi, ProductVariant } from '@/services/products-api';
+import { font, haptics, radius, shape, typography, useAppTheme } from '@/theme';
 import { formatInr } from '@/utils/currency';
 
 const isAvailable = (variant: ProductVariant) =>
@@ -28,7 +29,7 @@ const priceLabel = (variant: ProductVariant) => formatInr(variant.price);
 
 export function QuickAddButton({ product }: { product: CardProduct }) {
   const router = useRouter();
-  const theme = useTheme();
+  const { colors, elevation } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const { addToCart, isMutating } = useCart();
@@ -75,6 +76,7 @@ export function QuickAddButton({ product }: { product: CardProduct }) {
     if (isAuthLoading) throw new Error('Please wait while we check your sign-in status.');
     if (!isAuthenticated) {
       setIsOpen(false);
+      haptics.warning();
       Toast.info('Please sign in to add products to your bag', 1.5);
       router.push('/login');
       return;
@@ -84,6 +86,7 @@ export function QuickAddButton({ product }: { product: CardProduct }) {
     if (!result.success) throw new Error(result.error || 'Could not add this item. Please try again.');
     setIsOpen(false);
     setIsAdded(true);
+    haptics.success();
     Toast.show({ content: 'Added to your bag', duration: 1.5, position: 'bottom', mask: false });
   };
 
@@ -93,6 +96,7 @@ export function QuickAddButton({ product }: { product: CardProduct }) {
       return;
     }
     if (!isAuthenticated) {
+      haptics.warning();
       Toast.info('Please sign in to add products to your bag', 1.5);
       router.push('/login');
       return;
@@ -116,6 +120,7 @@ export function QuickAddButton({ product }: { product: CardProduct }) {
         setIsOpen(true);
       }
     } catch (err) {
+      haptics.error();
       Toast.show({
         content: err instanceof Error ? err.message : 'Could not load options. Please try again.',
         duration: 2,
@@ -142,6 +147,7 @@ export function QuickAddButton({ product }: { product: CardProduct }) {
     try {
       await commitVariant(selectedVariant);
     } catch (err) {
+      haptics.error();
       setError(err instanceof Error ? err.message : 'Could not add this item. Please try again.');
     } finally {
       pending.current = false;
@@ -156,12 +162,13 @@ export function QuickAddButton({ product }: { product: CardProduct }) {
   return (
     <>
       <Animated.View style={[styles.buttonWrap, { transform: [{ scale: pressScale }] }]}>
-        <TouchableOpacity
+        <Touchable
           onPress={openQuickAdd}
           onPressIn={() => setPressed(true)}
           onPressOut={() => setPressed(false)}
           disabled={disabled}
           activeOpacity={0.9}
+          scaleTo={1}
           accessibilityRole="button"
           accessibilityLabel={
             !inStock
@@ -171,85 +178,85 @@ export function QuickAddButton({ product }: { product: CardProduct }) {
                 : `Add ${product.name} to cart`
           }
           accessibilityState={{ disabled, busy: isBusy }}
-          style={[styles.button, { backgroundColor: theme.text, opacity: !inStock ? 0.4 : 1 }]}
+          style={[styles.button, elevation.sm, { backgroundColor: colors.action.primary, opacity: !inStock ? 0.4 : 1 }]}
         >
           {isBusy ? (
-            <ActivityIndicator size="small" color={theme.backgroundElement} />
+            <ActivityIndicator size="small" color={colors.action.onPrimary} />
           ) : (
             <>
               {inStock && (
                 <Ionicons
                   name={isAdded ? 'checkmark' : 'add'}
                   size={15}
-                  color={theme.backgroundElement}
+                  color={colors.action.onPrimary}
                   style={styles.buttonIcon}
                   accessible={false}
                   accessibilityElementsHidden
                   importantForAccessibility="no"
                 />
               )}
-              <Text style={[styles.buttonText, { color: theme.backgroundElement }]}>
+              <Text style={[styles.buttonText, { color: colors.action.onPrimary }]}>
                 {!inStock ? 'Sold out' : isAdded ? 'Added' : 'Add'}
               </Text>
             </>
           )}
-        </TouchableOpacity>
+        </Touchable>
       </Animated.View>
 
       <Modal visible={isOpen} transparent animationType="slide" onRequestClose={close}>
-        <View style={styles.overlay}>
+        <View style={[styles.overlay, { backgroundColor: colors.overlay.scrim }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close product options" accessibilityRole="button" />
           <View
             accessibilityViewIsModal
-            style={[styles.sheet, { backgroundColor: theme.backgroundElement, paddingBottom: Math.max(insets.bottom, 16) + 12 }]}
+            style={[styles.sheet, elevation.xl, { backgroundColor: colors.surface.raised, paddingBottom: Math.max(insets.bottom, 16) + 12 }]}
           >
             <View style={styles.header}>
               <View style={styles.heading}>
-                <Text style={[styles.title, { color: theme.text }]}>Choose an option</Text>
-                <Text style={[styles.productName, { color: theme.textSecondary }]}>{product.name}</Text>
+                <Text style={[styles.title, { color: colors.text.primary }]}>Choose an option</Text>
+                <Text style={[styles.productName, { color: colors.text.secondary }]}>{product.name}</Text>
               </View>
-              <TouchableOpacity onPress={close} disabled={isBusy} style={styles.close} accessibilityRole="button" accessibilityLabel="Close product options">
-                <Ionicons name="close" size={22} color={theme.text} />
-              </TouchableOpacity>
+              <Touchable onPress={close} disabled={isBusy} style={styles.close} accessibilityRole="button" accessibilityLabel="Close product options">
+                <Ionicons name="close" size={22} color={colors.text.primary} />
+              </Touchable>
             </View>
             <ScrollView style={styles.options} contentContainerStyle={styles.optionsContent}>
               {variants.map((variant) => {
                 const available = isAvailable(variant);
                 const selected = variant.id === selectedId;
                 return (
-                  <TouchableOpacity
+                  <Touchable
                     key={variant.id}
                     disabled={!available || isBusy}
-                    onPress={() => { setSelectedId(variant.id); setError(null); }}
+                    onPress={() => { if (!selected) haptics.selection(); setSelectedId(variant.id); setError(null); }}
                     activeOpacity={0.7}
                     accessibilityRole="radio"
                     accessibilityLabel={`${variant.title}, ${priceLabel(variant)}${available ? '' : ', sold out'}`}
                     accessibilityState={{ selected, checked: selected, disabled: !available || isBusy }}
-                    style={[styles.option, { borderColor: selected ? theme.text : theme.backgroundSelected, opacity: available ? 1 : 0.4 }]}
+                    style={[styles.option, { borderColor: selected ? colors.border.focus : colors.border.default, backgroundColor: selected ? colors.surface.muted : 'transparent', opacity: available ? 1 : 0.4 }]}
                   >
-                    <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} color={selected ? theme.text : theme.textSecondary} />
-                    <Text style={[styles.optionTitle, { color: theme.text }]}>{variant.title}</Text>
-                    <Text style={[styles.optionPrice, { color: theme.textSecondary }]}>{available ? priceLabel(variant) : 'Sold out'}</Text>
-                  </TouchableOpacity>
+                    <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} color={selected ? colors.text.primary : colors.text.secondary} />
+                    <Text style={[styles.optionTitle, { color: colors.text.primary }]}>{variant.title}</Text>
+                    <Text style={[styles.optionPrice, { color: colors.text.secondary }]}>{available ? priceLabel(variant) : 'Sold out'}</Text>
+                  </Touchable>
                 );
               })}
             </ScrollView>
-            {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-            <TouchableOpacity
+            {error && <Text accessibilityRole="alert" style={[styles.error, { color: colors.status.danger.text }]}>{error}</Text>}
+            <Touchable
               onPress={confirmSelection}
               disabled={!selectedVariant || isBusy || isMutating}
               activeOpacity={0.8}
               accessibilityRole="button"
               accessibilityState={{ disabled: !selectedVariant || isBusy || isMutating, busy: isBusy }}
-              style={[styles.confirm, { backgroundColor: theme.text, opacity: selectedVariant ? 1 : 0.4 }]}
+              style={[styles.confirm, { backgroundColor: selectedVariant ? colors.action.primary : colors.action.primaryDisabled }]}
             >
-              {isBusy ? <ActivityIndicator color={theme.backgroundElement} /> : (
+              {isBusy ? <ActivityIndicator color={colors.action.onPrimary} /> : (
                 <>
-                  <Ionicons name="bag-add-outline" size={20} color={theme.backgroundElement} />
-                  <Text style={[styles.confirmText, { color: theme.backgroundElement }]}>Add to cart{selectedVariant ? ` · ${priceLabel(selectedVariant)}` : ''}</Text>
+                  <Ionicons name="bag-add-outline" size={20} color={selectedVariant ? colors.action.onPrimary : colors.action.onPrimaryDisabled} />
+                  <Text style={[styles.confirmText, { color: selectedVariant ? colors.action.onPrimary : colors.action.onPrimaryDisabled }]}>Add to cart{selectedVariant ? ` · ${priceLabel(selectedVariant)}` : ''}</Text>
                 </>
               )}
-            </TouchableOpacity>
+            </Touchable>
           </View>
         </View>
       </Modal>
@@ -262,33 +269,28 @@ const styles = StyleSheet.create({
   button: {
     minWidth: 64,
     height: 32,
-    borderRadius: 999,
+    borderRadius: radius.full,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
     paddingHorizontal: 10,
-    shadowColor: '#111827',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 5,
-    elevation: 2,
   },
   buttonIcon: { marginTop: -0.5 },
-  buttonText: { fontSize: 12, lineHeight: 15, fontWeight: '600', letterSpacing: 0.1, includeFontPadding: false },
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
-  sheet: { maxHeight: '80%', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 24, paddingTop: 24 },
+  buttonText: { ...typography.labelSmall, ...font('semibold') },
+  overlay: { flex: 1, justifyContent: 'flex-end' },
+  sheet: { maxHeight: '80%', borderTopLeftRadius: shape.sheet, borderTopRightRadius: shape.sheet, paddingHorizontal: 24, paddingTop: 24 },
   header: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 20, gap: 12 },
   heading: { flex: 1 },
-  title: { fontSize: 22, lineHeight: 28, fontWeight: '600', letterSpacing: -0.4 },
-  productName: { fontSize: 14, lineHeight: 20, marginTop: 6 },
+  title: { ...typography.titleLarge },
+  productName: { ...typography.body, marginTop: 6 },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   options: { flexShrink: 1 },
   optionsContent: { gap: 10, paddingBottom: 4 },
-  option: { minHeight: 56, padding: 14, borderWidth: 1, borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  optionTitle: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '500' },
-  optionPrice: { fontSize: 13, lineHeight: 18 },
-  error: { marginTop: 12, fontSize: 13, lineHeight: 18, color: '#DC2626' },
-  confirm: { minHeight: 50, padding: 14, borderRadius: 10, marginTop: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
-  confirmText: { flexShrink: 1, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  option: { minHeight: 56, padding: 14, borderWidth: 1, borderRadius: radius.md, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  optionTitle: { flex: 1, ...typography.label },
+  optionPrice: { ...typography.bodySmall },
+  error: { marginTop: 12, ...typography.bodySmall },
+  confirm: { minHeight: 52, padding: 14, borderRadius: shape.button, marginTop: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  confirmText: { flexShrink: 1, ...typography.labelLarge },
 });

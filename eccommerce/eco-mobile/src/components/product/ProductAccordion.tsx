@@ -1,5 +1,8 @@
 import React, { useContext, useState } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '@/components/ui/text';
+import { Touchable } from '@/components/ui/touchable';
+import { font, typography } from '@/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemeContext } from '@ant-design/react-native/lib/style';
 
@@ -70,7 +73,7 @@ export default function ProductAccordion({ category = 'General' }: ProductAccord
               },
             ]}
           >
-            <TouchableOpacity
+            <Touchable
               accessibilityRole="button"
               accessibilityState={{ expanded: isOpen }}
               style={styles.headerBtn}
@@ -88,7 +91,7 @@ export default function ProductAccordion({ category = 'General' }: ProductAccord
                 size={18}
                 color={ui.color_text_caption}
               />
-            </TouchableOpacity>
+            </Touchable>
 
             {isOpen && (
               <View style={[styles.contentBox, { borderTopColor: ui.border_color_base }]}>
@@ -132,10 +135,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   itemTitle: {
+    ...typography.label,
+    ...font('semibold'),
     flexShrink: 1,
-    fontSize: 14,
-    fontWeight: '600',
-    letterSpacing: -0.1,
   },
   contentBox: {
     paddingHorizontal: 16,
@@ -145,7 +147,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   contentText: {
-    fontSize: 13,
-    lineHeight: 20,
+    ...typography.bodySmall,
   },
 });

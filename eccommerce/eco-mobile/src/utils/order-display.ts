@@ -42,3 +42,18 @@ export function orderPayment(order: OrderDetail) {
 export function displayOrderStatus(value: string) {
   return value.charAt(0).toUpperCase() + value.slice(1).toLowerCase();
 }
+
+const ORDER_STATUS_BADGES: Record<string, { tone: 'success' | 'info' | 'warning' | 'danger'; label: string }> = {
+  DELIVERED: { tone: 'success', label: 'Delivered' },
+  PAID: { tone: 'success', label: 'Paid' },
+  SHIPPED: { tone: 'info', label: 'On its way' },
+  PROCESSING: { tone: 'info', label: 'Preparing' },
+  CONFIRMED: { tone: 'info', label: 'Confirmed' },
+  PENDING: { tone: 'warning', label: 'Payment pending' },
+  CANCELLED: { tone: 'danger', label: 'Cancelled' },
+};
+
+/** Semantic tone + shopper-facing label for an order status (unknown → pending). */
+export function orderStatusBadge(status?: string) {
+  return ORDER_STATUS_BADGES[status?.toUpperCase() ?? ''] ?? ORDER_STATUS_BADGES.PENDING;
+}

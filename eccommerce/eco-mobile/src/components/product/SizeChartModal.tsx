@@ -3,12 +3,12 @@ import {
   Modal,
   StyleSheet,
   View,
-  Text,
-  TouchableOpacity,
   ScrollView,
 } from 'react-native';
+import { Text } from '@/components/ui/text';
+import { Touchable } from '@/components/ui/touchable';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '@/hooks/use-theme';
+import { font, typography, useAppTheme } from '@/theme';
 
 const SIZES_DATA = [
   { size: 'XS', chest: '32-34"', waist: '24-26"' },
@@ -24,8 +24,7 @@ interface SizeChartModalProps {
 }
 
 export default function SizeChartModal({ isOpen, onClose }: SizeChartModalProps) {
-  const theme = useTheme();
-  const isLight = theme.background === '#F8F7F4';
+  const { colors, elevation } = useAppTheme();
 
   return (
     <Modal
@@ -34,39 +33,42 @@ export default function SizeChartModal({ isOpen, onClose }: SizeChartModalProps)
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.backdrop}>
-        <TouchableOpacity
+      <View style={[styles.backdrop, { backgroundColor: colors.overlay.scrim }]}>
+        <Touchable
           style={styles.backdropTouch}
           activeOpacity={1}
+          scaleTo={1}
+          accessibilityLabel="Close size chart"
           onPress={onClose}
         />
         <View
           style={[
             styles.dialog,
+            elevation.xl,
             {
-              backgroundColor: theme.backgroundElement,
-              borderColor: isLight ? '#EAE8E3' : '#333336',
+              backgroundColor: colors.surface.raised,
+              borderColor: colors.border.default,
             },
           ]}
         >
           {/* Header */}
           <View style={styles.header}>
             <View>
-              <Text style={[styles.title, { color: theme.text }]}>Size Chart</Text>
-              <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
+              <Text style={[styles.title, { color: colors.text.primary }]}>Size Chart</Text>
+              <Text style={[styles.subtitle, { color: colors.text.secondary }]}>
                 Find your size. If between sizes, recommend sizing up.
               </Text>
             </View>
-            <TouchableOpacity
+            <Touchable
               onPress={onClose}
               style={[
                 styles.closeBtn,
-                { backgroundColor: isLight ? '#f4f4f5' : '#2D2D30' },
+                { backgroundColor: colors.surface.muted },
               ]}
               hitSlop={8}
             >
-              <Ionicons name="close" size={18} color={theme.text} />
-            </TouchableOpacity>
+              <Ionicons name="close" size={18} color={colors.text.primary} />
+            </Touchable>
           </View>
 
           {/* Table */}
@@ -76,16 +78,16 @@ export default function SizeChartModal({ isOpen, onClose }: SizeChartModalProps)
                 style={[
                   styles.tableRow,
                   styles.tableHeaderRow,
-                  { borderBottomColor: isLight ? '#EAE8E3' : '#2D2D30' },
+                  { borderBottomColor: colors.border.default },
                 ]}
               >
-                <Text style={[styles.colHeader, { color: theme.textSecondary }]}>
+                <Text style={[styles.colHeader, { color: colors.text.secondary }]}>
                   Size
                 </Text>
-                <Text style={[styles.colHeader, { color: theme.textSecondary }]}>
+                <Text style={[styles.colHeader, { color: colors.text.secondary }]}>
                   Chest
                 </Text>
-                <Text style={[styles.colHeader, { color: theme.textSecondary }]}>
+                <Text style={[styles.colHeader, { color: colors.text.secondary }]}>
                   Waist
                 </Text>
               </View>
@@ -95,16 +97,16 @@ export default function SizeChartModal({ isOpen, onClose }: SizeChartModalProps)
                   key={row.size}
                   style={[
                     styles.tableRow,
-                    { borderBottomColor: isLight ? '#f4f4f5' : '#252528' },
+                    { borderBottomColor: colors.border.subtle },
                   ]}
                 >
-                  <Text style={[styles.cellBold, { color: theme.text }]}>
+                  <Text style={[styles.cellBold, { color: colors.text.primary }]}>
                     {row.size}
                   </Text>
-                  <Text style={[styles.cell, { color: theme.textSecondary }]}>
+                  <Text style={[styles.cell, { color: colors.text.secondary }]}>
                     {row.chest}
                   </Text>
-                  <Text style={[styles.cell, { color: theme.textSecondary }]}>
+                  <Text style={[styles.cell, { color: colors.text.secondary }]}>
                     {row.waist}
                   </Text>
                 </View>
@@ -113,15 +115,15 @@ export default function SizeChartModal({ isOpen, onClose }: SizeChartModalProps)
           </ScrollView>
 
           {/* Close button */}
-          <TouchableOpacity
-            style={[styles.doneBtn, { backgroundColor: theme.text }]}
+          <Touchable
+            style={[styles.doneBtn, { backgroundColor: colors.action.primary }]}
             onPress={onClose}
             activeOpacity={0.85}
           >
-            <Text style={[styles.doneBtnText, { color: theme.backgroundElement }]}>
+            <Text style={[styles.doneBtnText, { color: colors.action.onPrimary }]}>
               Close
             </Text>
-          </TouchableOpacity>
+          </Touchable>
         </View>
       </View>
     </Modal>
@@ -131,7 +133,6 @@ export default function SizeChartModal({ isOpen, onClose }: SizeChartModalProps)
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
@@ -149,11 +150,6 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     padding: 22,
     borderWidth: 1,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.15,
-    shadowRadius: 20,
-    elevation: 8,
   },
   header: {
     flexDirection: 'row',
@@ -162,11 +158,10 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   title: {
-    fontSize: 18,
-    fontWeight: '700',
+    ...typography.title,
   },
   subtitle: {
-    fontSize: 12,
+    ...typography.caption,
     marginTop: 3,
     maxWidth: 260,
   },
@@ -191,19 +186,19 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   colHeader: {
+    ...typography.labelSmall,
+    ...font('semibold'),
     flex: 1,
-    fontSize: 12,
-    fontWeight: '600',
     textTransform: 'uppercase',
   },
   cellBold: {
+    ...typography.label,
+    ...font('semibold'),
     flex: 1,
-    fontSize: 14,
-    fontWeight: '700',
   },
   cell: {
+    ...typography.bodySmall,
     flex: 1,
-    fontSize: 13,
   },
   doneBtn: {
     height: 44,
@@ -213,7 +208,7 @@ const styles = StyleSheet.create({
     marginTop: 18,
   },
   doneBtnText: {
-    fontSize: 14,
-    fontWeight: '600',
+    ...typography.label,
+    ...font('semibold'),
   },
 });
