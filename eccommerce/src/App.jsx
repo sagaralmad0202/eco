@@ -1,5 +1,5 @@
 import { useCallback, useEffect, lazy, Suspense } from "react";
-import { Routes, Route, Navigate, useLocation, useMatch } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation, useMatch, useSearchParams } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 import Header from "./components/layout/Header";
 import HeroSection from "./components/HeroSection";
@@ -41,7 +41,6 @@ const Checkout = lazy(() => import("./pages/Checkout"));
 const Account = lazy(() => import("./pages/Account"));
 const SaleCollection = lazy(() => import("./pages/SaleCollection"));
 const ProductPage = lazy(() => import("./pages/ProductPage"));
-const SearchPage = lazy(() => import("./pages/SearchPage"));
 const OrderSuccessful = lazy(() => import("./pages/OrderSuccessful"));
 const OrderDetail = lazy(() => import("./pages/OrderDetail"));
 const Contact = lazy(() => import("./pages/Contact"));
@@ -114,6 +113,13 @@ function HomePage() {
 }
 
 
+
+/** Search lives in the shop now; old /search?q= links keep working. */
+function SearchRedirect() {
+  const [params] = useSearchParams();
+  const term = (params.get("q") || params.get("search") || "").trim();
+  return <Navigate to={term ? `/shop?search=${encodeURIComponent(term)}` : "/shop"} replace />;
+}
 
 export default function App() {
   const dispatch = useAppDispatch();
@@ -200,7 +206,7 @@ export default function App() {
           <Route path="/collection/*" element={<Navigate to="/shop" replace />} />
           <Route path="/sale-collection" element={<Navigate to="/shop" replace />} />
           <Route path="/products/:slug" element={<ProtectedRoute><ProductPage /></ProtectedRoute>} />
-          <Route path="/search" element={<ProtectedRoute><SearchPage /></ProtectedRoute>} />
+          <Route path="/search" element={<SearchRedirect />} />
           <Route path="/contact" element={<ProtectedRoute><Contact /></ProtectedRoute>} />
           <Route path="/checkout" element={<ProtectedRoute><Checkout /></ProtectedRoute>} />
           <Route path="/account" element={<ProtectedRoute><Account initialTab="Settings" /></ProtectedRoute>} />

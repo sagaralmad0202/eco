@@ -23,11 +23,13 @@ import { duration, easing, font, haptics, radius, shape, typography, useAppTheme
 import { useCart } from '@/context/cart-context';
 import {
   productsApi,
-  BackendProduct,
-  ProductVariant,
-  COLOUR_HEX,
-  PRODUCT_METADATA_MAP,
+  ratingOf,
+  swatchColor,
+  type BackendProduct,
+  type ColorOption,
+  type ProductVariant,
 } from '@/services/products-api';
+import { ColorDot } from '@/components/ui/color-dot';
 import { wishlistApi } from '@/services/wishlist-api';
 
 import ProductGallery from '@/components/product/ProductGallery';
@@ -44,55 +46,34 @@ const CardBody = Card.Body as React.ComponentType<
   React.PropsWithChildren<React.ComponentProps<typeof Card.Body>>
 >;
 
-const DEFAULT_SIZES = ['S', 'M', 'L', 'XL'];
-
 /** The purchase bar rises from the bottom edge once the product is ready. */
 const PURCHASE_BAR_ENTERING = SlideInDown.duration(duration.slow).easing(easing.enter).reduceMotion(ReduceMotion.System);
 /** How long "Added to bag" stays on the button before it resets. */
 const ADDED_CONFIRMATION_MS = 1600;
-const DEFAULT_COLORS = [
-  { name: 'Black', value: '#000000' },
-  { name: 'Brown', value: '#7B4214' },
-  { name: 'Beige', value: '#D1C9C1' },
-  { name: 'Blush Peach', value: '#f7e3d4' },
-];
 
-const HEX_TO_NAME: Record<string, string> = {
-  '#000000': 'Black',
-  '#111111': 'Onyx Black',
-  '#7b4214': 'Warm Brown',
-  '#c6bdb5': 'Oatmeal',
-  '#f2d8cb': 'Blush Peach',
-  '#d1c9c1': 'Beige',
-  '#f7e3d4': 'Soft Peach',
-  '#3b9668': 'Emerald Green',
-  '#9ed414': 'Lime Green',
-  '#060a82': 'Deep Navy',
-  '#ff7e47': 'Coral Orange',
-  '#add8e6': 'Light Blue',
-  '#00008b': 'Indigo Blue',
-  '#3b474e': 'Slate Grey',
-  '#fc9faf': 'Pastel Rose',
-  '#811428': 'Burgundy',
-  '#f5f5dc': 'Natural Beige',
-  '#000080': 'Classic Navy',
-  '#808000': 'Olive',
-  '#722f37': 'Wine Red',
-  '#191970': 'Midnight',
-  '#50c878': 'Forest Green',
-  '#d4af37': 'Rich Gold',
-  '#a0522d': 'Sienna',
-  '#808080': 'Heather Grey',
-  '#c19a6b': 'Camel Tan',
-  '#1e40af': 'Royal Blue',
-  '#4b0082': 'Deep Purple',
-  '#ffffff': 'Pure White',
-  '#ffb6c1': 'Soft Pink',
-  '#87ceeb': 'Sky Blue',
-  '#ec4899': 'Blossom Pink',
-  '#166534': 'Dark Olive',
-  '#7c4a2d': 'Cognac Brown',
+const buyable = (v: ProductVariant) => v.isActive !== false && v.stock > 0;
+
+/** Colourways from the API, or from the variants for older responses. */
+function colourOptions(product: BackendProduct | null, variants: ProductVariant[]): ColorOption[] {
+  if (product?.options?.colors?.length) return product.options.colors;
+  const seen = new Map<string, ColorOption>();
+  for (const v of variants) {
+    if (!v.colorName || seen.has(v.colorName)) continue;
+    seen.set(v.colorName, {
+      name: v.colorName, family: v.colorFamily ?? null, familyLabel: null, hex: null, image: null,
+      inStock: variants.some((x) => x.colorName === v.colorName && buyable(x)),
+    });
+  }
+  return [...seen.values()];
+}
+
+/** Garment details worth listing, in a fixed order, with readable labels. */
+const ATTRIBUTE_LABELS: Record<string, string> = {
+  fit: 'Fit', neckline: 'Neckline', sleeve: 'Sleeve', length: 'Length', rise: 'Rise',
+  legShape: 'Leg shape', closure: 'Closure', silhouette: 'Silhouette', kurtaShape: 'Kurta shape',
+  work: 'Work', setContents: 'Set contents', stitching: 'Stitching', lining: 'Lining', hood: 'Hood',
 };
+const sentenceCase = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).replace(/-/g, ' ');
 
 export default function ProductDetailScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
@@ -107,8 +88,8 @@ export default function ProductDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [selectedColor, setSelectedColor] = useState(0);
-  const [selectedSize, setSelectedSize] = useState(0);
+  const [selectedColor, setSelectedColor] = useState<string | null>(null);
+  const [selectedSize, setSelectedSize] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [sizeChartOpen, setSizeChartOpen] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
@@ -142,8 +123,8 @@ export default function ProductDetailScreen() {
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
     reviewsSectionY.current = 0;
-    setSelectedColor(0);
-    setSelectedSize(0);
+    setSelectedColor(null);
+    setSelectedSize(null);
     setQuantity(1);
     setIsLiked(false);
     setSizeChartOpen(false);
@@ -154,84 +135,49 @@ export default function ProductDetailScreen() {
     return Array.isArray(product?.variants) ? product.variants : [];
   }, [product?.variants]);
 
-  // Extract available sizes from variants or default
-  const availableSizes = useMemo(() => {
-    if (variants.length > 0) {
-      const extracted = variants.map((v) => {
-        const parts = String(v.title ?? '').split('/');
-        return parts.length > 1 ? parts[parts.length - 1].trim() : parts[0].trim();
-      });
-      const unique = Array.from(new Set(extracted)).filter(Boolean);
-      if (unique.length > 0) return unique;
-    }
-    return DEFAULT_SIZES;
+  const colourChoices = useMemo(() => colourOptions(product, variants), [product, variants]);
+  const sizeGroups = useMemo(() => product?.options?.sizes ?? [], [product?.options?.sizes]);
+  const hasColours = colourChoices.length > 0;
+  const sizeLabels = useMemo(() => sizeGroups.flatMap((g) => g.values.map((v) => v.label)), [sizeGroups]);
+  const hasSizes = sizeLabels.length > 0;
+
+  // Open on the first colourway (and size) that can actually be bought.
+  useEffect(() => {
+    if (!variants.length) return;
+    const first = variants.find(buyable) ?? variants[0];
+    setSelectedColor((current) => current ?? first.colorName ?? null);
+    setSelectedSize((current) => current ?? first.size ?? null);
   }, [variants]);
 
-  // Extract available colors from metadata or variants
-  const availableColors = useMemo(() => {
-    const slugKey = product?.slug || '';
-    const meta = PRODUCT_METADATA_MAP[slugKey];
-    if (meta?.colors && meta.colors.length > 0) {
-      return meta.colors.map((hex) => {
-        const lower = hex.toLowerCase();
-        const name = HEX_TO_NAME[lower] || meta.subtitle || 'Color Option';
-        return {
-          name,
-          value: hex,
-        };
-      });
+  const matches = (v: ProductVariant, colour: string | null, size: string | null) =>
+    (!hasColours || v.colorName === colour) && (!hasSizes || v.size === size);
+
+  /** Whether this size can be bought in the selected colour. */
+  const sizeAvailable = (size: string) => variants.some((v) => matches(v, selectedColor, size) && buyable(v));
+  const sizeExists = (size: string) => variants.some((v) => matches(v, selectedColor, size));
+
+  const selectedVariant = useMemo<ProductVariant | null>(
+    () => variants.find((v) => matches(v, selectedColor, selectedSize)) ?? null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [variants, selectedColor, selectedSize, hasColours, hasSizes],
+  );
+
+  const chooseColour = (name: string) => {
+    setSelectedColor(name);
+    // Keep the size if it exists in the new colour; otherwise take its first buyable size.
+    if (hasSizes && !variants.some((v) => v.colorName === name && v.size === selectedSize)) {
+      const next = variants.find((v) => v.colorName === name && buyable(v)) ?? variants.find((v) => v.colorName === name);
+      setSelectedSize(next?.size ?? null);
     }
-
-    if (variants.length > 0) {
-      const colorsMap = new Map<string, string>();
-      variants.forEach((v) => {
-        const parts = String(v.title ?? '').split('/');
-        const colorName = parts[0].trim().toLowerCase();
-        const hex = COLOUR_HEX[colorName];
-        if (hex) {
-          const lower = hex.toLowerCase();
-          const name = HEX_TO_NAME[lower] || parts[0].trim();
-          colorsMap.set(hex, name);
-        }
-      });
-      if (colorsMap.size > 0) {
-        return Array.from(colorsMap.entries()).map(([value, name]) => ({
-          name,
-          value,
-        }));
-      }
-    }
-
-    return DEFAULT_COLORS;
-  }, [product?.slug, variants]);
-
-  // Determine current active variant based on selected size / color
-  const selectedVariant = useMemo<ProductVariant | null>(() => {
-    if (variants.length === 0) return null;
-
-    const sizeName = availableSizes[selectedSize] || 'M';
-    const wantedSize = sizeName.toLowerCase();
-
-    // Match variant by size
-    const match = variants.find((v) => {
-      const parts = String(v.title ?? '').split('/');
-      const s = parts[parts.length - 1].trim().toLowerCase();
-      return s === wantedSize;
-    });
-
-    if (match) return match;
-
-    // Fallback: cheapest in-stock variant
-    const inStockList = variants.filter((v) => v.stock > 0);
-    return inStockList.length > 0 ? inStockList[0] : variants[0];
-  }, [variants, availableSizes, selectedSize]);
+    setQuantity(1);
+  };
 
   // Determine price & compare price
   const displayPrice = useMemo(() => {
     if (selectedVariant?.price) {
       return formatInr(selectedVariant.price);
     }
-    const raw = product?.priceFrom || product?.price || '85.00';
+    const raw = product?.priceFrom || product?.price || '0';
     return formatInr(raw);
   }, [selectedVariant, product]);
 
@@ -255,6 +201,7 @@ export default function ProductDetailScreen() {
   }, [displayPrice, displayComparePrice]);
 
   const stockStatus = useMemo(() => {
+    if (variants.length > 0 && !selectedVariant) return { label: 'Not available in this combination', type: 'out' };
     const stock = selectedVariant?.stock;
     if (typeof stock === 'number') {
       if (stock <= 0) return { label: 'Out of stock', type: 'out' };
@@ -265,7 +212,7 @@ export default function ProductDetailScreen() {
       return { label: 'Out of stock', type: 'out' };
     }
     return { label: 'In stock', type: 'in' };
-  }, [selectedVariant, product]);
+  }, [selectedVariant, product, variants.length]);
 
   const stockLimit = useMemo(() => {
     if (typeof selectedVariant?.stock === 'number' && selectedVariant.stock > 0) {
@@ -286,8 +233,12 @@ export default function ProductDetailScreen() {
     if (list.length === 0 && product?.image) {
       list.push(product.image);
     }
-    return list;
-  }, [product]);
+    // The selected colourway's photos lead the gallery.
+    const colourPhotos = (product?.images ?? [])
+      .filter((img) => typeof img !== 'string' && img.colorName && img.colorName === selectedColor)
+      .map((img) => (typeof img === 'string' ? img : img.url));
+    return [...colourPhotos, ...list.filter((url) => !colourPhotos.includes(url))];
+  }, [product, selectedColor]);
 
   const requireSignInForCart = () => {
     if (isAuthLoading) {
@@ -358,24 +309,11 @@ export default function ProductDetailScreen() {
       ? product.category
       : 'General';
 
-  const ratingVal =
-    typeof product?.rating === 'object' && product?.rating?.average
-      ? product.rating.average.toFixed(1)
-      : '–';
-
-  const reviewsCount =
-    typeof product?.rating === 'object' && typeof product?.rating?.count === 'number'
-      ? product.rating.count
-      : (product?.reviews?.length ?? 0);
-
-  const meta = product?.slug ? PRODUCT_METADATA_MAP[product.slug] : null;
-  const badgeTag = meta?.badge ?? (product?.isFeatured ? 'New in' : null);
-
-  const showSizes =
-    categoryName !== 'Beauty' &&
-    categoryName !== 'Fragrance' &&
-    availableSizes.length > 0 &&
-    !(availableSizes.length === 1 && (availableSizes[0] === 'One Size' || availableSizes[0].includes('100ml')));
+  const { value: ratingVal, count: reviewsCount } = product ? ratingOf(product) : { value: '', count: 0 };
+  const badgeTag = selectedVariant?.discountPercent ? `−${selectedVariant.discountPercent}%` : null;
+  const showSizes = hasSizes && !(sizeLabels.length === 1 && /^one size$/i.test(sizeLabels[0]));
+  const sizeChart = product?.sizeChart ?? null;
+  const categorySlug = typeof product?.category === 'object' ? product?.category?.slug : undefined;
 
   const scrollToReviews = () => {
     if (reviewsSectionY.current > 0) {
@@ -387,10 +325,17 @@ export default function ProductDetailScreen() {
   const statusColor = stockStatus.type === 'in'
     ? colors.status.success.text
     : isSoldOut ? colors.status.danger.text : colors.status.warning.text;
+  // Only what the merchant supplied; nothing is filled in for them.
+  const attributeSpecs = Object.entries(product?.attributes ?? {})
+    .filter(([key, value]) => ATTRIBUTE_LABELS[key] && (typeof value === 'string' || Array.isArray(value)))
+    .map(([key, value]) => ({ label: ATTRIBUTE_LABELS[key], value: sentenceCase(Array.isArray(value) ? value.join(', ') : String(value)) }));
   const specs = [
-    { label: 'Brand', value: product?.brand || 'Eco Studio' },
+    { label: 'Brand', value: product?.brand || 'Eco' },
     { label: 'Category', value: categoryName },
-    { label: 'SKU', value: selectedVariant?.sku || product?.slug?.toUpperCase() || 'ECO-ITEM' },
+    ...(product?.fabric ? [{ label: 'Fabric', value: sentenceCase(product.fabric) }] : []),
+    ...(product?.fibreComposition ? [{ label: 'Composition', value: product.fibreComposition }] : []),
+    ...attributeSpecs,
+    ...(selectedVariant?.sku ? [{ label: 'SKU', value: selectedVariant.sku }] : []),
   ];
   const card = { borderRadius: shape.card, paddingBottom: 0, backgroundColor: colors.surface.default, borderColor: colors.border.default };
 
@@ -460,8 +405,8 @@ export default function ProductDetailScreen() {
             <Reveal delay={staggerDelay(1)} style={styles.summary}>
               <Touchable
                 accessibilityRole="button"
-                accessibilityLabel="Browse Shop"
-                onPress={() => router.push('/shop')}
+                accessibilityLabel={`Browse ${categoryName}`}
+                onPress={() => router.push(categorySlug ? { pathname: '/shop', params: { category: categorySlug } } : '/shop')}
                 activeOpacity={0.7}
                 style={styles.category}
               >
@@ -510,29 +455,34 @@ export default function ProductDetailScreen() {
             <Reveal delay={staggerDelay(2)}>
             <Card style={card}>
               <CardBody style={styles.options}>
-                {availableColors.length > 0 && (
+                {hasColours && (
                   <View style={styles.option}>
                     <Text style={[styles.optionLabel, { color: colors.text.primary }]}>
                       Colour <Text style={[styles.optionValue, { color: colors.text.secondary }]}>
-                        {availableColors[selectedColor]?.name}
+                        {selectedColor ?? ''}
                       </Text>
                     </Text>
                     <View style={styles.optionChoices}>
-                      {availableColors.map((color, index) => (
-                        <PressableScale
-                          key={color.value}
-                          accessibilityLabel={`Colour ${color.name}`}
-                          accessibilityState={{ selected: selectedColor === index }}
-                          haptic={selectedColor === index ? undefined : 'selection'}
-                          scaleTo={0.9}
-                          onPress={() => setSelectedColor(index)}
-                          style={[styles.swatch, {
-                            borderColor: selectedColor === index ? colors.border.focus : colors.border.default,
-                          }]}
-                        >
-                          <View style={[styles.swatchColor, { backgroundColor: color.value, borderColor: colors.border.default }]} />
-                        </PressableScale>
-                      ))}
+                      {colourChoices.map((colour) => {
+                        const selected = selectedColor === colour.name;
+                        return (
+                          <PressableScale
+                            key={colour.name}
+                            accessibilityRole="radio"
+                            accessibilityLabel={`${colour.name}${colour.inStock ? '' : ', sold out'}`}
+                            accessibilityState={{ selected, checked: selected }}
+                            haptic={selected ? undefined : 'selection'}
+                            scaleTo={0.9}
+                            onPress={() => chooseColour(colour.name)}
+                            style={[styles.swatch, {
+                              borderColor: selected ? colors.border.focus : colors.border.default,
+                              opacity: colour.inStock ? 1 : 0.45,
+                            }]}
+                          >
+                            <ColorDot color={swatchColor(colour)} size={30} />
+                          </PressableScale>
+                        );
+                      })}
                     </View>
                   </View>
                 )}
@@ -540,26 +490,34 @@ export default function ProductDetailScreen() {
                 {showSizes && (
                   <View style={styles.option}>
                     <View style={styles.optionHeader}>
-                      <Text style={[styles.optionLabel, { color: colors.text.primary }]}>Size</Text>
-                      <Touchable accessibilityRole="button" onPress={() => setSizeChartOpen(true)}
-                        activeOpacity={0.75} style={styles.sizeGuide}>
-                        <Text style={[styles.reviewLabel, { color: colors.text.secondary }]}>Size guide</Text>
-                      </Touchable>
+                      <Text style={[styles.optionLabel, { color: colors.text.primary }]}>
+                        {sizeGroups.length === 1 && sizeGroups[0].system !== 'ALPHA' ? sizeGroups[0].label : 'Size'}
+                      </Text>
+                      {sizeChart && (
+                        <Touchable accessibilityRole="button" onPress={() => setSizeChartOpen(true)}
+                          activeOpacity={0.75} style={styles.sizeGuide}>
+                          <Text style={[styles.reviewLabel, { color: colors.text.secondary }]}>Size chart</Text>
+                        </Touchable>
+                      )}
                     </View>
                     <View style={styles.optionChoices}>
-                      {availableSizes.map((size, index) => (
-                        <Chip
-                          key={size}
-                          label={size}
-                          selected={index === selectedSize}
-                          accessibilityLabel={`Size ${size}`}
-                          style={styles.sizeChip}
-                          onPress={() => {
-                            setSelectedSize(index);
-                            setQuantity(1);
-                          }}
-                        />
-                      ))}
+                      {sizeLabels.filter(sizeExists).map((size) => {
+                        const available = sizeAvailable(size);
+                        return (
+                          <Chip
+                            key={size}
+                            label={available ? size : `${size} · Sold out`}
+                            selected={size === selectedSize}
+                            disabled={!available}
+                            accessibilityLabel={`Size ${size}${available ? '' : ', sold out'}`}
+                            style={styles.sizeChip}
+                            onPress={() => {
+                              setSelectedSize(size);
+                              setQuantity(1);
+                            }}
+                          />
+                        );
+                      })}
                     </View>
                   </View>
                 )}
@@ -612,14 +570,14 @@ export default function ProductDetailScreen() {
                   ))}
                 </CardBody>
               </Card>
-              <ProductAccordion category={categoryName} />
+              <ProductAccordion careInstructions={product.careInstructions} />
               <PolicyCards />
             </Reveal>
 
             <View onLayout={({ nativeEvent }) => { reviewsSectionY.current = nativeEvent.layout.y; }}>
               <ReviewsSection key={product.id || product.slug} productId={product.id || product.slug} />
             </View>
-            <RelatedProducts currentProductId={product.id} currentProductSlug={product.slug} />
+            <RelatedProducts currentProductId={product.id} currentProductSlug={product.slug} categorySlug={categorySlug} />
           </>
         )}
       </ScrollView>
@@ -646,7 +604,7 @@ export default function ProductDetailScreen() {
           </View>
         </Animated.View>
       )}
-      <SizeChartModal isOpen={sizeChartOpen} onClose={() => setSizeChartOpen(false)} />
+      {sizeChart && <SizeChartModal isOpen={sizeChartOpen} onClose={() => setSizeChartOpen(false)} chart={sizeChart} />}
     </SafeAreaView>
   );
 }

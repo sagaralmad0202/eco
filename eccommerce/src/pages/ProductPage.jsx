@@ -1,6 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
-import { useParams } from "react-router-dom";
-import { PRODUCTS } from "../data/products";
+import { Link, useParams } from "react-router-dom";
 import productsApi from "../services/productsApi";
 import { toCardProduct } from "../utils/productAdapter";
 import Header from "../components/layout/Header";
@@ -40,23 +39,9 @@ export default function ProductPage() {
         }
       })
       .catch((err) => {
-        if (!cancelled) {
-          console.warn(
-            "Could not fetch product from API, checking local data:",
-            err,
-          );
-          const fallback = PRODUCTS.find(
-            (p) =>
-              String(p.id) === String(productParam) ||
-              p.slug === productParam ||
-              p.name?.toLowerCase().replace(/\s+/g, "-") === productParam,
-          );
-          if (fallback) {
-            setProduct(toCardProduct(fallback));
-          } else {
-            setError("Product not found");
-          }
-        }
+        if (cancelled) return;
+        // 410: the product belonged to a range the store no longer sells.
+        setError(err?.status === 410 ? "retired" : "missing");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -111,16 +96,20 @@ export default function ProductPage() {
           <ProductDetailsSkeleton />
         ) : error ? (
           <div className="text-center py-20">
-            <h2 className="text-2xl font-semibold mb-2">Product Not Found</h2>
-            <p className="text-neutral-500 mb-6">
-              The requested product could not be loaded.
+            <h2 className="text-2xl font-semibold mb-2">
+              {error === "retired" ? "This item is no longer sold" : "Product not found"}
+            </h2>
+            <p className="text-neutral-500 mb-6 max-w-md mx-auto">
+              {error === "retired"
+                ? "Eco now sells clothing only, so this item is no longer available. Your earlier orders are unaffected."
+                : "We couldn't find this product. It may have been removed."}
             </p>
-            <a
-              href="/shop"
+            <Link
+              to="/shop"
               className="inline-flex items-center justify-center rounded-full bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 px-6 py-3 text-sm font-medium hover:bg-neutral-800 transition-colors"
             >
-              Browse Catalog
-            </a>
+              Shop clothing
+            </Link>
           </div>
         ) : product ? (
           <>
@@ -174,11 +163,7 @@ export default function ProductPage() {
               <RelatedProducts
                 currentProductId={product?.id}
                 currentProductSlug={product?.slug}
-                category={
-                  product?.categorySlug ||
-                  product?.rawCategory?.slug ||
-                  product?.category
-                }
+                category={product?.categorySlug}
                 onQuickView={handleQuickView}
               />
             </div>

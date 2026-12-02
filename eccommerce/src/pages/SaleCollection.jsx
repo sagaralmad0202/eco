@@ -1,4 +1,5 @@
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
 import {
   fetchCatalogue,
@@ -6,294 +7,366 @@ import {
   selectCatalogueRail,
   selectCategoriesRail,
 } from "../redux/slices/productsSlice";
+import productsApi from "../services/productsApi";
+import { findCategoryPath } from "../utils/productAdapter";
 import Header from "../components/layout/Header";
 import Footer from "../components/layout/Footer";
-import CollectionHero from "../components/collection/CollectionHero";
-import FilterBar from "../components/collection/FilterBar";
 import ProductGrid from "../components/collection/ProductGrid";
 import Pagination from "../components/collection/Pagination";
+import SortDropdown from "../components/collection/SortDropdown";
 import ChosenByExperts from "../components/collection/ChosenByExperts";
 import QuickViewPanel from "../components/QuickViewPanel";
-import MobileFilterDrawer from "../components/search/MobileFilterDrawer";
 import PromoBanner from "../components/search/PromoBanner";
 import RailNotice from "../components/RailNotice";
+import { ShopFilterBar, ShopFilterDrawer } from "../components/shop/ShopFilters";
+import {
+  COLLECTION_LABELS,
+  EMPTY_SELECTION,
+  RELEVANCE,
+  SORTS,
+  appliedChips,
+  readSelection,
+  selectionCount,
+  selectionQuery,
+  writeSelection,
+} from "../components/shop/filterState";
 
-const DEFAULT_SUBCATEGORIES = [
-  "New Arrivals",
-  "Women",
-  "Men",
-  "Jackets",
-  "Bags",
-  "Beauty",
-  "Fragrance",
-];
-const COLOR_OPTIONS = [
-  { name: "Blue" },
-  { name: "Beige" },
-  { name: "Black" },
-  { name: "Brown" },
-  { name: "Pink" },
-  { name: "Green" },
-  { name: "Red" },
-  { name: "White" },
-];
-const SIZE_OPTIONS = ["XS", "S", "M", "L", "XL"];
-const SORT_OPTIONS = ["Newest", "Price: Low to High", "Price: High to Low", "Most Popular"];
+const PAGE_SIZE = 12;
+const font = { fontFamily: "Poppins, 'Poppins Fallback', sans-serif" };
+
+/** A row of department / category / type pills. */
+function PillRow({ label, items, activeSlug, onSelect }) {
+  return (
+    <div role="tablist" aria-label={label} className="hidden-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+      {items.map((item) => {
+        const active = item.slug === activeSlug;
+        return (
+          <button
+            key={item.slug ?? "all"}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onSelect(item.slug)}
+            className={`flex shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+              active
+                ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                : "bg-white text-neutral-700 ring-1 ring-inset ring-neutral-300 hover:bg-neutral-50 dark:bg-neutral-900 dark:text-neutral-200 dark:ring-neutral-700 dark:hover:bg-neutral-800"
+            }`}
+            style={font}
+          >
+            {item.name}
+            {item.productCount != null && (
+              <span className={`text-xs tabular-nums ${active ? "opacity-70" : "text-neutral-400"}`}>{item.productCount}</span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function SaleCollection() {
   const dispatch = useAppDispatch();
   const catalogue = useAppSelector(selectCatalogueRail);
   const categoriesRail = useAppSelector(selectCategoriesRail);
+  const [params, setParams] = useSearchParams();
 
-  useEffect(() => {
-    dispatch(fetchCategories());
-  }, [dispatch]);
+  const category = params.get("category") || "";
+  const collection = params.get("collection") || "";
+  const search = (params.get("search") || params.get("q") || "").trim();
+  const page = Math.max(1, Number(params.get("page")) || 1);
+  const sortParam = params.get("sort");
+  const sort = [...SORTS, RELEVANCE].some((s) => s.id === sortParam) ? sortParam : search ? "relevance" : "newest";
+  const selection = useMemo(() => readSelection(params), [params]);
 
-  const subcategoriesList = useMemo(() => {
-    if (!categoriesRail.items || categoriesRail.items.length === 0) {
-      return DEFAULT_SUBCATEGORIES;
-    }
-    const names = categoriesRail.items.map((c) => c.name);
-    return ["New Arrivals", ...names];
-  }, [categoriesRail.items]);
-
+  const [facets, setFacets] = useState(null);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState(null);
   const [quickViewOpen, setQuickViewOpen] = useState(false);
-  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
-  const [mobileSortOpen, setMobileSortOpen] = useState(false);
-  const [sortOption, setSortOption] = useState("Newest");
-
-  // Filter state
-  const [selectedSubcategories, setSelectedSubcategories] = useState([]);
-  const [selectedColors, setSelectedColors] = useState([]);
-  const [selectedSizes, setSelectedSizes] = useState([]);
-  const [priceRange, setPriceRange] = useState([0, 1000]);
-
-  const mapSortToApi = (opt) => {
-    const lower = (opt || "").toLowerCase();
-    if (lower.includes("low to high")) return "price_asc";
-    if (lower.includes("high to low")) return "price_desc";
-    if (lower === "oldest") return "oldest";
-    if (lower === "a to z") return "name_asc";
-    if (lower === "z to a") return "name_desc";
-    return "newest";
-  };
 
   useEffect(() => {
-    const sort = mapSortToApi(sortOption);
+    if (categoriesRail.status === "idle") dispatch(fetchCategories());
+  }, [dispatch, categoriesRail.status]);
 
-    dispatch(
-      fetchCatalogue({
-        categories: selectedSubcategories.map((c) =>
-          c.toLowerCase().replace(/\s+/g, "-")
-        ),
-        colors: selectedColors,
-        sizes: selectedSizes,
-        minPrice: priceRange[0],
-        maxPrice: priceRange[1],
-        sort,
-        page: 1,
-        limit: 8,
-      })
-    );
-  }, [dispatch, selectedSubcategories, selectedColors, selectedSizes, priceRange, sortOption]);
+  // What the list is narrowed to before filters: category, collection, search.
+  const baseQuery = useMemo(
+    () => ({
+      category: category || undefined,
+      collection: collection || undefined,
+      search: search || undefined,
+    }),
+    [category, collection, search],
+  );
+  const query = useMemo(
+    () => ({ ...baseQuery, ...selectionQuery(selection), sort, page, limit: PAGE_SIZE }),
+    [baseQuery, selection, sort, page],
+  );
 
-  const handleRetryCatalogue = useCallback(() => {
-    const sort = mapSortToApi(sortOption);
-    dispatch(
-      fetchCatalogue({
-        categories: selectedSubcategories.map((c) =>
-          c.toLowerCase().replace(/\s+/g, "-")
-        ),
-        colors: selectedColors,
-        sizes: selectedSizes,
-        minPrice: priceRange[0],
-        maxPrice: priceRange[1],
-        sort,
-        page: 1,
-        limit: 8,
-      })
-    );
-  }, [dispatch, selectedSubcategories, selectedColors, selectedSizes, priceRange, sortOption]);
+  const load = useCallback(() => dispatch(fetchCatalogue(query)), [dispatch, query]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    let cancelled = false;
+    productsApi
+      .facets(query)
+      .then((data) => { if (!cancelled) setFacets(data); })
+      .catch(() => { if (!cancelled) setFacets(null); });
+    return () => { cancelled = true; };
+  }, [query]);
+
+  // ── Browse tree ──
+  const tree = useMemo(() => categoriesRail.items ?? [], [categoriesRail.items]);
+  const path = useMemo(() => (category ? findCategoryPath(tree, category) : []), [tree, category]);
+  const [department, cat, type] = path;
+  const categoryNodes = department?.children ?? [];
+  const typeNodes = cat && cat.children?.length > 1 ? cat.children : [];
+
+  const update = (mutate) => {
+    const next = new URLSearchParams(params);
+    mutate(next);
+    setParams(next);
+  };
+  const goToCategory = (slug) =>
+    update((next) => {
+      // A different part of the tree has different sizes and colours, so
+      // filters are cleared along with the page.
+      for (const key of ["category", "page", "sizes", "colors", "price", "discount", "inStock"]) next.delete(key);
+      if (slug) next.set("category", slug);
+    });
+  const setSelection = (nextSelection) => setParams(writeSelection(params, nextSelection));
+  const setPage = (nextPage) => {
+    update((next) => (nextPage > 1 ? next.set("page", String(nextPage)) : next.delete("page")));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const setSort = (label) => {
+    const id = [...SORTS, RELEVANCE].find((s) => s.label === label)?.id ?? "newest";
+    update((next) => {
+      next.set("sort", id);
+      next.delete("page");
+    });
+  };
+  const clearSearch = () => update((next) => { next.delete("search"); next.delete("q"); next.delete("page"); });
+  const clearCollection = () => update((next) => { next.delete("collection"); next.delete("page"); });
+
+  // ── Heading ──
+  const node = type ?? cat ?? department;
+  let title = "Shop clothing";
+  if (search) title = `Results for “${search}”`;
+  else if (node) title = node.name;
+  else if (collection) title = COLLECTION_LABELS[collection] ?? "Collection";
+  if (!search && node && collection) title = `${COLLECTION_LABELS[collection] ?? ""} · ${node.name}`;
+
+  const pagination = catalogue.pagination;
+  const notice = catalogue.status === "succeeded" ? catalogue.notice : null;
+  if (notice) title = notice.name;
+  const total = notice ? null : pagination?.total ?? facets?.total ?? null;
+  const chips = appliedChips(selection, facets);
+  const sortOptions = (search ? [RELEVANCE, ...SORTS] : SORTS).map((s) => s.label);
+  const sortLabel = [...SORTS, RELEVANCE].find((s) => s.id === sort)?.label ?? "Newest";
+  const loading = catalogue.status === "loading" || catalogue.status === "idle";
 
   const handleQuickView = useCallback((product) => {
     setQuickViewProduct(product);
     setQuickViewOpen(true);
   }, []);
-
-  const handleCloseQuickView = useCallback(() => {
-    setQuickViewOpen(false);
-  }, []);
-
-  const activeFilterCount =
-    selectedSubcategories.length + selectedColors.length + selectedSizes.length;
+  const handleCloseQuickView = useCallback(() => setQuickViewOpen(false), []);
 
   return (
     <div className="nc-SaleCollection relative">
-      {/* Sticky Header */}
       <div className="sticky top-0 z-50 border-b border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
         <Header />
       </div>
 
-      {/* Main Page Container wrapper */}
-      <div className="container mx-auto flex flex-col gap-y-20 py-20 sm:gap-y-20 sm:py-20 lg:gap-y-28 lg:py-28 px-4 sm:px-8">
-        {/* Hero + Filter grouped together */}
+      <div className="container mx-auto flex flex-col gap-y-14 px-4 py-12 sm:px-8 lg:gap-y-20 lg:py-20">
         <div>
-          {/* Hero Section */}
-          <CollectionHero />
+          {/* Breadcrumb + heading */}
+          <nav aria-label="Breadcrumb" className="text-sm text-neutral-500 dark:text-neutral-400" style={font}>
+            <ol className="flex flex-wrap items-center gap-2">
+              <li>
+                <button type="button" onClick={() => goToCategory(null)} className="cursor-pointer hover:text-neutral-900 dark:hover:text-white">
+                  Shop
+                </button>
+              </li>
+              {path.map((n, i) => (
+                <li key={n.slug} className="flex items-center gap-2">
+                  <span aria-hidden="true">/</span>
+                  {i === path.length - 1 ? (
+                    <span aria-current="page" className="text-neutral-900 dark:text-neutral-100">{n.name}</span>
+                  ) : (
+                    <button type="button" onClick={() => goToCategory(n.slug)} className="cursor-pointer hover:text-neutral-900 dark:hover:text-white">
+                      {n.name}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </nav>
+          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-neutral-900 sm:text-4xl dark:text-neutral-50" style={font}>
+            {title}
+          </h1>
+          <p className="mt-3 text-base text-neutral-500 dark:text-neutral-400" style={font} aria-live="polite">
+            {total == null ? " " : `${total} ${total === 1 ? "style" : "styles"}`}
+          </p>
+          {(search || collection) && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {search && (
+                <button type="button" onClick={clearSearch} className="flex cursor-pointer items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1.5 text-sm dark:bg-neutral-800">
+                  Search: {search}
+                  <span aria-hidden="true">×</span>
+                  <span className="sr-only">Clear search</span>
+                </button>
+              )}
+              {collection && (
+                <button type="button" onClick={clearCollection} className="flex cursor-pointer items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1.5 text-sm dark:bg-neutral-800">
+                  {COLLECTION_LABELS[collection] ?? collection}
+                  <span aria-hidden="true">×</span>
+                  <span className="sr-only">Show all, not only {COLLECTION_LABELS[collection] ?? collection}</span>
+                </button>
+              )}
+            </div>
+          )}
 
-          {/* Mobile: All filters + Newest row (visible below lg) */}
-          <div className="flex flex-wrap items-center gap-6 mt-10 lg:hidden">
-            {/* All filters button */}
+          {/* Department -> category -> type */}
+          <div className="mt-10 flex flex-col gap-3">
+            <PillRow
+              label="Department"
+              items={[{ name: "All", slug: null }, ...tree.map(({ name, slug }) => ({ name, slug }))]}
+              activeSlug={department?.slug ?? null}
+              onSelect={goToCategory}
+            />
+            {department && categoryNodes.length > 0 && (
+              <PillRow
+                label={`${department.name} categories`}
+                items={[
+                  { name: `All ${department.name}`, slug: department.slug, productCount: department.productCount },
+                  ...categoryNodes,
+                ]}
+                activeSlug={cat?.slug ?? department.slug}
+                onSelect={goToCategory}
+              />
+            )}
+            {typeNodes.length > 0 && (
+              <PillRow
+                label={`${cat.name} types`}
+                items={[{ name: `All ${cat.name}`, slug: cat.slug, productCount: cat.productCount }, ...typeNodes]}
+                activeSlug={type?.slug ?? cat.slug}
+                onSelect={goToCategory}
+              />
+            )}
+          </div>
+
+          {/* Filters + sort */}
+          <div className={`mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-neutral-200 pt-8 dark:border-neutral-800 ${notice ? "hidden" : ""}`}>
+            <div className="hidden lg:block">
+              <ShopFilterBar facets={facets} selection={selection} onChange={setSelection} />
+            </div>
             <button
               type="button"
-              onClick={() => setMobileFilterOpen(true)}
-              className="relative flex items-center justify-center rounded-full px-4 py-2.5 text-sm font-medium select-none ring-2 ring-inset ring-black hover:bg-neutral-50 focus:outline-none cursor-pointer transition-colors"
-              style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif' }}
+              onClick={() => setMobileFiltersOpen(true)}
+              className="relative flex cursor-pointer items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium ring-2 ring-inset ring-black lg:hidden dark:ring-white"
+              style={font}
             >
-              {/* Filter icon */}
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                <path d="M7 21L7 18" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M17 21L17 15" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M17 6L17 3" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M7 9L7 3" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M7 18C6.06812 18 5.60218 18 5.23463 17.8478C4.74458 17.6448 4.35523 17.2554 4.15224 16.7654C4 16.3978 4 15.9319 4 15C4 14.0681 4 13.6022 4.15224 13.2346C4.35523 12.7446 4.74458 12.3552 5.23463 12.1522C5.60218 12 6.06812 12 7 12C7.93188 12 8.39782 12 8.76537 12.1522C9.25542 12.3552 9.64477 12.7446 9.84776 13.2346C10 13.6022 10 14.0681 10 15C10 15.9319 10 16.3978 9.84776 16.7654C9.64477 17.2554 9.25542 17.6448 8.76537 17.8478C8.39782 18 7.93188 18 7 18Z" />
-                <path d="M17 12C16.0681 12 15.6022 12 15.2346 11.8478C14.7446 11.6448 14.3552 11.2554 14.1522 10.7654C14 10.3978 14 9.93188 14 9C14 8.06812 14 7.60218 14.1522 7.23463C14.3552 6.74458 14.7446 6.35523 15.2346 6.15224C15.6022 6 16.0681 6 17 6C17.9319 6 18.3978 6 18.7654 6.15224C19.2554 6.35523 19.6448 6.74458 19.8478 7.23463C20 7.60218 20 8.06812 20 9C20 9.93188 20 10.3978 19.8478 10.7654C19.6448 11.2554 19.2554 11.6448 18.7654 11.8478C18.3978 12 17.9319 12 17 12Z" />
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-[18px]" aria-hidden="true">
+                <path d="M4 7h10M18 7h2M4 17h2M10 17h10" strokeLinecap="round" />
+                <circle cx="16" cy="7" r="2" />
+                <circle cx="8" cy="17" r="2" />
               </svg>
-              <span className="ms-2">All filters</span>
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="ms-3 w-4 h-4">
-                <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
-              </svg>
-              {/* Badge count */}
-              {activeFilterCount > 0 && (
-                <span className="absolute top-0 -right-0.5 flex w-[18px] h-[18px] items-center justify-center rounded-full bg-black text-[10px] font-semibold text-white ring-2 ring-white">
-                  {activeFilterCount}
+              Filters
+              {selectionCount(selection) > 0 && (
+                <span className="absolute top-0 -right-0.5 flex size-[18px] items-center justify-center rounded-full bg-black text-[10px] font-semibold text-white ring-2 ring-white">
+                  {selectionCount(selection)}
                 </span>
               )}
             </button>
+            <SortDropdown selected={sortLabel} onChange={setSort} options={sortOptions} />
+          </div>
 
-            {/* Newest sort dropdown */}
-            <div className="relative">
+          {chips.length > 0 && (
+            <div className="mt-5 flex flex-wrap items-center gap-2" aria-label="Applied filters">
+              {chips.map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() => setSelection(chip.remove(selection))}
+                  className="flex cursor-pointer items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1.5 text-sm hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700"
+                >
+                  {chip.label}
+                  <span aria-hidden="true">×</span>
+                  <span className="sr-only">Remove filter</span>
+                </button>
+              ))}
               <button
                 type="button"
-                onClick={() => setMobileSortOpen(!mobileSortOpen)}
-                className="flex items-center justify-center rounded-full border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-4 py-2.5 text-sm font-medium text-neutral-900 dark:text-neutral-200 select-none hover:bg-neutral-50 dark:hover:bg-neutral-800 focus:outline-none cursor-pointer transition-colors"
-                style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif' }}
+                onClick={() => setSelection(EMPTY_SELECTION)}
+                className="cursor-pointer px-2 text-sm font-medium underline underline-offset-4"
               >
-                <svg className="h-[18px] w-[18px] text-neutral-900 dark:text-neutral-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                  <path d="M4 14H8.42109C9.35119 14 9.81624 14 9.94012 14.2801C10.064 14.5603 9.74755 14.8963 9.11466 15.5684L5.47691 19.4316C4.84402 20.1037 4.52757 20.4397 4.65145 20.7199C4.77533 21 5.24038 21 6.17048 21H10" strokeLinecap="round" strokeLinejoin="round" />
-                  <path d="M4 9L6.10557 4.30527C6.49585 3.43509 6.69098 3 7.00002 3C7.30907 3 7.50419 3.43509 7.89443 4.30527L10 9" strokeLinecap="round" strokeLinejoin="round" />
-                  <path d="M17.5 20V4M17.5 20C16.7998 20 15.4915 18.0057 15 17.5M17.5 20C18.2002 20 19.5085 18.0057 20 17.5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-                <span className="ms-2">{sortOption}</span>
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className={`ms-3 w-4 h-4 transition-transform ${mobileSortOpen ? "rotate-180" : ""}`}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
-                </svg>
+                Clear all
               </button>
-              {mobileSortOpen && (
-                <div className="absolute right-0 bottom-full z-50 mb-2 w-48 rounded-2xl bg-white dark:bg-neutral-900 p-1.5 text-sm shadow-xl ring-1 ring-black/5 dark:ring-white/10 space-y-1">
-                  {SORT_OPTIONS.map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => { setSortOption(opt); setMobileSortOpen(false); }}
-                      className={`flex w-full items-center gap-x-2.5 rounded-xl px-3 py-2.5 text-left text-sm cursor-pointer transition-colors ${
-                        sortOption === opt
-                          ? "bg-sky-50 text-sky-900 font-medium dark:bg-sky-950/40 dark:text-sky-200"
-                          : "text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
-                      }`}
-                      style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif' }}
-                    >
-                      {sortOption === opt ? (
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0">
-                          <path fillRule="evenodd" d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z" clipRule="evenodd" />
-                        </svg>
-                      ) : (
-                        <span className="w-4 shrink-0" />
-                      )}
-                      <span className="truncate">{opt}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
-          </div>
+          )}
 
-          {/* Desktop: Full Filter Bar (hidden on mobile) */}
-          <div className="hidden lg:block mt-16 lg:mt-24">
-            <FilterBar
-              categories={subcategoriesList}
-              selectedCategories={selectedSubcategories}
-              onCategoriesChange={setSelectedSubcategories}
-              selectedColors={selectedColors}
-              onColorsChange={setSelectedColors}
-              selectedSizes={selectedSizes}
-              onSizesChange={setSelectedSizes}
-              priceRange={priceRange}
-              onPriceRangeChange={setPriceRange}
-              sortOption={sortOption}
-              onSortChange={setSortOption}
-            />
-          </div>
-
-          {/* Product Grid */}
+          {/* Grid */}
           <div className="mt-8 lg:mt-10">
             {catalogue.status === "failed" ? (
-              <RailNotice
-                status="failed"
-                error="We’re having trouble loading this content."
-                onRetry={handleRetryCatalogue}
+              <RailNotice status="failed" error="We’re having trouble loading this content." onRetry={load} />
+            ) : notice ? (
+              <EmptyState
+                title={`${notice.name} is no longer sold`}
+                body={notice.message}
+                action={<Link to="/shop" className="rounded-full bg-neutral-900 px-6 py-3 text-sm font-medium text-white dark:bg-white dark:text-neutral-900">Shop clothing</Link>}
+              />
+            ) : !loading && catalogue.items.length === 0 ? (
+              <EmptyState
+                title="No styles match"
+                body={selectionCount(selection) ? "Try removing a filter to see more." : search ? "Try a different word, or browse by category." : "Nothing here yet. Check back soon."}
+                action={
+                  selectionCount(selection) ? (
+                    <button type="button" onClick={() => setSelection(EMPTY_SELECTION)} className="cursor-pointer rounded-full bg-neutral-900 px-6 py-3 text-sm font-medium text-white dark:bg-white dark:text-neutral-900">
+                      Clear filters
+                    </button>
+                  ) : null
+                }
               />
             ) : (
-              <ProductGrid 
-                products={catalogue.items.slice(0, 8)} 
-                loading={catalogue.status === "loading"} 
-                onQuickView={handleQuickView} 
-              />
+              <ProductGrid products={catalogue.items} loading={loading} onQuickView={handleQuickView} />
             )}
           </div>
         </div>
 
-        {/* Pagination */}
-        {catalogue.status !== "failed" && catalogue.items.length > 0 && (
-          <Pagination totalPages={4} />
+        {catalogue.status === "succeeded" && pagination && (
+          <Pagination page={pagination.page} totalPages={pagination.totalPages} onChange={setPage} />
         )}
       </div>
 
-      {/* Chosen by Experts */}
-      <div className="relative border-t border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/50 py-16 lg:py-24">
+      <div className="relative border-t border-neutral-200 bg-neutral-50 py-16 lg:py-24 dark:border-neutral-800 dark:bg-neutral-900/50">
         <ChosenByExperts />
       </div>
 
-      {/* Promo Banner with kid on skateboard */}
       <PromoBanner />
-
-      {/* Footer */}
       <Footer />
 
-      {/* Mobile Filter Drawer */}
-      {mobileFilterOpen && <MobileFilterDrawer
-        isOpen={mobileFilterOpen}
-        onClose={() => setMobileFilterOpen(false)}
-        subcategories={subcategoriesList}
-        selectedSubcategories={selectedSubcategories}
-        onSubcategoriesChange={setSelectedSubcategories}
-        colorOptions={COLOR_OPTIONS}
-        selectedColors={selectedColors}
-        onColorsChange={setSelectedColors}
-        sizeOptions={SIZE_OPTIONS}
-        selectedSizes={selectedSizes}
-        onSizesChange={setSelectedSizes}
-        priceRange={priceRange}
-        onPriceRangeChange={setPriceRange}
-      />}
-
-      {/* Quick View Panel */}
-      <QuickViewPanel
-        isOpen={quickViewOpen}
-        onClose={handleCloseQuickView}
-        product={quickViewProduct}
+      <ShopFilterDrawer
+        open={mobileFiltersOpen}
+        onClose={() => setMobileFiltersOpen(false)}
+        facets={facets}
+        selection={selection}
+        onChange={setSelection}
+        onClear={() => setSelection(EMPTY_SELECTION)}
       />
+
+      <QuickViewPanel isOpen={quickViewOpen} onClose={handleCloseQuickView} product={quickViewProduct} />
+    </div>
+  );
+}
+
+function EmptyState({ title, body, action }) {
+  return (
+    <div className="mx-auto flex max-w-md flex-col items-center py-20 text-center" role="status">
+      <h2 className="text-xl font-semibold text-neutral-900 dark:text-neutral-100">{title}</h2>
+      <p className="mt-2 text-neutral-500 dark:text-neutral-400">{body}</p>
+      {action && <div className="mt-6">{action}</div>}
     </div>
   );
 }

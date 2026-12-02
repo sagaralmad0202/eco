@@ -3,7 +3,6 @@ import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useCart } from "../hooks/useCart";
 import { removeCartItem, updateCartItem } from "../redux/slices/cartSlice";
-import { PRODUCT_ASSETS_MAP } from "../utils/productAdapter";
 import { formatInr } from "../utils/currency";
 
 export default function SideCart({ isOpen, onClose }) {
@@ -236,9 +235,9 @@ export default function SideCart({ isOpen, onClose }) {
                         style={{ width: "80px", height: "96px" }}
                       >
                         <img
-                          src={PRODUCT_ASSETS_MAP[item.slug]?.image || item.image}
+                          src={item.image}
                           alt={item.name}
-                          className="h-full w-full object-cover"
+                          className="h-full w-full object-cover object-top"
                           style={{ display: "block" }}
                         />
                       </Link>

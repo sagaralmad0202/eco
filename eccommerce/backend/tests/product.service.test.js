@@ -33,6 +33,7 @@ const mockPrisma = {
   },
   review: {
     aggregate: jest.fn(),
+    groupBy: jest.fn(),
   },
   $transaction: jest.fn(),
 };
@@ -47,130 +48,133 @@ describe("Product, Variant, Category & Cart Architecture Tests", () => {
     jest.clearAllMocks();
   });
 
-  describe("Phase 2 & 12: Product & Variant Domain Architecture", () => {
-    it("serializes products with variants, calculating correct priceFrom string", async () => {
-      const mockProduct = {
-        id: "2867bd8d-118b-43a7-88d9-8ae1fcbc8509",
-        name: "Zara Lisboa & Seoul",
-        slug: "zara-lisboa-seoul",
-        brand: "Zara",
-        image: "/media/products/zara-lisboa-seoul.webp",
-        isActive: true,
-        isFeatured: true,
-        variants: [
-          {
-            id: "754ba14e-39c1-494e-a36a-9f1a277a3fa1",
-            sku: "ZLS-EDT-100",
-            title: "100ml / EDT",
-            price: new Decimal("45.00"),
-            compareAtPrice: null,
-            stock: 33,
-            isActive: true,
-          },
-          {
-            id: "854ba14e-39c1-494e-a36a-9f1a277a3fa2",
-            sku: "ZLS-EDP-100",
-            title: "100ml / EDP",
-            price: new Decimal("55.00"),
-            compareAtPrice: new Decimal("65.00"),
-            stock: 12,
-            isActive: true,
-          },
-        ],
-        images: [{ id: "img-1", url: "/media/test.webp", position: 0 }],
-        category: { id: "cat-1", name: "Fragrance", slug: "fragrance" },
-      };
+  // listProducts loads a light index of every active style (select), then the
+  // full rows for the requested page (include). These helpers answer both.
+  function mockCatalogue(products, categories = []) {
+    mockPrisma.category.findMany.mockResolvedValue(categories);
+    mockPrisma.review.groupBy.mockResolvedValue([]);
+    mockPrisma.product.findMany.mockImplementation(async (args) =>
+      args.select
+        ? products.map((p) => ({ ...p, listings: [], category: { name: p.category?.name ?? "" } }))
+        : products.filter((p) => args.where.id.in.includes(p.id)),
+    );
+  }
 
-      mockPrisma.product.count.mockResolvedValue(1);
-      mockPrisma.product.findMany.mockResolvedValue([mockProduct]);
+  function style(id, overrides = {}) {
+    return {
+      id,
+      name: id,
+      slug: id,
+      brand: "Eco",
+      isActive: true,
+      isFeatured: false,
+      categoryId: "p",
+      patterns: [],
+      occasions: [],
+      attributes: {},
+      publishedAt: new Date("2026-11-01"),
+      createdAt: new Date("2026-11-01"),
+      images: [],
+      variants: [],
+      ...overrides,
+    };
+  }
+
+  function v(overrides) {
+    return {
+      id: `v-${overrides.sku}`,
+      price: new Decimal("999.00"),
+      compareAtPrice: null,
+      stock: 5,
+      isActive: true,
+      size: "M",
+      sizeSystem: "ALPHA",
+      sizeSort: 30,
+      colorName: "Navy",
+      colorFamily: "navy",
+      secondaryColorFamilies: [],
+      ...overrides,
+    };
+  }
+
+  describe("Product & Variant serialisation", () => {
+    it("serialises money, discount, stock and product options", async () => {
+      const tee = style("tee", {
+        category: { id: "p", name: "Polos", slug: "women-polos" },
+        images: [{ id: "img-1", url: "/media/test.webp", position: 0, colorName: "Navy" }],
+        variants: [
+          v({ sku: "S", size: "S", sizeSort: 20, price: new Decimal("749.00"), compareAtPrice: new Decimal("999.00") }),
+          v({ sku: "M", size: "M", sizeSort: 30, price: new Decimal("749.00"), stock: 0 }),
+        ],
+      });
+      mockCatalogue([tee]);
 
       const result = await productService.listProducts({ page: 1, limit: 12 });
 
       expect(result.items).toHaveLength(1);
       const product = result.items[0];
-      expect(product.priceFrom).toBe("45.00");
+      expect(product.priceFrom).toBe("749.00");
       expect(product.inStock).toBe(true);
-      expect(product.variants).toHaveLength(2);
-      expect(product.variants[0].price).toBe("45.00");
-      expect(product.variants[1].price).toBe("55.00");
-      expect(product.variants[1].compareAtPrice).toBe("65.00");
-      expect(product.category.slug).toBe("fragrance");
-    });
-
-    it("filters clean category slug without relying on keyword heuristics", async () => {
-      mockPrisma.product.count.mockResolvedValue(1);
-      mockPrisma.product.findMany.mockResolvedValue([]);
-
-      mockPrisma.category.findMany.mockResolvedValue([
-        { id: "cat-fragrance", slug: "fragrance", parentId: null },
+      expect(product.variants[0]).toMatchObject({ price: "749.00", compareAtPrice: "999.00", discountPercent: 25 });
+      expect(product.options.sizes).toEqual([
+        { system: "ALPHA", label: "Size", values: [{ label: "S", inStock: true }, { label: "M", inStock: false }] },
       ]);
-      mockPrisma.product.groupBy.mockResolvedValue([]);
-
-      await productService.listProducts({
-        page: 1,
-        limit: 12,
-        category: "fragrance",
-      });
-
-      const findManyCall = mockPrisma.product.findMany.mock.calls[0][0];
-      expect(findManyCall.where.categoryId).toEqual({ in: ["cat-fragrance"] });
+      expect(product.options.colors[0]).toMatchObject({ name: "Navy", family: "navy", inStock: true });
+      expect(result.notice).toBeNull();
     });
 
-    it("handles virtual 'new-arrivals' filter by setting isFeatured=true", async () => {
-      mockPrisma.product.count.mockResolvedValue(0);
-      mockPrisma.product.findMany.mockResolvedValue([]);
+    it("explains an empty list for a retired range", async () => {
+      mockCatalogue([], [{ id: "bags", slug: "bags", name: "Bags", parentId: null, isActive: false, retiredAt: new Date() }]);
+      const result = await productService.listProducts({ page: 1, limit: 12, category: "bags" });
+      expect(result.items).toEqual([]);
+      expect(result.notice).toMatchObject({ type: "retired-category", slug: "bags", shopPath: "/shop" });
+    });
 
-      await productService.listProducts({
-        page: 1,
-        limit: 12,
-        category: "new-arrivals",
-      });
-
-      const findManyCall = mockPrisma.product.findMany.mock.calls[0][0];
-      expect(findManyCall.where.isFeatured).toBe(true);
+    it("tells an old link to a retired product it is no longer sold", async () => {
+      mockPrisma.product.findUnique.mockResolvedValue(style("tote", { isActive: false, retiredAt: new Date() }));
+      await expect(productService.getProductBySlug("tote")).rejects.toMatchObject({ statusCode: 410 });
     });
   });
 
   describe("Department and product type browsing", () => {
-    beforeEach(() => {
-      mockPrisma.category.findMany.mockResolvedValue([
-        { id: "w", slug: "women", parentId: null },
-        { id: "t", slug: "women-tops-shirts", parentId: "w" },
-        { id: "p", slug: "women-polos", parentId: "t" },
-        { id: "s", slug: "women-shirts", parentId: "t" },
-        { id: "hidden", slug: "hidden", parentId: "inactive-parent" },
-      ]);
-      mockPrisma.product.groupBy.mockResolvedValue([
-        { categoryId: "w", _count: { _all: 2 } },
-        { categoryId: "s", _count: { _all: 1 } },
-        { categoryId: "p", _count: { _all: 1 } },
-      ]);
-      mockPrisma.product.findMany.mockResolvedValue([]);
-      mockPrisma.product.count.mockResolvedValue(0);
-    });
+    const categories = [
+      { id: "w", slug: "women", name: "Women", parentId: null, isActive: true, retiredAt: null },
+      { id: "t", slug: "women-tops-shirts", name: "Tops & Shirts", parentId: "w", isActive: true, retiredAt: null },
+      { id: "p", slug: "women-polos", name: "Polos", parentId: "t", isActive: true, retiredAt: null },
+      { id: "s", slug: "women-shirts", name: "Shirts", parentId: "t", isActive: true, retiredAt: null },
+      { id: "e", slug: "women-tunics", name: "Tunics", parentId: "t", isActive: true, retiredAt: null },
+      { id: "hidden", slug: "hidden", name: "Hidden", parentId: "inactive-parent", isActive: true, retiredAt: null },
+    ];
+    const products = [
+      style("polo", { categoryId: "p", variants: [v({ sku: "P" })] }),
+      style("shirt", { categoryId: "s", variants: [v({ sku: "S" })] }),
+      style("dress", { categoryId: "w", variants: [v({ sku: "D" })] }),
+    ];
 
-    it("returns nested types and rolls their counts up alongside direct products", async () => {
+    beforeEach(() => mockCatalogue(products, categories));
+
+    it("returns the tree with distinct counts and leaves out empty types", async () => {
       const roots = await productService.listCategories();
       expect(roots).toHaveLength(1);
-      expect(roots[0].productCount).toBe(4);
+      expect(roots[0].productCount).toBe(3);
       const [tops] = roots[0].children;
-      expect(tops.slug).toBe("women-tops-shirts");
       expect(tops.productCount).toBe(2);
-      expect(tops.children.map(child => child.productCount)).toEqual([1, 1]);
+      expect(tops.children.map((c) => [c.slug, c.productCount])).toEqual([
+        ["women-polos", 1],
+        ["women-shirts", 1],
+      ]);
     });
 
     it.each([
-      ["women", ["w", "t", "p", "s"]],
-      ["women-tops-shirts", ["t", "p", "s"]],
-      ["women-polos", ["p"]],
-      ["women-tops-shirts,women-shirts", ["t", "p", "s"]],
+      ["women", ["polo", "shirt", "dress"]],
+      ["women-tops-shirts", ["polo", "shirt"]],
+      ["women-polos", ["polo"]],
+      ["women-tops-shirts,women-shirts", ["polo", "shirt"]],
       ["hidden", []],
-    ])("filters the requested subtree %s", async (category, ids) => {
-      await productService.listProducts({ category, search: "cotton", page: 1, limit: 12 });
-      const { where } = mockPrisma.product.findMany.mock.calls[0][0];
-      expect(where.categoryId.in).toEqual(ids);
-      expect(where.OR).toContainEqual({ name: { contains: "cotton", mode: "insensitive" } });
-      expect(mockPrisma.product.count).toHaveBeenCalledWith({ where });
+    ])("filters the requested subtree %s", async (category, slugs) => {
+      const result = await productService.listProducts({ category, page: 1, limit: 12, sort: "name_asc" });
+      expect(result.items.map((p) => p.slug).sort()).toEqual([...slugs].sort());
+      expect(result.pagination.total).toBe(slugs.length);
     });
   });
 

@@ -22,7 +22,7 @@ function OrderItemImage({ imageUrl, productName }) {
         <img
           src={imageUrl}
           alt={productName}
-          className="h-full w-full object-cover"
+          className="h-full w-full object-cover object-top"
           loading="lazy"
           decoding="async"
           onError={() => setFailed(true)}

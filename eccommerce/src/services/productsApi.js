@@ -8,10 +8,13 @@ export const productsApi = {
    * `success`, not nested under `data` like every other endpoint. That is
    * deliberate on the backend, so callers here read `response.data.items`.
    *
-   * @param {Object} [params] - page, limit (max 50), search, category (slug),
-   *   brand, minPrice, maxPrice, sort ("newest" | "price_asc" | "price_desc" |
-   *   "name_asc"), inStock, featured
-   * @returns {Promise<{success: boolean, items: Array, pagination: Object}>}
+   * @param {Object} [params] - page, limit (max 50), search, category
+   *   (department, category or product type slug; comma-separated for
+   *   several), collection, colors, sizes ("ALPHA:M"), minPrice, maxPrice,
+   *   minDiscount, inStock, featured, sort ("relevance" | "newest" |
+   *   "price_asc" | "price_desc" | "discount_desc")
+   * @returns {Promise<{success: boolean, items: Array, pagination: Object,
+   *   notice: Object|null}>} `notice` is set when the category was retired.
    */
   async list(params = {}) {
     const response = await api.get("/products", { params });
@@ -51,8 +54,21 @@ export const productsApi = {
   },
 
   /**
-   * Category tree with `productCount` on every node. A parent's count already
-   * includes its children's, so do not sum them again.
+   * Filter options and counts for the same query as list(). Each facet is
+   * counted without its own filter, so picking "M" still shows how many
+   * styles come in "L".
+   */
+  async facets(params = {}) {
+    // eslint-disable-next-line no-unused-vars
+    const { page, limit, sort, ...rest } = params;
+    const response = await api.get("/products/facets", { params: rest });
+    return response.data.data;
+  },
+
+  /**
+   * Departments -> categories -> product types, with `productCount` on every
+   * node. Only nodes with something to sell are returned. A parent's count
+   * already includes its children's, so do not sum them again.
    */
   async listCategories() {
     const response = await api.get("/products/categories");

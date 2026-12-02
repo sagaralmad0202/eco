@@ -77,7 +77,7 @@ const ProductCard = ({ data, gridMode = false, onQuickView }) => {
         aria-label={data.name}
       />
       <div
-        className={`group relative z-1 mx-auto shrink-0 overflow-hidden rounded-3xl bg-neutral-50 dark:bg-neutral-800 ${gridMode ? "w-full" : "w-full"}`}
+        className={`group relative z-1 mx-auto shrink-0 overflow-hidden rounded-3xl bg-[#F4F4F4] dark:bg-neutral-800 ${gridMode ? "w-full" : "w-full"}`}
       >
         <Link
           to={productUrl}
@@ -85,7 +85,7 @@ const ProductCard = ({ data, gridMode = false, onQuickView }) => {
         >
           <img
             src={data.image}
-            className="object-cover w-full h-full drop-shadow-xl"
+            className="object-cover object-top w-full h-full drop-shadow-xl"
             alt={data.name || "product"}
           />
         </Link>

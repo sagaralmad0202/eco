@@ -5,7 +5,6 @@ import Header from "../components/layout/Header";
 import Footer from "../components/layout/Footer";
 import { useCart } from "../hooks/useCart";
 import { removeCartItem } from "../redux/slices/cartSlice";
-import { PRODUCT_ASSETS_MAP } from "../utils/productAdapter";
 import TaxesShippingModal from "../components/TaxesShippingModal";
 import { formatInr } from "../utils/currency";
 
@@ -137,9 +136,9 @@ export default function Cart() {
                   {/* Product Image */}
                   <div className="relative aspect-[8/9] w-[clamp(4.5rem,23vw,8rem)] self-start shrink-0 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800">
                     <img
-                      src={PRODUCT_ASSETS_MAP[item.slug]?.image || item.image}
+                      src={item.image}
                       alt={item.name}
-                      className="h-full w-full object-cover object-center"
+                      className="h-full w-full object-cover object-top"
                     />
                     <Link to={`/products/${item.slug || item.productId || ""}`} className="absolute inset-0"></Link>
                   </div>

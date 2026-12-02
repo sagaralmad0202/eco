@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
-  Image,
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   View,
@@ -9,9 +9,14 @@ import {
 import { Text } from '@/components/ui/text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { useRouter } from 'expo-router';
-import { AntDesign, Ionicons } from '@expo/vector-icons';
-import { ActionSheet } from '@ant-design/react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { ActionSheet, Toast } from '@ant-design/react-native';
+
+import { useAuth } from '@/context/auth-context';
+import { FadeImage } from '@/components/ui/fade-image';
+import { wishlistApi } from '@/services/wishlist-api';
+import { formatInr } from '@/utils/currency';
 
 import { ScreenHeader } from '@/components/screen-header';
 import { Button } from '@/components/ui/button';
@@ -21,58 +26,94 @@ import { PressableScale } from '@/components/ui/pressable';
 import { Touchable } from '@/components/ui/touchable';
 import { duration, font, pressScale, radius, shape, typography, useAppTheme } from '@/theme';
 
-type WishlistItem = {
+/** A saved style as the wishlist API returns it. */
+type SavedItem = {
   id: string;
   slug: string;
   name: string;
-  subtitle: string;
-  price: string;
-  image: number;
-  rating: string;
-  tag?: string;
-  liked: boolean;
-  colors: string[];
+  image: string | null;
+  price: number | null;
+  oldPrice: number | null;
+  inStock: boolean;
+  /** False once the style is retired; it stays listed, greyed out. */
+  available: boolean;
 };
 
-const WISHLIST_ITEMS: WishlistItem[] = [
-  { id: '1', slug: 'leather-tote-bag', name: 'Leather Tote', subtitle: 'Pink Yarrow', price: '₹85.00', image: require('@/assets/images/p1.webp'), rating: '4.5', tag: 'New in', liked: true, colors: ['#000', '#7B4214'] },
-  { id: '2', slug: 'silk-midi-dress', name: 'Silk Midi Dress', subtitle: 'Emerald', price: '₹120.00', image: require('@/assets/images/p2.webp'), rating: '4.7', liked: false, colors: ['#3B9668', '#060A82'] },
-  { id: '3', slug: 'denim-jacket', name: 'Denim Jacket', subtitle: 'Light Blue', price: '₹65.00', image: require('@/assets/images/p3.webp'), rating: '4.3', tag: 'New in', liked: true, colors: ['#ADD8E6', '#00008B'] },
-  { id: '4', slug: 'cashmere-sweater', name: 'Cashmere Sweater', subtitle: 'Cream', price: '₹150.00', image: require('@/assets/images/p4.webp'), rating: '4.8', liked: false, colors: ['#FC9FAF', '#3B474E'] },
-  { id: '5', slug: 'linen-blazer', name: 'Linen Blazer', subtitle: 'Wheat', price: '₹95.00', image: require('@/assets/images/p5.webp'), rating: '4.3', liked: true, colors: ['#F5DEB3', '#808080'] },
-  { id: '6', slug: 'velvet-skirt', name: 'Velvet Skirt', subtitle: 'Wine Red', price: '₹55.00', image: require('@/assets/images/p6.webp'), rating: '4.4', liked: true, colors: ['#722F37', '#191970'] },
-];
+type ApiEntry = {
+  productId: string;
+  product?: {
+    id: string; name: string; slug: string; image?: string | null; priceFrom?: string | null;
+    compareAtPrice?: string | null; inStock?: boolean; available?: boolean;
+  };
+};
 
-const SORT_OPTIONS = ['Recently saved', 'Price: low to high', 'Price: high to low', 'Highest rated'];
-const priceValue = (price: string) => Number(price.replace(/[^\d.-]/g, '')) || 0;
+function toSavedItem(entry: ApiEntry): SavedItem | null {
+  const p = entry.product;
+  if (!p) return null;
+  const price = p.priceFrom ? Number(p.priceFrom) : null;
+  const mrp = p.compareAtPrice ? Number(p.compareAtPrice) : null;
+  return {
+    id: p.id,
+    slug: p.slug,
+    name: p.name,
+    image: p.image ?? null,
+    price,
+    oldPrice: mrp !== null && price !== null && mrp > price ? mrp : null,
+    inStock: p.inStock !== false,
+    available: p.available !== false,
+  };
+}
+
+const SORT_OPTIONS = ['Recently saved', 'Price: low to high', 'Price: high to low'];
 
 export default function WishlistScreen() {
   const router = useRouter();
   const { colors, isDark } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
-  const [likedItems, setLikedItems] = useState<Record<string, boolean>>(
-    WISHLIST_ITEMS.reduce((acc, item) => ({ ...acc, [item.id]: item.liked }), {})
-  );
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const [items, setItems] = useState<SavedItem[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [sortIndex, setSortIndex] = useState(0);
   const contentWidth = Math.min(windowWidth, 720);
   const cardWidth = (contentWidth - 40 - 12) / 2;
+
+  // Reload whenever the tab comes into view, so hearts set elsewhere show up.
+  useFocusEffect(useCallback(() => {
+    if (authLoading || !isAuthenticated) return;
+    let active = true;
+    wishlistApi.list()
+      .then((res) => {
+        if (!active) return;
+        setItems((res.data as unknown as ApiEntry[]).map(toSavedItem).filter((x): x is SavedItem => !!x));
+        setStatus('ready');
+      })
+      .catch(() => { if (active) setStatus((s) => (s === 'ready' ? s : 'error')); });
+    return () => { active = false; };
+  }, [authLoading, isAuthenticated]));
+
   const savedItems = useMemo(() => {
-    const saved = WISHLIST_ITEMS.filter(item => likedItems[item.id]);
-    if (sortIndex === 1) return [...saved].sort((a, b) => priceValue(a.price) - priceValue(b.price));
-    if (sortIndex === 2) return [...saved].sort((a, b) => priceValue(b.price) - priceValue(a.price));
-    if (sortIndex === 3) return [...saved].sort((a, b) => Number(b.rating) - Number(a.rating));
-    return saved;
-  }, [likedItems, sortIndex]);
+    const price = (item: SavedItem) => item.price ?? Number.MAX_SAFE_INTEGER;
+    if (sortIndex === 1) return [...items].sort((a, b) => price(a) - price(b));
+    if (sortIndex === 2) return [...items].sort((a, b) => price(b) - price(a));
+    return items;
+  }, [items, sortIndex]);
 
   // Unsaving lets the heart empty first, then the card leaves and the grid closes up.
   const [leaving, setLeaving] = useState<Record<string, boolean>>({});
   const toggleLike = (id: string) => {
     setLeaving(current => ({ ...current, [id]: true }));
-    setTimeout(() => {
-      setLikedItems(current => ({ ...current, [id]: false }));
-      setLeaving(({ [id]: _done, ...rest }) => rest);
-    }, duration.normal);
+    wishlistApi.toggle(id)
+      .then(() => {
+        setTimeout(() => {
+          setItems(current => current.filter((item) => item.id !== id));
+          setLeaving(({ [id]: _done, ...rest }) => rest);
+        }, duration.normal);
+      })
+      .catch(() => {
+        setLeaving(({ [id]: _done, ...rest }) => rest);
+        Toast.fail('Could not update your wishlist', 1.5);
+      });
   };
   const showSort = () => {
     ActionSheet.showActionSheetWithOptions({
@@ -118,39 +159,50 @@ export default function WishlistScreen() {
             contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom, 16) + 84 }]}
             showsVerticalScrollIndicator={false}
           >
-            {savedItems.length > 0 ? (
+            {!authLoading && !isAuthenticated ? (
+              <View style={[styles.emptyState, { backgroundColor: colors.surface.default, borderColor: colors.border.default }]}>
+                <Text style={[styles.emptyTitle, { color: colors.text.primary }]}>Sign in to see your wishlist</Text>
+                <Text style={[styles.emptyDescription, { color: colors.text.secondary }]}>Your saved pieces follow your account across devices.</Text>
+                <Button title="Sign in" onPress={() => router.push('/login')} />
+              </View>
+            ) : status === 'loading' ? (
+              <ActivityIndicator style={styles.loading} color={colors.icon.secondary} accessibilityLabel="Loading your wishlist" />
+            ) : status === 'error' ? (
+              <View style={[styles.emptyState, { backgroundColor: colors.surface.default, borderColor: colors.border.default }]}>
+                <Text style={[styles.emptyTitle, { color: colors.text.primary }]}>Couldn’t load your wishlist</Text>
+                <Text style={[styles.emptyDescription, { color: colors.text.secondary }]}>Check your connection and open this tab again.</Text>
+              </View>
+            ) : savedItems.length > 0 ? (
               <View style={styles.productGrid}>
                 {savedItems.map((item, index) => (
                   <FadeIn key={item.id} delay={index * 50} exitLeft layout>
                     <View style={[styles.productCard, { width: cardWidth, backgroundColor: colors.surface.default, borderColor: colors.border.default }]}>
                       <PressableScale
-                        accessibilityLabel={`View ${item.name}`}
+                        accessibilityLabel={item.available ? `View ${item.name}` : `${item.name}, no longer available`}
                         scaleTo={pressScale.card}
+                        disabled={!item.available}
                         onPress={() => router.push(`/product/${item.slug}` as any)}
                       >
-                        <View style={[styles.productImageFrame, { backgroundColor: colors.surface.muted }]}>
-                          <Image source={item.image} style={styles.productImage} />
-                          {item.tag && (
-                            <View style={[styles.productTag, { backgroundColor: colors.surface.default }]}>
-                              <Text style={[styles.productTagText, { color: colors.text.primary }]}>{item.tag}</Text>
-                            </View>
-                          )}
+                        <View style={[styles.productImageFrame, { backgroundColor: colors.surface.muted, opacity: item.available ? 1 : 0.45 }]}>
+                          {item.image
+                            ? <FadeImage source={{ uri: item.image }} style={styles.productImage} />
+                            : <View style={[styles.productImage, styles.photoFallback]}><Ionicons name="shirt-outline" size={28} color={colors.icon.tertiary} /></View>}
                         </View>
                         <View style={styles.productInfo}>
-                          <View style={styles.swatches}>
-                            {item.colors.map((color, colorIndex) => (
-                              <View key={`${item.id}-${colorIndex}`} style={[styles.swatch, { backgroundColor: color, borderColor: colors.border.strong }]} />
-                            ))}
-                          </View>
                           <Text style={[styles.productName, { color: colors.text.primary }]} numberOfLines={2}>{item.name}</Text>
                           <View style={styles.productMetaRow}>
-                            <Text style={[styles.productSubtitle, { color: colors.text.secondary }]} numberOfLines={1}>{item.subtitle}</Text>
-                            <View style={styles.rating}>
-                              <AntDesign name="star" size={12} color={colors.commerce.rating} />
-                              <Text style={[styles.ratingText, { color: colors.text.secondary }]}>{item.rating}</Text>
-                            </View>
+                            <Text style={[styles.productSubtitle, { color: item.available && item.inStock ? colors.text.secondary : colors.status.danger.text }]} numberOfLines={1}>
+                              {!item.available ? 'No longer available' : item.inStock ? 'In stock' : 'Sold out'}
+                            </Text>
                           </View>
-                          <Text style={[styles.productPrice, { color: colors.text.primary }]}>{item.price}</Text>
+                          {item.available && item.price !== null && (
+                            <View style={styles.priceRow}>
+                              <Text style={[styles.productPrice, { color: colors.text.primary }]}>{formatInr(item.price)}</Text>
+                              {item.oldPrice !== null && (
+                                <Text style={[styles.oldPrice, { color: colors.text.tertiary }]}>{formatInr(item.oldPrice)}</Text>
+                              )}
+                            </View>
+                          )}
                         </View>
                       </PressableScale>
                       <HeartButton
@@ -200,18 +252,16 @@ const styles = StyleSheet.create({
   productCard: { position: 'relative', borderWidth: 1, borderRadius: shape.tile, overflow: 'hidden' },
   productImageFrame: { width: '100%', aspectRatio: 0.92, position: 'relative', overflow: 'hidden' },
   productImage: { width: '100%', height: '100%', resizeMode: 'cover' },
-  productTag: { position: 'absolute', top: 10, left: 10, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
-  productTagText: { ...typography.badge },
   saveButton: { position: 'absolute', top: 8, right: 8 },
   productInfo: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12 },
-  swatches: { flexDirection: 'row', gap: 5, marginBottom: 8 },
-  swatch: { width: 12, height: 12, borderRadius: 6, borderWidth: 1 },
   productName: { minHeight: 40, ...typography.label, ...font('semibold') },
   productMetaRow: { minHeight: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5, marginTop: 2 },
   productSubtitle: { flex: 1, minWidth: 0, ...typography.caption },
-  rating: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  ratingText: { ...typography.micro },
-  productPrice: { ...typography.price, marginTop: 7 },
+  productPrice: { ...typography.price },
+  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 7 },
+  oldPrice: { ...typography.caption, textDecorationLine: 'line-through' },
+  photoFallback: { alignItems: 'center', justifyContent: 'center' },
+  loading: { paddingVertical: 64 },
   emptyState: { minHeight: 300, paddingHorizontal: 24, paddingVertical: 32, alignItems: 'center', justifyContent: 'center', borderRadius: shape.card, borderWidth: 1 },
   emptyIcon: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
   emptyTitle: { ...typography.title, textAlign: 'center' },

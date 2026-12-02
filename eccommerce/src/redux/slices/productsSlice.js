@@ -1,6 +1,6 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import productsApi from "../../services/productsApi";
-import { toCardProducts } from "../../utils/productAdapter";
+import { stockedCategoryTree, toCardProducts } from "../../utils/productAdapter";
 
 // Filter state plus the home page's product rails.
 //
@@ -95,7 +95,7 @@ export const fetchCategories = createAsyncThunk(
   async (_, { rejectWithValue }) => {
     try {
       const response = await productsApi.listCategories();
-      return response.data;
+      return stockedCategoryTree(response.data);
     } catch (err) {
       return rejectWithValue(err.message);
     }
@@ -103,55 +103,19 @@ export const fetchCategories = createAsyncThunk(
 );
 
 /**
- * The filterable grid, with pagination.
- *
- * Separate from the rails because it is the only rail whose query changes: the
- * others fetch once and sit there, this one refetches every time a filter moves
- * and appends when "Show me more" is pressed.
- *
- * Multiple categories are fetched in parallel and merged, because the API takes
- * one `category` slug per request. Merged pagination is approximate — "has a
- * next page" means at least one of the selected categories does — which is the
- * cost of letting the dropdown stay multi-select. Duplicates are removed by id,
- * since a product can sit under a parent and a child.
+ * The shop grid: one page of the catalogue for the current category,
+ * search and filters. The backend filters, sorts and paginates the whole
+ * catalogue, so the page shown is exactly the page asked for.
  */
 export const fetchCatalogue = createAsyncThunk(
   "products/fetchCatalogue",
-  async (
-    {
-      categories = [],
-      colors = [],
-      sizes = [],
-      minPrice,
-      maxPrice,
-      sort = "newest",
-      page = 1,
-      limit = 12,
-      append = false,
-    } = {},
-    { rejectWithValue }
-  ) => {
-    const params = {
-      page,
-      limit,
-      sort,
-      ...(categories.length > 0 ? { categories: categories.join(",") } : {}),
-      ...(colors.length > 0 ? { colors: colors.join(",") } : {}),
-      ...(sizes.length > 0 ? { sizes: sizes.join(",") } : {}),
-      ...(minPrice !== undefined ? { minPrice } : {}),
-      ...(maxPrice !== undefined ? { maxPrice } : {}),
-    };
-
+  async (query = {}, { rejectWithValue }) => {
     try {
-      const response = await productsApi.list(params);
-
+      const response = await productsApi.list(query);
       return {
         items: toCardProducts(response.items || []),
-        hasNext: Boolean(response.pagination?.hasNext),
-        page,
-        total: response.pagination?.total || 0,
-        totalPages: response.pagination?.totalPages || 1,
-        append,
+        pagination: response.pagination ?? null,
+        notice: response.notice ?? null,
       };
     } catch (err) {
       return rejectWithValue(err.message);
@@ -170,11 +134,9 @@ const initialState = {
   showcase: { ...emptyRail },
   categories: { ...emptyRail },
 
-  // The filterable grid keeps two extra fields the rails do not need: whether
-  // another page exists, and which page is loaded. `loadingMore` is separate
-  // from `status` so appending shows a spinner on the button instead of
-  // replacing the grid the customer is looking at with skeletons.
-  catalogue: { ...emptyRail, page: 1, hasNext: false, loadingMore: false },
+  // The shop grid also keeps its pagination and, for a retired category,
+  // the notice explaining why it is empty.
+  catalogue: { ...emptyRail, pagination: null, notice: null },
 };
 
 export const productsSlice = createSlice({
@@ -206,32 +168,19 @@ export const productsSlice = createSlice({
     railReducers(builder, fetchShowcaseProducts, "showcase");
     railReducers(builder, fetchCategories, "categories");
 
-    // The catalogue does not use railReducers: it has to tell a first load
-    // apart from an append, and the two behave differently on screen.
     builder
-      .addCase(fetchCatalogue.pending, (state, action) => {
-        const appending = action.meta.arg?.append;
+      .addCase(fetchCatalogue.pending, (state) => {
+        state.catalogue.status = "loading";
         state.catalogue.error = null;
-        if (appending) {
-          state.catalogue.loadingMore = true;
-        } else {
-          state.catalogue.status = "loading";
-        }
       })
       .addCase(fetchCatalogue.fulfilled, (state, action) => {
-        const { items, hasNext, page, append } = action.payload;
-
         state.catalogue.status = "succeeded";
-        state.catalogue.loadingMore = false;
-        state.catalogue.hasNext = hasNext;
-        state.catalogue.page = page;
-        state.catalogue.items = append
-          ? [...state.catalogue.items, ...items]
-          : items;
+        state.catalogue.items = action.payload.items;
+        state.catalogue.pagination = action.payload.pagination;
+        state.catalogue.notice = action.payload.notice;
       })
       .addCase(fetchCatalogue.rejected, (state, action) => {
         state.catalogue.status = "failed";
-        state.catalogue.loadingMore = false;
         state.catalogue.error = action.payload ?? "We’re having trouble loading this content.";
       });
   },
@@ -255,16 +204,5 @@ export const selectNewArrivalsRail = (state) => state.products.newArrivals;
 export const selectShowcaseRail = (state) => state.products.showcase;
 export const selectCategoriesRail = (state) => state.products.categories;
 export const selectCatalogueRail = (state) => state.products.catalogue;
-
-/** Flat list of every category and subcategory, for filter dropdowns. */
-export const selectCategoryOptions = (state) =>
-  state.products.categories.items.flatMap((category) => [
-    { name: category.name, slug: category.slug, productCount: category.productCount },
-    ...(category.children ?? []).map((child) => ({
-      name: child.name,
-      slug: child.slug,
-      productCount: child.productCount,
-    })),
-  ]);
 
 export default productsSlice.reducer;

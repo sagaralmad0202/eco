@@ -7,11 +7,11 @@ export default function HeroSection() {
       <div className="store-hero home-feature rounded-2xl bg-[#F7F0EA] dark:bg-neutral-800">
         <div className="store-hero-copy">
           <p className="font-semibold text-neutral-600 dark:text-neutral-300">
-            In this season, find the best 🔥
+            New in women’s clothing
           </p>
-          <h1 id="season-collection">Sports equipment collection.</h1>
-          <Link to="/search" className="home-search-link inline-flex min-h-11 items-center gap-2 rounded-full bg-neutral-950 px-6 py-3 font-medium text-white dark:bg-white dark:text-neutral-950">
-            Start your search
+          <h1 id="season-collection">Tops &amp; shirts for every day.</h1>
+          <Link to="/shop?category=women-tops-shirts" className="home-search-link inline-flex min-h-11 items-center gap-2 rounded-full bg-neutral-950 px-6 py-3 font-medium text-white dark:bg-white dark:text-neutral-950">
+            Shop tops
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="20"

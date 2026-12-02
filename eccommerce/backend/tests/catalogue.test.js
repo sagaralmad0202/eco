@@ -1,0 +1,246 @@
+// Shopping filters, sorting and facets (requirement.md §4 and §6).
+
+const {
+  colorFamilyForShade,
+  parseSize,
+  parseVariantTitle,
+  sizeSortKey,
+  discountPercent,
+  queryCatalogue,
+  catalogueFacets,
+} = require("../src/utils/catalogue");
+const { COLOR_FAMILIES, SIZE_SYSTEMS, taxonomyRows } = require("../src/config/catalogue.constants");
+
+function variant(overrides) {
+  return {
+    price: 999,
+    compareAtPrice: null,
+    discount: null,
+    stock: 5,
+    size: "M",
+    sizeSystem: "ALPHA",
+    sizeSort: 30,
+    waist: null,
+    inseam: null,
+    colorName: "Black",
+    colorFamily: "black",
+    secondaryColorFamilies: [],
+    ...overrides,
+  };
+}
+
+function product(id, variants, overrides = {}) {
+  return {
+    id,
+    name: id,
+    brand: "Eco",
+    isFeatured: false,
+    fabric: null,
+    patterns: [],
+    occasions: [],
+    attributes: {},
+    publishedAt: "2026-11-01T00:00:00Z",
+    categoryIds: ["tops"],
+    typeName: "T-shirts",
+    colorText: "",
+    searchText: id.toLowerCase(),
+    variants,
+    ...overrides,
+  };
+}
+
+const resolveCategories = (slugs) => slugs;
+const run = (index, query) =>
+  queryCatalogue(index, { page: 1, limit: 12, ...query }, { resolveCategories });
+
+describe("colour families", () => {
+  it.each([
+    ["Jet Black", "black"],
+    ["Off-white", "white"],
+    ["Emerald Green", "green"],
+    ["Light Blue", "blue"],
+    ["Wine Red", "maroon"],
+    ["Midnight Navy", "navy"],
+    ["Bronze", "metallic"],
+  ])("maps %s to %s", (shade, family) => {
+    expect(colorFamilyForShade(shade)).toEqual({ family, confident: true });
+  });
+
+  it("leaves unknown or ambiguous shades for the merchant", () => {
+    expect(colorFamilyForShade("Coral Sunset")).toEqual({ family: null, confident: false });
+    expect(colorFamilyForShade("Blue Green")).toEqual({ family: null, confident: false });
+  });
+});
+
+describe("sizes", () => {
+  it("reads supplier labels into systems", () => {
+    expect(parseSize("M").sizeSystem).toBe("ALPHA");
+    expect(parseSize("XXL").sizeSystem).toBe("ALPHA");
+    expect(parseSize("W32/L30")).toMatchObject({ sizeSystem: "WAIST_INSEAM", waist: 32, inseam: 30 });
+    expect(parseSize("UK 10").sizeSystem).toBe("DRESS_UK");
+    expect(parseSize("3-6M").sizeSystem).toBe("AGE_MONTHS");
+    expect(parseSize("One Size").sizeSystem).toBe("ONE_SIZE");
+    // A bare number could be waist, chest or a brand size: unknown.
+    expect(parseSize("32").sizeSystem).toBeNull();
+    expect(parseSize("32", "WAIST")).toMatchObject({ sizeSystem: "WAIST", waist: 32 });
+  });
+
+  it("orders sizes by measurement, treating XXL as 2XL", () => {
+    const order = ["L", "XS", "XXL", "M", "3XL"].sort(
+      (a, b) => sizeSortKey({ size: a, sizeSystem: "ALPHA" }) - sizeSortKey({ size: b, sizeSystem: "ALPHA" }),
+    );
+    expect(order).toEqual(["XS", "M", "L", "XXL", "3XL"]);
+  });
+
+  it("splits legacy variant titles", () => {
+    expect(parseVariantTitle("Emerald Green / S")).toMatchObject({
+      colorName: "Emerald Green",
+      colorFamily: "green",
+      size: "S",
+      sizeSystem: "ALPHA",
+      needsReview: false,
+    });
+    expect(parseVariantTitle("Coral / M")).toMatchObject({ colorFamily: null, needsReview: true });
+  });
+});
+
+describe("discounts", () => {
+  it("uses the same variant's MRP and ignores invalid comparisons", () => {
+    expect(discountPercent(700, 1000)).toBe(30);
+    expect(discountPercent(1000, 1000)).toBeNull();
+    expect(discountPercent(1000, null)).toBeNull();
+    expect(discountPercent(1200, 1000)).toBeNull();
+  });
+});
+
+describe("acceptance: Black + M + In stock", () => {
+  const style = (blackM) =>
+    product("tee", [
+      variant({ colorName: "Black", colorFamily: "black", size: "S" }),
+      variant({ colorName: "Blue", colorFamily: "blue", size: "M" }),
+      ...(blackM ? [variant({ colorName: "Black", colorFamily: "black", size: "M", stock: blackM })] : []),
+    ]);
+  const query = { colors: "black", sizes: "M", inStock: true };
+
+  it("excludes a style stocked only in Black/S and Blue/M", () => {
+    expect(run([style(0)], query).total).toBe(0);
+  });
+
+  it("includes it once Black/M is replenished", () => {
+    expect(run([style(3)], query).total).toBe(1);
+  });
+
+  it("never matches M because a shade name contains m", () => {
+    const emerald = product("dress", [variant({ colorName: "Emerald", colorFamily: "green", size: "S" })]);
+    expect(run([emerald], { sizes: "M" }).total).toBe(0);
+  });
+
+  it("matches an exact size within its system", () => {
+    const uk = product("uk", [variant({ size: "M", sizeSystem: "BRAND_NUMERIC" })]);
+    expect(run([uk], { sizes: "ALPHA:M" }).total).toBe(0);
+    expect(run([uk], { sizes: "M" }).total).toBe(1);
+  });
+});
+
+describe("acceptance: Navy + W32/L30 jeans", () => {
+  const jeans = product("jeans", [
+    variant({ colorFamily: "navy", size: "W32/L32", sizeSystem: "WAIST_INSEAM", waist: 32, inseam: 32 }),
+    variant({ colorFamily: "black", size: "W32/L30", sizeSystem: "WAIST_INSEAM", waist: 32, inseam: 30 }),
+  ]);
+
+  it("needs colour and both measurements on one SKU", () => {
+    expect(run([jeans], { colors: "navy", waist: "32", inseam: "30" }).total).toBe(0);
+    expect(run([jeans], { colors: "black", waist: "32", inseam: "30" }).total).toBe(1);
+    expect(run([jeans], { colors: "navy", sizes: "WAIST_INSEAM:W32/L32" }).total).toBe(1);
+  });
+});
+
+describe("acceptance: price range and sort across pages", () => {
+  const index = [499, 2499, 1799, 2999, 1500, 3200, 999].map((price, i) =>
+    product(`p${i}`, [variant({ price })], { publishedAt: `2026-11-0${i + 1}T00:00:00Z` }),
+  );
+
+  it("includes a ₹2,499 garment before any price is set", () => {
+    expect(run(index, {}).total).toBe(7);
+  });
+
+  it("respects both bounds and keeps price order across the page break", () => {
+    const page1 = queryCatalogue(index, { page: 1, limit: 2, minPrice: 1500, maxPrice: 3000, sort: "price_asc" }, { resolveCategories });
+    const page2 = queryCatalogue(index, { page: 2, limit: 2, minPrice: 1500, maxPrice: 3000, sort: "price_asc" }, { resolveCategories });
+    expect(page1.total).toBe(4);
+    expect([...page1.page, ...page2.page].map((m) => m.priceFrom)).toEqual([1500, 1799, 2499, 2999]);
+  });
+
+  it("prices each card from its cheapest matching variant", () => {
+    const multi = product("multi", [variant({ price: 400, size: "S" }), variant({ price: 900, size: "L" })]);
+    expect(run([multi], { sizes: "L" }).page[0].priceFrom).toBe(900);
+    expect(run([multi], {}).page[0].priceFrom).toBe(400);
+  });
+});
+
+describe("filters combine OR within, AND across", () => {
+  const index = [
+    product("navy-cotton", [variant({ colorFamily: "navy" })], { fabric: "cotton" }),
+    product("black-cotton", [variant({ colorFamily: "black" })], { fabric: "cotton" }),
+    product("navy-linen", [variant({ colorFamily: "navy" })], { fabric: "linen" }),
+  ];
+
+  it("ORs colours and ANDs fabric", () => {
+    expect(run(index, { colors: "navy,black", fabrics: "cotton" }).total).toBe(2);
+  });
+
+  it("matches a secondary colour family on prints", () => {
+    const floral = product("floral", [variant({ colorFamily: "blue", secondaryColorFamilies: ["pink"] })]);
+    expect(run([floral], { colors: "pink" }).total).toBe(1);
+  });
+
+  it("filters by minimum discount and by the Sale collection", () => {
+    const sale = product("sale", [variant({ price: 600, compareAtPrice: 1000, discount: 40 })]);
+    const full = product("full", [variant({ price: 600 })]);
+    expect(run([sale, full], { minDiscount: 30 }).page.map((m) => m.id)).toEqual(["sale"]);
+    expect(run([sale, full], { collection: "sale" }).page.map((m) => m.id)).toEqual(["sale"]);
+  });
+
+  it("limits to the requested category subtree", () => {
+    const kurta = product("kurta", [variant()], { categoryIds: ["kurta-sets"] });
+    expect(run([kurta, ...index], { category: "kurta-sets" }).page.map((m) => m.id)).toEqual(["kurta"]);
+  });
+});
+
+describe("facets", () => {
+  const index = [
+    product("a", [variant({ colorFamily: "black", size: "S", sizeSort: 20 }), variant({ colorFamily: "blue", size: "M", stock: 0 })]),
+    product("b", [variant({ colorFamily: "black", size: "M", price: 2200 })], { categoryIds: ["shirts"] }),
+  ];
+  const facets = (query) =>
+    catalogueFacets(index, { page: 1, limit: 12, ...query }, {
+      resolveCategories,
+      categoryAncestors: (id) => [id, "women"],
+      colorFamilies: COLOR_FAMILIES,
+      sizeSystems: SIZE_SYSTEMS,
+    });
+
+  it("counts each style once and keeps other options of the selected filter", () => {
+    const f = facets({ sizes: "M" });
+    expect(f.total).toBe(2);
+    expect(f.sizes[0].values).toEqual([
+      { value: "ALPHA:S", label: "S", count: 1 },
+      { value: "ALPHA:M", label: "M", count: 2 },
+    ]);
+    // With M selected, colour counts come from M variants only (same SKU).
+    expect(f.colors.map((c) => [c.id, c.count])).toEqual([["black", 1], ["blue", 1]]);
+    expect(f.categories).toEqual({ tops: 1, shirts: 1, women: 2 });
+  });
+
+  it("only offers price buckets that have stock in them", () => {
+    expect(facets({}).price.buckets.map((b) => b.id)).toEqual(["500-1000", "2000-plus"]);
+  });
+});
+
+describe("taxonomy", () => {
+  it("gives every category a unique stable slug", () => {
+    const slugs = taxonomyRows().map((r) => r.slug);
+    expect(new Set(slugs).size).toBe(slugs.length);
+    expect(slugs).toEqual(expect.arrayContaining(["women-kurta-sets", "women-dresses", "men-blazers", "women-t-shirts"]));
+  });
+});

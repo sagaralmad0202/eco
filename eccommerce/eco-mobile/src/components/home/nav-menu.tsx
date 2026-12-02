@@ -35,7 +35,7 @@ import { PressableScale } from '@/components/ui/pressable';
 import { Text, type TextTone } from '@/components/ui/text';
 import { ThemeSwitcher } from '@/components/ui/theme-switcher';
 import { duration, easing, haptic, pressScale, radius, spacing, spring, useAppTheme, type HapticKind } from '@/theme';
-import type { CategoryItem } from '@/services/products-api';
+import type { CategoryNode } from '@/services/products-api';
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -44,14 +44,18 @@ type MenuUser = { fullName?: string | null; email?: string | null } | null | und
 export type NavMenuProps = {
   visible: boolean;
   onClose: () => void;
-  /** Categories from the catalogue API (with product counts when available). */
-  categories: CategoryItem[];
+  /** Departments → categories from the catalogue API; only stocked ones arrive. */
+  departments: CategoryNode[];
   isAuthenticated: boolean;
   user: MenuUser;
   onLogout: () => void;
 };
 
-const FALLBACK_CATEGORIES = ['Women', 'Men', 'Bags', 'Jackets', 'Fragrance', 'Beauty'];
+/** Shown until the catalogue answers, so the menu is never empty. */
+const FALLBACK_DEPARTMENTS: CategoryNode[] = [
+  { id: 'women', name: 'Women', slug: 'women', productCount: 0, children: [] },
+  { id: 'men', name: 'Men', slug: 'men', productCount: 0, children: [] },
+];
 
 /** The drawer covers most of the screen, so the page behind it stays in view. */
 const PANEL_FRACTION = 0.86;
@@ -68,29 +72,12 @@ const FEATURE_IMAGE = require('@/assets/images/p3.webp');
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-/** Stocked categories in merchandising order (apparel first), unknown ones after, alphabetical. */
-function menuCategories(categories: CategoryItem[]): CategoryItem[] {
-  const fromApi = categories.filter((c) => c.slug !== 'all' && c.name.toLowerCase() !== 'all items');
-  const list =
-    fromApi.length > 0
-      ? fromApi
-      : FALLBACK_CATEGORIES.map((name) => ({ id: name, name, slug: name.toLowerCase(), emoji: '' }) as CategoryItem);
-  // When the API reports counts, hide empty categories — they'd be dead ends.
-  const hasCounts = list.some((c) => typeof c.productCount === 'number');
-  const stocked = hasCounts ? list.filter((c) => (c.productCount ?? 0) > 0) : list;
-  const rank = (c: CategoryItem) => {
-    const i = FALLBACK_CATEGORIES.findIndex((name) => name.toLowerCase() === c.slug.toLowerCase());
-    return i === -1 ? FALLBACK_CATEGORIES.length : i;
-  };
-  return [...stocked].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
-}
-
 /**
  * Home menu: a drawer from the left edge. Categories lead in large type; account,
  * orders and appearance sit quietly below. Close it with the ✕, a tap on the page
  * behind, a swipe back towards the edge, or the system back gesture.
  */
-export function NavMenu({ visible, onClose, categories, isAuthenticated, user, onLogout }: NavMenuProps) {
+export function NavMenu({ visible, onClose, departments, isAuthenticated, user, onLogout }: NavMenuProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
@@ -171,13 +158,20 @@ export function NavMenu({ visible, onClose, categories, isAuthenticated, user, o
     router.push(href);
   };
 
-  const links: { key: string; label: string; href: Href }[] = [
-    { key: 'new', label: 'New arrivals', href: '/shop' },
-    ...menuCategories(categories).map((category) => ({
-      key: category.id,
-      label: category.name,
-      href: { pathname: '/shop', params: { category: category.slug } } as Href,
-    })),
+  const shop = (params: Record<string, string>) => ({ pathname: '/shop', params }) as Href;
+  const tree = departments.length ? departments : FALLBACK_DEPARTMENTS;
+  // Departments lead in large type; each one's categories sit beneath it.
+  const links: { key: string; label: string; href: Href; level: 0 | 1 }[] = [
+    { key: 'new', label: 'New arrivals', href: shop({ collection: 'new-arrivals' }), level: 0 },
+    ...tree.flatMap((dept) => [
+      { key: dept.id, label: dept.name, href: shop({ category: dept.slug }), level: 0 as const },
+      ...dept.children.map((cat) => ({
+        key: cat.id,
+        label: cat.name,
+        href: shop({ category: cat.slug }),
+        level: 1 as const,
+      })),
+    ]),
   ];
 
   const name = user?.fullName?.trim() || 'eco member';
@@ -262,6 +256,7 @@ export function NavMenu({ visible, onClose, categories, isAuthenticated, user, o
               <CategoryRow
                 key={link.key}
                 label={link.label}
+                level={link.level}
                 index={index}
                 offset={offset}
                 panelWidth={panelWidth}
@@ -383,12 +378,15 @@ function PressRow({
 /** A category in large type. As the drawer opens, each name trails it slightly more than the one above, then settles. */
 function CategoryRow({
   label,
+  level = 0,
   index,
   offset,
   panelWidth,
   onPress,
 }: {
   label: string;
+  /** 0 for a department, 1 for a category inside it. */
+  level?: 0 | 1;
   index: number;
   offset: SharedValue<number>;
   panelWidth: number;
@@ -406,10 +404,15 @@ function CategoryRow({
 
   return (
     <Animated.View style={revealStyle}>
-      <PressRow accessibilityLabel={label} onPress={onPress} style={styles.categoryRow}>
+      <PressRow accessibilityLabel={label} onPress={onPress} style={level ? styles.subcategoryRow : styles.categoryRow}>
         {(progress) => (
           <>
-            <Text variant="headline" weight="medium" numberOfLines={1} style={styles.flex}>
+            <Text
+              variant={level ? 'bodyLarge' : 'headline'}
+              weight="medium"
+              tone={level ? 'secondary' : 'primary'}
+              numberOfLines={1}
+              style={styles.flex}>
               {label}
             </Text>
             <PressArrow progress={progress} color={colors.icon.secondary} />
@@ -510,6 +513,7 @@ const styles = StyleSheet.create({
   rule: { height: StyleSheet.hairlineWidth, marginVertical: spacing.xl },
 
   categoryRow: { minHeight: 52, paddingVertical: spacing.sm },
+  subcategoryRow: { minHeight: 44, paddingVertical: spacing.xs, paddingLeft: spacing.lg },
 
   feature: { marginTop: spacing['3xl'] },
   featureMedia: { aspectRatio: 4 / 3, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: PHOTO_BACKDROP },

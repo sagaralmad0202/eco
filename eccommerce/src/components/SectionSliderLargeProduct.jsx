@@ -7,72 +7,9 @@ import {
   fetchShowcaseProducts,
   selectShowcaseRail,
 } from "../redux/slices/productsSlice";
-import denimMain from "../assets/Denim jacket.webp";
-import denimThumb1 from "../assets/Denim jacket1.webp";
-import denimThumb2 from "../assets/Denim jacket2.webp";
-import denimThumb3 from "../assets/Denim jacket3.webp";
 import { formatInr } from "../utils/currency";
-import cashmereMain from "../assets/Cashmere Sweater.webp";
-import cashmereThumb1 from "../assets/Cashmere Sweater1.webp";
-import cashmereThumb2 from "../assets/Cashmere Sweater2.webp";
-import cashmereThumb3 from "../assets/Cashmere Sweater3.webp";
-import linenMain from "../assets/Linen Blazer.webp";
-import linenThumb1 from "../assets/Linen Blazer1.webp";
-import linenThumb2 from "../assets/Linen Blazer2.webp";
-import linenThumb3 from "../assets/Linen Blazer3.webp";
-import velvetMain from "../assets/Velvet Skirt.webp";
-import velvetThumb1 from "../assets/Velvet Skirt1.webp";
-import velvetThumb2 from "../assets/Velvet Skirt2.webp";
-import velvetThumb3 from "../assets/Velvet Skirt3.webp";
 
 const fontBase = 'Poppins, "Poppins Fallback", sans-serif';
-
-const LARGE_PRODUCT_DATA = [
-  {
-    id: 1,
-    slug: "denim-jacket",
-    name: "Denim Jacket",
-    desc: "Light Blue",
-    price: "65.00",
-    rating: 4.3,
-    reviews: 120,
-    mainImage: denimMain,
-    thumbs: [denimThumb1, denimThumb2, denimThumb3],
-  },
-  {
-    id: 2,
-    slug: "cashmere-sweater",
-    name: "Cashmere Sweater",
-    desc: "Cream",
-    price: "150.00",
-    rating: 4.8,
-    reviews: 75,
-    mainImage: cashmereMain,
-    thumbs: [cashmereThumb1, cashmereThumb2, cashmereThumb3],
-  },
-  {
-    id: 3,
-    slug: "linen-blazer",
-    name: "Linen Blazer",
-    desc: "Beige",
-    price: "95.00",
-    rating: 4.4,
-    reviews: 60,
-    mainImage: linenMain,
-    thumbs: [linenThumb1, linenThumb2, linenThumb3],
-  },
-  {
-    id: 4,
-    slug: "velvet-skirt",
-    name: "Velvet Skirt",
-    desc: "Wine Red",
-    price: "55.00",
-    rating: 4.2,
-    reviews: 45,
-    mainImage: velvetMain,
-    thumbs: [velvetThumb1, velvetThumb2, velvetThumb3],
-  },
-];
 
 function LargeProductCard({ data }) {
   const productId = data.id || data.productId || data.slug || data.name.toLowerCase().replace(/\s+/g, "-");
@@ -84,7 +21,7 @@ function LargeProductCard({ data }) {
       {/* Main image container */}
       <Link
         to={productUrl}
-        className="relative flex items-center justify-center overflow-hidden rounded-2xl bg-neutral-100 dark:bg-neutral-800 aspect-[8/5] p-[20px] block group cursor-pointer hover:opacity-95 transition-opacity"
+        className="relative flex items-center justify-center overflow-hidden rounded-2xl bg-[#F4F4F4] dark:bg-neutral-800 aspect-[8/5] p-[20px] block group cursor-pointer hover:opacity-95 transition-opacity"
       >
         <img
           src={displayImage}
@@ -177,17 +114,6 @@ function MoreItemsCard() {
   );
 }
 
-const PREFERRED_SHOWCASE_ORDER = [
-  "denim-jacket",
-  "cashmere-sweater",
-  "linen-blazer",
-  "velvet-skirt",
-  "sunrise-on-the-red-sand-dunes",
-  "silk-midi-dress",
-  "leather-tote-bag",
-  "zara-lisboa-seoul",
-];
-
 export default function SectionSliderLargeProduct({ className = "" }) {
   const sliderRef = useRef(null);
   const dispatch = useAppDispatch();
@@ -201,14 +127,7 @@ export default function SectionSliderLargeProduct({ className = "" }) {
 
   const items = useMemo(() => {
     if (!rail.items || rail.items.length === 0) return [];
-    return [...rail.items].sort((a, b) => {
-      const idxA = PREFERRED_SHOWCASE_ORDER.indexOf(a.slug || a.id);
-      const idxB = PREFERRED_SHOWCASE_ORDER.indexOf(b.slug || b.id);
-      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-      if (idxA !== -1) return -1;
-      if (idxB !== -1) return 1;
-      return 0;
-    });
+    return rail.items;
   }, [rail.items]);
 
   const [prevBtnDisabled, setPrevBtnDisabled] = useState(true);

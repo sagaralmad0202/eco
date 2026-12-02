@@ -19,6 +19,8 @@ import { productsApi, CardProduct } from '@/services/products-api';
 interface RelatedProductsProps {
   currentProductId?: string;
   currentProductSlug?: string;
+  /** The product type to draw related styles from. */
+  categorySlug?: string;
 }
 
 const LOCAL_ASSETS_MAP: Record<string, any> = {
@@ -30,28 +32,12 @@ const LOCAL_ASSETS_MAP: Record<string, any> = {
   '6': require('@/assets/images/p6.webp'),
   '7': require('@/assets/images/p7.webp'),
   '8': require('@/assets/images/p8.webp'),
-  'leather-tote-bag': require('@/assets/images/p1.webp'),
-  'silk-midi-dress': require('@/assets/images/p2.webp'),
-  'denim-jacket': require('@/assets/images/p3.webp'),
-  'cashmere-sweater': require('@/assets/images/p4.webp'),
-  'linen-blazer': require('@/assets/images/p5.webp'),
-  'velvet-skirt': require('@/assets/images/p6.webp'),
-  'wool-trench-coat': require('@/assets/images/p7.webp'),
-  'cotton-shirt': require('@/assets/images/p8.webp'),
-  'sunrise-on-the-red-sand-dunes': require('@/assets/images/p7.webp'),
-  'zara-lisboa-seoul': require('@/assets/images/p8.webp'),
-  'quilted-chain-shoulder-bag': require('@/assets/images/p1.webp'),
-  'designer-petite-mini-handbag': require('@/assets/images/p2.webp'),
-  'active-utility-belt-bag': require('@/assets/images/p5.webp'),
-  'drawstring-leather-bucket-bag': require('@/assets/images/p3.webp'),
 };
 
-function ProductCardImage({ imageUrl, slug }: { imageUrl?: string; slug?: string }) {
+function ProductCardImage({ imageUrl }: { imageUrl?: string }) {
   const [error, setError] = useState(false);
   const fallback =
-    (slug && LOCAL_ASSETS_MAP[slug]) ||
-    LOCAL_ASSETS_MAP['leather-tote-bag'] ||
-    LOCAL_ASSETS_MAP['1'];
+    LOCAL_ASSETS_MAP['2'];
 
   if (!imageUrl || error) {
     return <Image source={fallback} style={styles.cardImg} resizeMode="cover" />;
@@ -70,6 +56,7 @@ function ProductCardImage({ imageUrl, slug }: { imageUrl?: string; slug?: string
 export default function RelatedProducts({
   currentProductId,
   currentProductSlug,
+  categorySlug,
 }: RelatedProductsProps) {
   const router = useRouter();
   const { colors } = useAppTheme();
@@ -83,15 +70,12 @@ export default function RelatedProducts({
     async function loadRelated() {
       try {
         setLoading(true);
-        const res = await productsApi.list({ limit: 12 });
-        if (mounted && res?.items) {
-          const filtered = res.items.filter(
-            (p) =>
-              p.id !== currentProductId &&
-              p.slug !== currentProductSlug
-          );
-          setProducts(filtered);
-        }
+        // Same product type first; the newest styles fill in if it is small.
+        const others = (items: CardProduct[]) =>
+          items.filter((p) => p.id !== currentProductId && p.slug !== currentProductSlug);
+        const near = categorySlug ? others((await productsApi.list({ category: categorySlug, limit: 12 })).items) : [];
+        const rest = near.length >= 4 ? [] : others((await productsApi.list({ sort: 'newest', limit: 12 })).items);
+        if (mounted) setProducts([...near, ...rest.filter((p) => !near.some((n) => n.id === p.id))].slice(0, 12));
       } catch (e) {
         console.warn('Could not load related products:', e);
       } finally {
@@ -102,7 +86,7 @@ export default function RelatedProducts({
     return () => {
       mounted = false;
     };
-  }, [currentProductId, currentProductSlug]);
+  }, [currentProductId, currentProductSlug, categorySlug]);
 
   if (!loading && products.length === 0) return null;
 
@@ -126,7 +110,7 @@ export default function RelatedProducts({
             >
               {/* Image Wrap */}
               <View style={[styles.imgWrap, { backgroundColor: colors.surface.muted }]}>
-                <ProductCardImage imageUrl={item.image} slug={item.slug} />
+                <ProductCardImage imageUrl={item.image} />
 
                 {/* Tag / Badge */}
                 {item.tag && (

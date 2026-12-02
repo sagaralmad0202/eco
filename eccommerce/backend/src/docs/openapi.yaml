@@ -125,16 +125,127 @@ paths:
           example: women-tops-shirts
         - in: query
           name: categories
-          description: Comma-separated category slugs. Returns the union of their subtrees. Takes precedence over category.
+          description: Comma-separated category slugs. Returns the union of their subtrees. Takes precedence over category. "sport" opens both Activewear categories.
+          schema:
+            type: string
+        - in: query
+          name: department
+          description: Comma-separated department slugs (women, men, kids).
+          schema:
+            type: string
+        - in: query
+          name: collection
+          description: new-arrivals (first published in the last 60 days), sale (a variant priced below its MRP), festive, wedding, office-wear, maternity.
+          schema:
+            type: string
+        - in: query
+          name: colors
+          description: Comma-separated colour family ids (see GET /products/facets). Matches a variant's dominant or secondary family.
+          schema:
+            type: string
+          example: "navy,black"
+        - in: query
+          name: sizes
+          description: Comma-separated sizes as SYSTEM:LABEL for an exact match within a size system, or a bare label matched exactly in any system. Never a substring match.
+          schema:
+            type: string
+          example: "ALPHA:M,WAIST_INSEAM:W32/L30"
+        - in: query
+          name: waist
+          description: Comma-separated waist sizes in inches.
+          schema:
+            type: string
+        - in: query
+          name: inseam
+          description: Comma-separated inseam lengths in inches.
+          schema:
+            type: string
+        - in: query
+          name: brands
+          description: Comma-separated brand names.
+          schema:
+            type: string
+        - in: query
+          name: fabrics
+          description: Comma-separated fabric types.
+          schema:
+            type: string
+        - in: query
+          name: patterns
+          description: Comma-separated patterns.
+          schema:
+            type: string
+        - in: query
+          name: occasions
+          description: Comma-separated occasions.
+          schema:
+            type: string
+        - in: query
+          name: minPrice
+          description: Lowest selling price in rupees, inclusive. No default bound.
+          schema:
+            type: number
+        - in: query
+          name: maxPrice
+          description: Highest selling price in rupees, inclusive. No default bound.
+          schema:
+            type: number
+        - in: query
+          name: minDiscount
+          description: Minimum saving in percent, from the same variant's MRP and selling price.
+          schema:
+            type: integer
+        - in: query
+          name: inStock
+          description: true to require a purchasable variant.
+          schema:
+            type: boolean
+        - in: query
+          name: sort
+          description: Defaults to relevance when searching, otherwise newest. Price sorts use each style's lowest matching variant price across the whole result before paging.
+          schema:
+            type: string
+            enum: [relevance, newest, oldest, price_asc, price_desc, discount_desc, name_asc, name_desc]
+      description: >
+        Values within one filter are OR'd and different filters are AND'd. Size, colour, price, stock and
+        discount must all match the same variant (SKU). Each style is counted once. When the request names a
+        retired range, the response carries a `notice` explaining it.
+      responses:
+        "200":
+          description: Paginated product list
+  /products/facets:
+    get:
+      summary: Filter options and counts for a product query
+      description: >
+        Takes the same query parameters as GET /products. Returns distinct style counts for every category,
+        size (grouped by size system), waist, inseam, colour family, price bucket, discount threshold, brand,
+        fabric, pattern and occasion. Each facet's counts apply every other selected filter, and only values
+        present in the matching assortment are returned.
+      tags:
+        - Products
+      responses:
+        "200":
+          description: Facets
+  /products/categories/{slug}:
+    get:
+      summary: One category, or why a retired range has gone
+      tags:
+        - Products
+      parameters:
+        - in: path
+          name: slug
+          required: true
           schema:
             type: string
       responses:
         "200":
-          description: Paginated product list
+          description: The category with status active, a retired range with status retired and a message, or an alias with the slugs it opens.
+        "404":
+          description: Unknown category
   /products/categories:
     get:
       summary: Browse the clothing departments, categories and product types
-      description: Returns the active catalogue tree. Each node includes a distinct active product count for its whole subtree. Use a node's slug as the category filter on GET /products.
+      description: Returns the active catalogue tree, leaving out nodes with no active styles. Each node includes a distinct active style count for its whole subtree. Use a node's slug as the category filter on GET /products.
       tags:
         - Products
       responses:
@@ -164,9 +275,11 @@ paths:
             type: string
       responses:
         "200":
-          description: Product details
+          description: Product details, including `options` (colour swatches and sizes per size system, each with availability) and structured size and colour on every variant.
         "404":
           description: Product not found
+        "410":
+          description: The style was retired from sale. The error details carry `shopPath` for a route back to clothing.
   /cart:
     get:
       summary: Get current user cart
