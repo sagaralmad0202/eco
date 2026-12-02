@@ -13,6 +13,7 @@ export default function SortDropdown({
   selected = "Newest",
   onChange,
   openAbove = false,
+  options = SORT_OPTIONS,
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [internalSelected, setInternalSelected] = useState(selected);
@@ -108,7 +109,7 @@ export default function SortDropdown({
             openAbove ? "bottom-full mb-2" : "top-full mt-2"
           }`}
         >
-          {SORT_OPTIONS.map((option) => (
+          {options.map((option) => (
             <button
               key={option}
               type="button"

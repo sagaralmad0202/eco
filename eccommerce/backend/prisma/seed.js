@@ -1,59 +1,18 @@
-// Seed script — populates database with real e-commerce products & 5 gallery images per product
+// Seed script — the clothing catalogue (requirement.md): the department tree,
+// the legacy garments and Women → Tops & Shirts. Bags, fragrance and other
+// retired ranges are no longer seeded.
 // Run with: npm run db:seed
 
 require("dotenv").config();
 const { PrismaClient } = require("@prisma/client");
 const bcrypt = require("bcryptjs");
-const { BAG_PRODUCTS } = require("../scripts/seedBags");
 const { seedWomenTops } = require("../scripts/seedWomenTops");
+const { migrateClothingCatalogue } = require("../scripts/migrateClothingCatalogue");
+const { LEGACY_RECLASSIFICATION } = require("../src/config/catalogue.constants");
 
 const prisma = new PrismaClient();
 
 const PRODUCTS_DATA = [
-  {
-    name: "Leather Tote Bag",
-    slug: "leather-tote-bag",
-    description:
-      "Premium handcrafted leather tote bag with spacious interior compartment.",
-    brand: "Ciseco",
-    categorySlug: "bags",
-    categoryName: "Bags",
-    price: "85.00",
-    isFeatured: true,
-    mainImage:
-      "https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p1.webp",
-    images: [
-      {
-        url: "https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p1.webp",
-        alt: "Leather Tote Bag Front",
-        position: 0,
-      },
-      {
-        url: "https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p1-2.webp",
-        alt: "Leather Tote Bag Side",
-        position: 1,
-      },
-      {
-        url: "https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p1-3.webp",
-        alt: "Leather Tote Bag Detail",
-        position: 2,
-      },
-    ],
-    variants: [
-      {
-        sku: "LTB-PNK-STD",
-        title: "Pink Yarrow / One Size",
-        price: "85.00",
-        stock: 25,
-      },
-      {
-        sku: "LTB-BLK-STD",
-        title: "Black / One Size",
-        price: "85.00",
-        stock: 15,
-      },
-    ],
-  },
   {
     name: "Silk Midi Dress",
     slug: "silk-midi-dress",
@@ -269,133 +228,11 @@ const PRODUCTS_DATA = [
       { sku: "VVT-RED-L", title: "Wine Red / L", price: "55.00", stock: 15 },
     ],
   },
-  {
-    name: "Sunrise On The Red Sand Dunes",
-    slug: "sunrise-on-the-red-sand-dunes",
-    description:
-      "A warm and spicy eau de parfum blending ginger, mandarin, and amber notes for an intoxicating scent trail.",
-    brand: "Zara",
-    categorySlug: "fragrance",
-    categoryName: "Fragrance",
-    price: "180.00",
-    isFeatured: true,
-    mainImage: "https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p7.webp",
-    images: [
-      {
-        url: "https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p7.webp",
-        alt: "Sunrise On The Red Sand Dunes Front",
-        position: 0,
-      },
-      {
-        url: "https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p7-1.webp",
-        alt: "Sunrise On The Red Sand Dunes Angle",
-        position: 1,
-      },
-      {
-        url: "https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p7-2.webp",
-        alt: "Sunrise On The Red Sand Dunes Detail",
-        position: 2,
-      },
-      {
-        url: "https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p7-3.webp",
-        alt: "Sunrise On The Red Sand Dunes Back",
-        position: 3,
-      },
-    ],
-    variants: [
-      { sku: "SRD-100-EDP", title: "100ml / EDP", price: "180.00", stock: 20 },
-    ],
-  },
-  {
-    name: "Zara Lisboa & Seoul",
-    slug: "zara-lisboa-seoul",
-    description:
-      "A fresh, citrusy, and vibrant eau de toilette set featuring energizing citrus, floral water, and cedar wood.",
-    brand: "Zara",
-    categorySlug: "fragrance",
-    categoryName: "Fragrance",
-    price: "45.00",
-    isFeatured: true,
-    mainImage: "https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p8.webp",
-    images: [
-      {
-        url: "https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p8.webp",
-        alt: "Zara Lisboa & Seoul Front",
-        position: 0,
-      },
-      {
-        url: "https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p8-1.webp",
-        alt: "Zara Lisboa & Seoul Collar",
-        position: 1,
-      },
-      {
-        url: "https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p8-2.webp",
-        alt: "Zara Lisboa & Seoul Fabric",
-        position: 2,
-      },
-      {
-        url: "https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p8-3.webp",
-        alt: "Zara Lisboa & Seoul Model",
-        position: 3,
-      },
-    ],
-    variants: [
-      { sku: "ZLS-SET-100", title: "2x 100ml / EDT", price: "45.00", stock: 35 },
-    ],
-  },
-  {
-    name: "Zara Lisboa EDT",
-    slug: "zara-lisboa-edt",
-    description:
-      "A fresh and vibrant eau de toilette inspired by the streets of Lisbon.",
-    brand: "Zara",
-    categorySlug: "fragrance",
-    categoryName: "Fragrance",
-    price: "45.00",
-    isFeatured: true,
-    mainImage:
-      "https://images.unsplash.com/photo-1547887537-6158d64c35b3?w=800",
-    images: [
-      {
-        url: "https://images.unsplash.com/photo-1547887537-6158d64c35b3?w=800",
-        alt: "Zara Lisboa Main",
-        position: 0,
-      },
-      {
-        url: "https://images.unsplash.com/photo-1547887537-6158d64c35b3?w=800",
-        alt: "Zara Lisboa Twin Pack",
-        position: 1,
-      },
-      {
-        url: "https://images.unsplash.com/photo-1547887537-6158d64c35b3?w=800",
-        alt: "Zara Lisboa Bottle Detail",
-        position: 2,
-      },
-      {
-        url: "https://images.unsplash.com/photo-1616949755610-8c9bbc08f138?w=800",
-        alt: "Zara Lisboa Box",
-        position: 3,
-      },
-      {
-        url: "https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?w=800",
-        alt: "Zara Lisboa Display",
-        position: 4,
-      },
-    ],
-    variants: [
-      { sku: "ZLS-EDT-100", title: "100ml / EDT", price: "45.00", stock: 40 },
-    ],
-  },
-  ...BAG_PRODUCTS.map((b) => ({
-    ...b,
-    categorySlug: "bags",
-    categoryName: "Bags",
-  })),
 ];
 
 async function main() {
   console.log(
-    "Seeding database with products and 5 gallery images per product...",
+    "Seeding the clothing catalogue...",
   );
 
   // ---------- Admin User ----------
@@ -414,29 +251,18 @@ async function main() {
   console.log(`  Admin user: ${admin.email}`);
 
   // ---------- Categories ----------
+  // The department → category → product type tree comes from
+  // src/config/catalogue.constants.js.
+  await migrateClothingCatalogue(prisma, { apply: true, log: () => {} });
   const categoryMap = {};
-  const categoryNames = [
-    { name: "Women", slug: "women" },
-    { name: "Men", slug: "men" },
-    { name: "Jackets", slug: "jackets" },
-    { name: "Bags", slug: "bags" },
-    { name: "Beauty", slug: "beauty" },
-    { name: "Fragrance", slug: "fragrance" },
-  ];
-
-  for (const cat of categoryNames) {
-    const created = await prisma.category.upsert({
-      where: { slug: cat.slug },
-      update: { name: cat.name },
-      create: { name: cat.name, slug: cat.slug },
-    });
-    categoryMap[cat.slug] = created.id;
+  for (const slug of Object.values(LEGACY_RECLASSIFICATION)) {
+    categoryMap[slug] = (await prisma.category.findUnique({ where: { slug } })).id;
   }
-  console.log("  Categories seeded: Women, Men, Jackets, Bags, Beauty, Fragrance");
+  console.log("  Categories seeded: Women, Men (Kids off until stocked)");
 
   // ---------- Products, Images & Variants ----------
   for (const p of PRODUCTS_DATA) {
-    const categoryId = categoryMap[p.categorySlug] || null;
+    const categoryId = categoryMap[LEGACY_RECLASSIFICATION[p.slug]] || null;
 
     const product = await prisma.product.upsert({
       where: { slug: p.slug },
@@ -449,6 +275,7 @@ async function main() {
         ...(categoryId ? { categoryId } : {}),
       },
       create: {
+        publishedAt: new Date(),
         name: p.name,
         slug: p.slug,
         description: p.description,
@@ -506,6 +333,8 @@ async function main() {
   }
 
   await seedWomenTops(prisma);
+  // Fill structured size/colour and stated attributes for what was seeded.
+  await migrateClothingCatalogue(prisma, { apply: true });
   console.log("Seeding complete successfully!");
 }
 

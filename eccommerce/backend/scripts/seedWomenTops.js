@@ -71,6 +71,12 @@ const styles = [
   },
 ];
 
+const fs = require("fs");
+const path = require("path");
+const { colorFamilyForShade, sizeSortKey } = require("../src/utils/catalogue");
+
+const MEDIA_DIR = path.resolve(__dirname, "../public/products/women-tops-shirts");
+
 const sizes = ["XS", "S", "M", "L", "XL"];
 
 function upsertCategory(tx, slug, name, parentId) {
@@ -89,7 +95,7 @@ async function seedWomenTops(prisma) {
 
     for (const style of styles) {
       const type = await upsertCategory(tx, `women-${style.typeSlug}`, style.type, tops.id);
-      const image = `/media/products/women-tops-shirts/${style.key}.jpg`;
+      const image = `/media/products/women-tops-shirts/${style.key}-model.jpg`;
       const data = {
         name: style.name,
         description: style.description,
@@ -99,17 +105,26 @@ async function seedWomenTops(prisma) {
       };
       const product = await tx.product.upsert({
         where: { slug: style.slug },
-        create: { slug: style.slug, ...data },
+        create: { slug: style.slug, ...data, publishedAt: new Date() },
         update: data,
         select: { id: true },
       });
 
       const views = ["front", "back", "side", "detail"];
       for (const [position, view] of views.entries()) {
-        const suffix = view === "front" ? "" : `-${view}`;
-        const url = `/media/products/women-tops-shirts/${style.key}${suffix}.jpg`;
+        const legacySuffix = view === "front" ? "" : `-${view}`;
+        const modelSuffix = view === "front" ? "-model" : `-${view}-model`;
+        const modelFile = `${style.key}${modelSuffix}.jpg`;
+        const targetFile = fs.existsSync(path.join(MEDIA_DIR, modelFile))
+          ? modelFile
+          : `${style.key}${legacySuffix}.jpg`;
+        const url = `/media/products/women-tops-shirts/${targetFile}`;
+        const legacyUrl = `/media/products/women-tops-shirts/${style.key}${legacySuffix}.jpg`;
         const existingImage = await tx.productImage.findFirst({
-          where: { productId: product.id, url },
+          where: {
+            productId: product.id,
+            OR: [{ url }, { url: legacyUrl }],
+          },
           select: { id: true },
         });
         const imageData = { url, alt: `${style.name} — ${view} view`, position };
@@ -128,6 +143,13 @@ async function seedWomenTops(prisma) {
           title: `${style.colour} / ${size}`,
           price: style.price,
           stock: 5,
+          size,
+          sizeSystem: "ALPHA",
+          sizeSort: sizeSortKey({ size, sizeSystem: "ALPHA" }),
+          colorName: style.colour,
+          // Unmapped shades stay null for the merchant to confirm.
+          colorFamily: colorFamilyForShade(style.colour).family,
+          needsReview: !colorFamilyForShade(style.colour).confident,
         })),
         skipDuplicates: true,
       });

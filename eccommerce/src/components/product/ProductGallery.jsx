@@ -31,13 +31,13 @@ export default function ProductGallery({
             href={galleryImages[0]}
             target="_blank"
             rel="noopener noreferrer"
-            title="Open image in new tab"
-            className="block relative aspect-[3/4] overflow-hidden rounded-2xl bg-neutral-100 dark:bg-neutral-800 cursor-pointer"
+            title="Open full-size image in a new tab"
+            className="block relative aspect-[3/4] overflow-hidden rounded-2xl bg-[#F4F4F4] dark:bg-neutral-800 cursor-pointer"
           >
             <img
               alt={product?.name || "Product"}
               loading="eager"
-              className="absolute inset-0 h-full w-full object-cover"
+              className="absolute inset-0 h-full w-full object-cover object-top"
               src={galleryImages[0]}
             />
           </a>
@@ -51,15 +51,20 @@ export default function ProductGallery({
               href={img}
               target="_blank"
               rel="noopener noreferrer"
-              title="Open image in new tab"
-              className="block relative aspect-[3/4] overflow-hidden rounded-2xl bg-neutral-100 dark:bg-neutral-800 cursor-pointer"
+              title={/-detail\.jpg(?:[?#]|$)/.test(img) ? "Open fabric and stitching close-up at full size" : "Open full-size image in a new tab"}
+              className="block relative aspect-[3/4] overflow-hidden rounded-2xl bg-[#F4F4F4] dark:bg-neutral-800 cursor-pointer"
             >
               <img
-                alt=""
+                alt={/-detail\.jpg(?:[?#]|$)/.test(img) ? `${product?.name || "Garment"} — fabric and stitching close-up` : `${product?.name || "Product"} — view ${idx + 2}`}
                 loading="lazy"
-                className="absolute inset-0 h-full w-full object-cover"
+                className="absolute inset-0 h-full w-full object-cover object-top"
                 src={img}
               />
+              {/-detail\.jpg(?:[?#]|$)/.test(img) && (
+                <span className="absolute bottom-3 left-3 right-3 rounded-lg bg-white/95 px-3 py-2 text-sm font-medium text-neutral-900">
+                  Fabric & stitching · Tap to enlarge
+                </span>
+              )}
             </a>
           ))}
         </div>

@@ -1,35 +1,12 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 
-const SIZES_DATA = [
-  {
-    size: "XS",
-    description: 'Chest: 32-34", Waist: 24-26"',
-    measurements: 'Chest: 32-34", Waist: 24-26"',
-  },
-  {
-    size: "S",
-    description: 'Chest: 34-36", Waist: 26-28"',
-    measurements: 'Chest: 34-36", Waist: 26-28"',
-  },
-  {
-    size: "M",
-    description: 'Chest: 38-40", Waist: 30-32"',
-    measurements: 'Chest: 38-40", Waist: 30-32"',
-  },
-  {
-    size: "L",
-    description: 'Chest: 42-44", Waist: 34-36"',
-    measurements: 'Chest: 42-44", Waist: 34-36"',
-  },
-  {
-    size: "XL",
-    description: 'Chest: 46-48", Waist: 38-40"',
-    measurements: 'Chest: 46-48", Waist: 38-40"',
-  },
-];
-
-export default function SizeChartModal({ isOpen, onClose }) {
+/**
+ * The garment's own size chart, as the merchant entered it. Callers only open
+ * this when the product has a chart; there is no generic fallback table,
+ * because generic measurements are wrong for most garments.
+ */
+export default function SizeChartModal({ isOpen, onClose, chart }) {
   // Close on ESC key and lock body scroll
   useEffect(() => {
     if (!isOpen) return;
@@ -48,7 +25,10 @@ export default function SizeChartModal({ isOpen, onClose }) {
     };
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!isOpen || !chart) return null;
+
+  const basis = chart.basis === "body" ? "Body measurements" : "Garment measurements";
+  const unit = chart.unit === "in" ? "inches" : "cm";
 
   return createPortal(
     <div className="fixed inset-0 z-[9999] overflow-y-auto">
@@ -79,7 +59,7 @@ export default function SizeChartModal({ isOpen, onClose }) {
                 Size Chart
               </h2>
               <p className="mt-2 text-pretty text-sm text-zinc-500 dark:text-zinc-400">
-                Use the chart below to find your size. If you are between sizes, we recommend sizing up.
+                {basis}, in {unit}. If you are between sizes, we recommend sizing up.
               </p>
             </div>
 
@@ -88,23 +68,23 @@ export default function SizeChartModal({ isOpen, onClose }) {
               <table className="w-full text-left">
                 <thead>
                   <tr className="border-b border-neutral-100 dark:border-neutral-800 text-sm font-medium text-neutral-500 dark:text-neutral-400">
-                    <th className="pb-4 font-medium">Size</th>
-                    <th className="pb-4 font-medium">Description</th>
-                    <th className="pb-4 font-medium">Measurements</th>
+                    <th scope="col" className="pb-4 pr-4 font-medium">Size</th>
+                    {chart.columns.map((column) => (
+                      <th key={column} scope="col" className="pb-4 pr-4 font-medium">{column}</th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800 text-sm">
-                  {SIZES_DATA.map((item) => (
-                    <tr key={item.size} className="hover:bg-neutral-50/50 dark:hover:bg-neutral-800/30 transition-colors">
-                      <td className="py-4 font-semibold text-neutral-900 dark:text-neutral-100 pr-4">
-                        {item.size}
-                      </td>
-                      <td className="py-4 text-neutral-600 dark:text-neutral-400 pr-4">
-                        {item.description}
-                      </td>
-                      <td className="py-4 text-neutral-600 dark:text-neutral-400">
-                        {item.measurements}
-                      </td>
+                  {chart.rows.map((row) => (
+                    <tr key={row.size}>
+                      <th scope="row" className="py-4 pr-4 text-left font-semibold text-neutral-900 dark:text-neutral-100">
+                        {row.size}
+                      </th>
+                      {chart.columns.map((column, i) => (
+                        <td key={column} className="py-4 pr-4 tabular-nums text-neutral-600 dark:text-neutral-400">
+                          {row.values[i] ?? "—"}
+                        </td>
+                      ))}
                     </tr>
                   ))}
                 </tbody>

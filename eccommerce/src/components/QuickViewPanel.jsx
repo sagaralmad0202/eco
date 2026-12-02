@@ -8,7 +8,7 @@ import { useCart } from "../hooks/useCart";
 import useWishlistToggle from "../hooks/useWishlistToggle";
 import { showAddedToCartToast } from "./cartToast";
 import productsApi from "../services/productsApi";
-import { toCardProduct, COLOUR_HEX } from "../utils/productAdapter";
+import { toCardProduct, swatchStyle, swatchColor } from "../utils/productAdapter";
 import { formatInr } from "../utils/currency";
 
 function parseVariant(variant) {
@@ -17,8 +17,8 @@ function parseVariant(variant) {
   return {
     id: variant.id,
     title: variant.title,
-    color: parts[0]?.trim() || "",
-    size: parts.length > 1 ? parts[parts.length - 1].trim() : "",
+    color: variant.colorName || parts[0]?.trim() || "",
+    size: variant.size || (parts.length > 1 ? parts[parts.length - 1].trim() : ""),
     price: variant.price,
     stock: variant.stock ?? 0,
     inStock: variant.inStock ?? (variant.stock ?? 0) > 0,
@@ -60,10 +60,12 @@ const formatColorName = (name) => {
   return str.charAt(0).toUpperCase() + str.slice(1);
 };
 
-const swatchFor = (name) => {
+// The merchant's shade name -> its swatch, from the product's colour options.
+const swatchFor = (name, options = []) => {
   const str = String(name).trim();
-  if (str.startsWith("#")) return str;
-  return COLOUR_HEX[str.toLowerCase()] ?? SWATCH_FALLBACK;
+  if (str.startsWith("#")) return { backgroundColor: str };
+  const option = options.find((o) => o.name === str);
+  return option ? swatchStyle(swatchColor(option)) : { backgroundColor: SWATCH_FALLBACK };
 };
 
 function QuickViewSkeleton() {
@@ -271,9 +273,6 @@ function QuickViewContent({ product, onClose }) {
     if (Array.isArray(view?.sizes) && view.sizes.length > 0) {
       return view.sizes;
     }
-    if (view?.sizes !== false && !view?.isFragrance && !view?.isAccessory) {
-      return ["S", "M", "L", "XL"];
-    }
     return [];
   }, [variants, selectedColor, view]);
 
@@ -411,12 +410,12 @@ function QuickViewContent({ product, onClose }) {
                   <div className="w-full lg:w-[50%]">
                     {/* Main image */}
                     <div className="relative">
-                      <div className="aspect-square">
+                      <div className="aspect-[3/4]">
                         {galleryImages[0] ? (
                           <img
                             src={galleryImages[0]}
                             alt={view.name}
-                            className="h-full w-full rounded-xl object-cover object-center"
+                            className="h-full w-full rounded-xl object-cover object-top"
                           />
                         ) : (
                           <div className="h-full w-full rounded-xl bg-neutral-100 dark:bg-neutral-700" />
@@ -457,7 +456,7 @@ function QuickViewContent({ product, onClose }) {
                             <img
                               src={url}
                               alt={`${view.name} view ${idx + 2}`}
-                              className="h-full w-full rounded-xl object-cover"
+                              className="h-full w-full rounded-xl object-cover object-top"
                             />
                           </div>
                         ))}
@@ -597,7 +596,7 @@ function QuickViewContent({ product, onClose }) {
                                           : "ring-1 ring-transparent hover:ring-neutral-200 dark:hover:ring-neutral-700"
                                       }`}
                                       style={{
-                                        backgroundColor: swatchFor(name),
+                                        ...swatchFor(name, view?.colorOptions),
                                         border: "none",
                                         cursor: "pointer",
                                         padding: 0,
@@ -622,14 +621,14 @@ function QuickViewContent({ product, onClose }) {
                                   }}
                                 >
                                   <label>Size</label>
-                                  <button
+                                  {view?.sizeChart && <button
                                     type="button"
                                     onClick={() => setSizeChartOpen(true)}
                                     className="cursor-pointer text-primary-600 hover:text-primary-500 font-medium focus:outline-none"
                                     style={{ color: "#0284c7", margin: 0 }}
                                   >
                                     See sizing chart
-                                  </button>
+                                  </button>}
                                 </div>
                                 <div className="mt-2.5 grid grid-cols-5 gap-2 sm:grid-cols-7">
                                   {sizesForColor.map((size) => {
@@ -1003,10 +1002,11 @@ function QuickViewContent({ product, onClose }) {
       </div>
 
       {/* Size Chart Modal */}
-      {showSizes && (
+      {showSizes && view?.sizeChart && (
         <SizeChartModal
           isOpen={sizeChartOpen}
           onClose={() => setSizeChartOpen(false)}
+          chart={view.sizeChart}
         />
       )}
     </>

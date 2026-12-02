@@ -1,166 +1,131 @@
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import SizeChartModal from "./SizeChartModal";
+import { swatchColor, swatchStyle } from "../../utils/productAdapter";
 
-export const DEFAULT_COLORS = [
-  { name: "Black", value: "#000000" },
-  { name: "Brown", value: "#7B4214" },
-  { name: "Beige", value: "#D1C9C1" },
-  { name: "Peach", value: "#f7e3d4" },
-];
-
-export const DEFAULT_SIZES = ["S", "M", "L", "XL"];
-
+/**
+ * Colour and size pickers for a garment, from the backend's structured
+ * options. Colours are the merchant's shade names; sizes are grouped by size
+ * system (Size, Waist, UK dress size...). A size that exists but is sold out
+ * in the chosen colour stays visible and is disabled, so shoppers can see the
+ * full run; a size the colour doesn't come in at all is left out.
+ *
+ * Controlled: the parent owns `selectedColor` and `selectedSize` (names).
+ */
 export default function ProductVariants({
   product,
-  selectedColor: propSelectedColor,
+  selectedColor,
   onColorChange,
-  selectedSize: propSelectedSize,
+  selectedSize,
   onSizeChange,
 }) {
-  const [internalColor, setInternalColor] = useState(0);
-  const [internalSize, setInternalSize] = useState(0);
   const [sizeChartOpen, setSizeChartOpen] = useState(false);
 
-  const selectedColor = propSelectedColor !== undefined ? propSelectedColor : internalColor;
-  const selectedSize = propSelectedSize !== undefined ? propSelectedSize : internalSize;
+  const variants = (product?.variants ?? []).filter((v) => v.isActive !== false);
+  const colours = product?.colorOptions ?? [];
+  const groups = product?.sizeGroups ?? [];
 
-  const variants = Array.isArray(product?.variants) ? product.variants : [];
+  const inColour = (v) => !selectedColor || !v.colorName || v.colorName === selectedColor;
+  const sizeExists = (size) => variants.some((v) => inColour(v) && v.size === size);
+  const sizeBuyable = (size) =>
+    variants.some((v) => inColour(v) && v.size === size && (v.inStock ?? v.stock > 0));
 
-  const availableSizes = useMemo(() => {
-    if (product?.sizes && product.sizes.length > 0) return product.sizes;
-    if (variants.length > 0) {
-      const extracted = variants.map((v) => {
-        const parts = String(v.title ?? "").split("/");
-        return parts.length > 1 ? parts[parts.length - 1].trim() : parts[0].trim();
-      });
-      const unique = Array.from(new Set(extracted)).filter(Boolean);
-      if (unique.length > 0) return unique;
-    }
-    return DEFAULT_SIZES;
-  }, [product?.sizes, variants]);
-
-  const availableColors = useMemo(() => {
-    if (product?.colors && product.colors.length > 0) {
-      return product.colors.map((c, i) => ({
-        name: typeof c === "string" ? `Color ${i + 1}` : c.name || `Color ${i + 1}`,
-        value: typeof c === "string" ? c : c.value || "#000000",
-      }));
-    }
-    return DEFAULT_COLORS;
-  }, [product?.colors]);
-
-  const showSizes =
-    product?.hasSizes !== false &&
-    product?.category !== "Beauty" &&
-    product?.category !== "Fragrance" &&
-    product?.categorySlug !== "fragrance" &&
-    availableSizes.length > 0 &&
-    !(availableSizes.length === 1 && (availableSizes[0] === "One Size" || availableSizes[0] === "100ml / EDT" || availableSizes[0] === "100ml / EDP"));
-
-  const handleColorSelect = (idx) => {
-    if (onColorChange) {
-      onColorChange(idx);
-    } else {
-      setInternalColor(idx);
-    }
-  };
-
-  const handleSizeSelect = (idx) => {
-    if (onSizeChange) {
-      onSizeChange(idx);
-    } else {
-      setInternalSize(idx);
-    }
-  };
+  const sizeCount = groups.reduce((n, g) => n + g.values.length, 0);
+  const onlyOneSize = sizeCount === 1 && groups[0]?.system === "ONE_SIZE";
 
   return (
     <div className="flex flex-col gap-y-8">
-      {/* Color Selector */}
-      {availableColors.length > 1 && (
-        <div>
-          <div aria-label="Color" role="radiogroup">
-            <label className="block text-sm font-medium rtl:text-right">
-              Color
-            </label>
-            <div className="mt-2.5 flex gap-x-2.5">
-              {availableColors.map((color, idx) => (
-                <div
-                  key={color.name || idx}
+      {colours.length > 0 && (
+        <div role="radiogroup" aria-labelledby="colour-label">
+          <p id="colour-label" className="text-sm font-medium">
+            Colour
+            {selectedColor && (
+              <span className="ms-2 font-normal text-neutral-500 dark:text-neutral-400">{selectedColor}</span>
+            )}
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-2.5">
+            {colours.map((colour) => {
+              const checked = selectedColor === colour.name;
+              return (
+                <button
+                  key={colour.name}
+                  type="button"
+                  role="radio"
+                  aria-checked={checked}
+                  aria-label={colour.inStock ? colour.name : `${colour.name}, sold out`}
+                  title={colour.inStock ? colour.name : `${colour.name} — sold out`}
+                  onClick={() => onColorChange(colour.name)}
                   className={`relative size-9 cursor-pointer rounded-full ${
-                    selectedColor === idx
-                      ? "ring-2 ring-neutral-900 dark:ring-neutral-300"
-                      : ""
-                  }`}
-                  role="radio"
-                  aria-checked={selectedColor === idx}
-                  tabIndex={selectedColor === idx ? 0 : -1}
-                  onClick={() => handleColorSelect(idx)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      handleColorSelect(idx);
-                    }
-                  }}
+                    checked ? "ring-2 ring-neutral-900 ring-offset-2 dark:ring-neutral-200 dark:ring-offset-neutral-900" : ""
+                  } ${colour.inStock ? "" : "opacity-50"}`}
                 >
-                  <div
-                    className="absolute inset-0.5 z-0 overflow-hidden rounded-full bg-cover ring-1 ring-neutral-900/10 dark:ring-white/15"
-                    style={{ backgroundColor: color.value }}
+                  <span
+                    className="absolute inset-0.5 rounded-full ring-1 ring-neutral-900/10 dark:ring-white/15"
+                    style={swatchStyle(swatchColor(colour))}
                   />
-                </div>
-              ))}
-            </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* Size Selector */}
-      {showSizes && (
-        <div>
-          <div aria-label="size" role="radiogroup">
-            <div className="flex justify-between text-sm font-medium">
-              <label>Size</label>
-              <button
-                type="button"
-                onClick={() => setSizeChartOpen(true)}
-                className="cursor-pointer text-primary-600 hover:text-primary-500 font-medium focus:outline-none"
-                style={{ color: "#0284c7" }}
-              >
-                See sizing chart
-              </button>
+      {!onlyOneSize &&
+        groups.map((group) => {
+          const values = group.values.filter((v) => sizeExists(v.label));
+          if (!values.length) return null;
+          const labelId = `size-label-${group.system}`;
+          return (
+            <div key={group.system} role="radiogroup" aria-labelledby={labelId}>
+              <div className="flex justify-between text-sm font-medium">
+                <p id={labelId}>{group.system === "ALPHA" ? "Size" : group.label}</p>
+                {product?.sizeChart && (
+                  <button
+                    type="button"
+                    onClick={() => setSizeChartOpen(true)}
+                    className="cursor-pointer font-medium text-sky-600 hover:text-sky-500 focus:outline-none dark:text-sky-400"
+                  >
+                    Size chart
+                  </button>
+                )}
+              </div>
+              <div className="mt-2.5 grid grid-cols-4 gap-2 sm:grid-cols-6">
+                {values.map(({ label }) => {
+                  const buyable = sizeBuyable(label);
+                  const checked = selectedSize === label;
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      role="radio"
+                      aria-checked={checked}
+                      aria-disabled={!buyable}
+                      aria-label={buyable ? label : `${label}, sold out`}
+                      title={buyable ? label : `${label} — sold out`}
+                      onClick={() => buyable && onSizeChange(label)}
+                      className={`relative flex h-10 items-center justify-center rounded-lg px-1 text-sm font-medium select-none sm:h-11 ${
+                        buyable
+                          ? "cursor-pointer text-neutral-900 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-700"
+                          : "cursor-not-allowed text-neutral-400 line-through dark:text-neutral-500"
+                      } ${
+                        checked
+                          ? "ring-2 ring-neutral-900 dark:ring-neutral-200"
+                          : "ring-1 ring-neutral-200 dark:ring-neutral-600"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="mt-2.5 grid grid-cols-5 gap-2 sm:grid-cols-7">
-              {availableSizes.map((size, idx) => (
-                <div
-                  key={size}
-                  className={`relative flex h-10 items-center justify-center overflow-hidden rounded-lg text-sm font-medium text-neutral-900 uppercase select-none hover:bg-neutral-50 sm:h-11 dark:text-neutral-200 dark:hover:bg-neutral-700 ${
-                    selectedSize === idx
-                      ? "ring-2 ring-neutral-900 dark:ring-neutral-200"
-                      : "ring-1 ring-neutral-200 dark:ring-neutral-500"
-                  }`}
-                  role="radio"
-                  aria-checked={selectedSize === idx}
-                  tabIndex={selectedSize === idx ? 0 : -1}
-                  onClick={() => handleSizeSelect(idx)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      handleSizeSelect(idx);
-                    }
-                  }}
-                >
-                  {size}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+          );
+        })}
 
-      {/* Size Chart Modal */}
-      {showSizes && (
+      {product?.sizeChart && (
         <SizeChartModal
           isOpen={sizeChartOpen}
           onClose={() => setSizeChartOpen(false)}
+          chart={product.sizeChart}
         />
       )}
     </div>

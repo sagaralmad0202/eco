@@ -4,6 +4,7 @@ import SideCart from "../SideCart";
 import { useCart } from "../../hooks/useCart";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { logoutUser, selectLogoutLoading, selectUser } from "../../redux/slices/authSlice";
+import { fetchCategories, selectCategoriesRail } from "../../redux/slices/productsSlice";
 import profileImage from "../../assets/profile image.webp";
 
 export default function Header({ height = "80px" }) {
@@ -23,6 +24,23 @@ export default function Header({ height = "80px" }) {
   });
   const searchInputRef = useRef(null);
   const accountRef = useRef(null);
+  const categoriesRail = useAppSelector(selectCategoriesRail);
+  const departments = categoriesRail.items ?? [];
+  const [openDepartment, setOpenDepartment] = useState(null);
+
+  // Departments and their categories drive the menus.
+  useEffect(() => {
+    if (categoriesRail.status === "idle") dispatch(fetchCategories());
+  }, [dispatch, categoriesRail.status]);
+
+  const submitSearch = (event) => {
+    event.preventDefault();
+    const term = new FormData(event.currentTarget).get("q")?.toString().trim();
+    if (!term) return;
+    setIsSearchOpen(false);
+    setIsMobileMenuOpen(false);
+    navigate(`/shop?search=${encodeURIComponent(term)}`);
+  };
 
   useEffect(() => {
     if (theme === "dark") {
@@ -230,27 +248,78 @@ export default function Header({ height = "80px" }) {
             <li className="relative menu-item flex h-[80px] items-center">
               <Link
                 className="flex items-center self-center rounded-full px-4 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 dark:text-white dark:hover:bg-neutral-800 lg:text-[15px] xl:px-5"
-                to="/shop"
+                to="/shop?collection=new-arrivals"
               >
-                Shop
+                New in
               </Link>
             </li>
-            <li className="relative menu-item flex h-[80px] items-center">
-              <Link
-                className="flex items-center self-center rounded-full px-4 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 dark:text-white dark:hover:bg-neutral-800 lg:text-[15px] xl:px-5"
-                to="/shop"
+            {departments.map((dept) => (
+              <li
+                key={dept.slug}
+                className="menu-item flex h-[80px] items-center"
+                onMouseEnter={() => setOpenDepartment(dept.slug)}
+                onMouseLeave={() => setOpenDepartment(null)}
+                onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpenDepartment(null); }}
+                onKeyDown={(e) => { if (e.key === "Escape") setOpenDepartment(null); }}
               >
-                Beauty
-              </Link>
-            </li>
-            <li className="relative menu-item flex h-[80px] items-center">
-              <Link
-                className="flex items-center self-center rounded-full px-4 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 lg:text-[15px] xl:px-5"
-                to="/shop"
-              >
-                Sport
-              </Link>
-            </li>
+                <Link
+                  className="flex items-center gap-1 self-center rounded-full px-4 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 dark:text-white dark:hover:bg-neutral-800 lg:text-[15px] xl:px-5"
+                  to={`/shop?category=${dept.slug}`}
+                  aria-haspopup="true"
+                  aria-expanded={openDepartment === dept.slug}
+                  onFocus={() => setOpenDepartment(dept.slug)}
+                  onClick={() => setOpenDepartment(null)}
+                >
+                  {dept.name}
+                  <svg viewBox="0 0 20 20" fill="currentColor" className={`size-4 text-neutral-400 transition-transform ${openDepartment === dept.slug ? "rotate-180" : ""}`} aria-hidden="true">
+                    <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
+                  </svg>
+                </Link>
+                {openDepartment === dept.slug && dept.children?.length > 0 && (
+                  <div
+                    className="absolute top-full left-1/2 z-40 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl border border-neutral-200 bg-white p-7 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
+                    style={{ width: `${Math.min(dept.children.length, 4) * 13 + 3.5}rem` }}
+                  >
+                    <div
+                      className="grid gap-x-8 gap-y-7"
+                      style={{ gridTemplateColumns: `repeat(${Math.min(dept.children.length, 4)}, minmax(0, 1fr))` }}
+                    >
+                      {dept.children.map((cat) => (
+                        <div key={cat.slug}>
+                          <Link
+                            to={`/shop?category=${cat.slug}`}
+                            onClick={() => setOpenDepartment(null)}
+                            className="text-sm font-semibold text-neutral-900 hover:underline dark:text-white"
+                          >
+                            {cat.name}
+                          </Link>
+                          <ul className="mt-3 space-y-2">
+                            {(cat.children ?? []).map((type) => (
+                              <li key={type.slug}>
+                                <Link
+                                  to={`/shop?category=${type.slug}`}
+                                  onClick={() => setOpenDepartment(null)}
+                                  className="text-sm text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
+                                >
+                                  {type.name}
+                                </Link>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                    <Link
+                      to={`/shop?category=${dept.slug}`}
+                      onClick={() => setOpenDepartment(null)}
+                      className="mt-6 inline-block text-sm font-medium text-neutral-900 underline underline-offset-4 dark:text-white"
+                    >
+                      Shop all {dept.name.toLowerCase()}
+                    </Link>
+                  </div>
+                )}
+              </li>
+            ))}
           </ul>
         </div>
 
@@ -682,7 +751,7 @@ export default function Header({ height = "80px" }) {
               </div>
 
               <div className="mt-5">
-                <form action="#" method="POST" className="flex-1 text-neutral-900 dark:text-neutral-200">
+                <form role="search" onSubmit={submitSearch} className="flex-1 text-neutral-900 dark:text-neutral-200">
                   <div className="flex h-full items-center gap-x-2.5 rounded-xl bg-neutral-50 px-3 py-3 dark:bg-neutral-800">
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" color="currentColor" className="stroke-[1.5]" stroke="currentColor">
                       <path d="M17 17L21 21" strokeLinecap="round" strokeLinejoin="round" />
@@ -690,8 +759,9 @@ export default function Header({ height = "80px" }) {
                     </svg>
                     <input
                       type="search"
-
-                      placeholder="Type and press enter"
+                      name="q"
+                      aria-label="Search clothing"
+                      placeholder="Search clothing"
                       className="w-full border-none bg-transparent text-sm placeholder:text-sm placeholder:leading-5 focus:ring-0 focus:outline-hidden"
                       style={{ fontFamily: "Poppins, 'Poppins Fallback'" }}
                     />
@@ -710,32 +780,48 @@ export default function Header({ height = "80px" }) {
                       HOME
                     </a>
                   </li>
-                  <li className="text-neutral-900 dark:text-white" data-headlessui-state>
+                  <li className="text-neutral-900 dark:text-white">
+                    <Link
+                      to="/shop?collection=new-arrivals"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="flex w-full cursor-pointer rounded-lg px-3 py-2 text-start text-sm font-medium tracking-wide uppercase hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                    >
+                      NEW IN
+                    </Link>
+                  </li>
+                  {departments.map((dept) => (
+                    <li key={dept.slug} className="text-neutral-900 dark:text-white">
+                      <Link
+                        to={`/shop?category=${dept.slug}`}
+                        onClick={() => setIsMobileMenuOpen(false)}
+                        className="flex w-full cursor-pointer rounded-lg px-3 py-2 text-start text-sm font-medium tracking-wide uppercase hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                      >
+                        {dept.name}
+                      </Link>
+                      <ul className="mt-1 mb-2 ms-3 border-s border-neutral-200 ps-2 dark:border-neutral-800">
+                        {(dept.children ?? []).map((cat) => (
+                          <li key={cat.slug}>
+                            <Link
+                              to={`/shop?category=${cat.slug}`}
+                              onClick={() => setIsMobileMenuOpen(false)}
+                              className="flex w-full rounded-lg px-3 py-2 text-sm text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                            >
+                              {cat.name}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  ))}
+                  <li className="text-neutral-900 dark:text-white">
                     <Link
                       to="/shop"
                       onClick={() => setIsMobileMenuOpen(false)}
                       className="flex w-full cursor-pointer rounded-lg px-3 py-2 text-start text-sm font-medium tracking-wide uppercase hover:bg-neutral-100 dark:hover:bg-neutral-800"
                     >
-                      SHOP
+                      SHOP ALL
                     </Link>
                   </li>
-                  <li className="text-neutral-900 dark:text-white" data-headlessui-state>
-                    <a
-                      href="/"
-                      className="flex w-full cursor-pointer rounded-lg px-3 py-2 text-start text-sm font-medium tracking-wide uppercase hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                    >
-                      BEAUTY
-                    </a>
-                  </li>
-                  <li className="text-neutral-900 dark:text-white" data-headlessui-state>
-                    <a
-                      href="/"
-                      className="flex w-full cursor-pointer rounded-lg px-3 py-2 text-start text-sm font-medium tracking-wide uppercase hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                    >
-                      SPORT
-                    </a>
-                  </li>
-
                 </ul>
               </nav>
 
@@ -754,7 +840,7 @@ export default function Header({ height = "80px" }) {
       >
         <div className="mx-auto flex w-full max-w-xl flex-col px-4 sm:px-8 py-4">
           {/* Search row */}
-          <div className="flex flex-1 items-center gap-x-1">
+          <form role="search" onSubmit={submitSearch} className="flex flex-1 items-center gap-x-1">
             <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" color="currentColor" stroke="currentColor">
               <path d="M17 17L21 21" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1"></path>
               <path d="M19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11C3 15.4183 6.58172 19 11 19C15.4183 19 19 15.4183 19 11Z" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1"></path>
@@ -763,7 +849,8 @@ export default function Header({ height = "80px" }) {
               ref={searchInputRef}
               type="text"
               name="q"
-              aria-label="Search for products"
+              aria-label="Search clothing"
+              placeholder="Search clothing"
               autoComplete="off"
               autoCorrect="off"
               autoCapitalize="off"
@@ -780,7 +867,7 @@ export default function Header({ height = "80px" }) {
                 <path d="M18 6L6.00081 17.9992M17.9992 18L6 6.00085" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1"></path>
               </svg>
             </button>
-          </div>
+          </form>
         </div>
 
 

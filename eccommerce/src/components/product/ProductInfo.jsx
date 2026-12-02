@@ -1,4 +1,6 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { Link } from "react-router-dom";
+import toast from "react-hot-toast";
 import { useCart } from "../../hooks/useCart";
 import { showAddedToCartToast } from "../cartToast";
 import ProductVariants from "./ProductVariants";
@@ -7,7 +9,7 @@ import ProductAccordion from "./ProductAccordion";
 import PolicyCards from "./PolicyCards";
 import { formatInr } from "../../utils/currency";
 
-function Breadcrumb({ productName, category = "Jackets" }) {
+function Breadcrumb({ productName, category, categorySlug }) {
   return (
     <nav
       aria-label="Breadcrumb"
@@ -16,7 +18,7 @@ function Breadcrumb({ productName, category = "Jackets" }) {
       <ol role="list" className="flex flex-wrap items-center gap-3.5">
         <li>
           <div className="flex items-center gap-3.5">
-            <a href="/">Home</a>
+            <Link to="/">Home</Link>
             <svg
               viewBox="0 0 6 20"
               aria-hidden="true"
@@ -31,7 +33,7 @@ function Breadcrumb({ productName, category = "Jackets" }) {
         </li>
         <li>
           <div className="flex items-center gap-3.5">
-            <a href="/shop">{category}</a>
+            <Link to={categorySlug ? `/shop?category=${categorySlug}` : "/shop"}>{category || "Shop"}</Link>
             <svg
               viewBox="0 0 6 20"
               aria-hidden="true"
@@ -82,46 +84,45 @@ function PriceBadge({ price, oldPrice }) {
   );
 }
 
-function RatingAndStock({ rating, reviews, inStock = true }) {
+function RatingAndStock({ rating, reviews, stockLabel, stockTone }) {
+  const tones = {
+    ok: { dot: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-400" },
+    low: { dot: "bg-amber-500", text: "text-amber-700 dark:text-amber-400" },
+    out: { dot: "bg-red-500", text: "text-red-600 dark:text-red-400" },
+  };
+  const tone = tones[stockTone] ?? tones.ok;
+  const hasReviews = Number(reviews) > 0 && Number(rating) > 0;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <a href="#reviews" className="flex items-center text-sm font-medium hover:opacity-80 transition-opacity">
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="currentColor"
-          aria-hidden="true"
-          className="size-4 text-amber-400"
-        >
-          <path
-            fillRule="evenodd"
-            d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.006 5.404.434c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.434 2.082-5.005Z"
-            clipRule="evenodd"
-          />
-        </svg>
-        <span className="ms-1.5 font-bold text-neutral-900 dark:text-neutral-100">
-          {rating && Number(rating) > 0 ? Number(rating).toFixed(1) : "4.5"}
-        </span>
-        <span className="ms-1 text-neutral-500 underline dark:text-neutral-400">
-          ({reviews || 0} {reviews === 1 ? "review" : "reviews"})
-        </span>
+        {hasReviews ? (
+          <>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="size-4 text-amber-400">
+              <path fillRule="evenodd" d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.006 5.404.434c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.434 2.082-5.005Z" clipRule="evenodd" />
+            </svg>
+            <span className="ms-1.5 font-bold text-neutral-900 dark:text-neutral-100">{Number(rating).toFixed(1)}</span>
+            <span className="ms-1 text-neutral-500 underline dark:text-neutral-400">
+              ({reviews} {Number(reviews) === 1 ? "review" : "reviews"})
+            </span>
+          </>
+        ) : (
+          <span className="text-neutral-500 underline dark:text-neutral-400">No reviews yet</span>
+        )}
       </a>
       <span className="text-neutral-300 dark:text-neutral-700">·</span>
-      <div className="flex items-center gap-1.5 text-xs font-semibold">
-        <span className={`inline-block size-2 rounded-full ${inStock ? "bg-emerald-500" : "bg-red-500"}`} />
-        <span className={inStock ? "text-emerald-700 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}>
-          {inStock ? "In Stock" : "Out of Stock"}
-        </span>
+      <div className="flex items-center gap-1.5 text-xs font-semibold" role="status">
+        <span className={`inline-block size-2 rounded-full ${tone.dot}`} />
+        <span className={tone.text}>{stockLabel}</span>
       </div>
     </div>
   );
 }
 
-function AddToCartButton({ loading }) {
+function AddToCartButton({ loading, disabled, label = "Add to cart" }) {
   return (
     <button
       type="submit"
-      disabled={loading}
+      disabled={loading || disabled}
       className={`flex-1 relative isolate inline-flex items-center justify-center gap-x-2 rounded-full border text-base/6 font-medium focus:outline-hidden border-transparent bg-zinc-900 text-white before:absolute before:inset-0 before:-z-10 before:rounded-full before:bg-zinc-900 before:shadow-sm after:absolute after:inset-0 after:-z-10 after:rounded-full hover:brightness-110 disabled:opacity-75 disabled:cursor-not-allowed transition-all px-4 py-2.5 sm:px-6 sm:py-3 sm:text-sm/6 cursor-pointer dark:bg-white dark:text-zinc-950 dark:before:hidden dark:border-white/5 ${
         loading ? "cursor-not-allowed opacity-80" : ""
       }`}
@@ -187,56 +188,91 @@ function AddToCartButton({ loading }) {
               strokeWidth="1.5"
             />
           </svg>
-          <span className="text-base/6 font-normal sm:ml-2.5">Add to cart</span>
+          <span className="text-base/6 font-normal sm:ml-2.5">{label}</span>
         </>
       )}
     </button>
   );
 }
 
-export default function ProductInfo({ product }) {
-  const {
-    name = "Product",
-    price = "0.00",
-    rating = 0,
-    reviews = 0,
-    category = "General",
-  } = product || {};
+const buyable = (v) => v.isActive !== false && (v.inStock ?? v.stock > 0);
 
+export default function ProductInfo({ product }) {
+  const { name = "Product", rating = 0, reviews = 0, category = "" } = product || {};
+
+  const variants = useMemo(
+    () => (Array.isArray(product?.variants) ? product.variants.filter((v) => v.isActive !== false) : []),
+    [product?.variants],
+  );
+
+  // Start on the first buyable variant, so the page opens on something
+  // the shopper can actually add.
+  const initial = variants.find(buyable) ?? variants[0] ?? null;
+  const [selectedColor, setSelectedColor] = useState(initial?.colorName ?? null);
+  const [selectedSize, setSelectedSize] = useState(initial?.size ?? null);
   const [quantity, setQuantity] = useState(1);
-  const [selectedColor, setSelectedColor] = useState(0);
-  const [selectedSize, setSelectedSize] = useState(0);
   const [isAdding, setIsAdding] = useState(false);
   const { addToCart } = useCart();
 
-  const variants = Array.isArray(product?.variants) ? product.variants : [];
+  useEffect(() => {
+    setSelectedColor(initial?.colorName ?? null);
+    setSelectedSize(initial?.size ?? null);
+    // Only when a different product loads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product?.id]);
 
-  const sizeNames = useMemo(() => {
-    if (product?.sizes && product.sizes.length > 0) return product.sizes;
-    if (variants.length > 0) {
-      const extracted = variants.map((v) => {
-        const parts = String(v.title ?? "").split("/");
-        return parts.length > 1 ? parts[parts.length - 1].trim() : parts[0].trim();
-      });
-      const unique = Array.from(new Set(extracted)).filter(Boolean);
-      if (unique.length > 0) return unique;
+  const matches = (v) =>
+    (!selectedColor || !v.colorName || v.colorName === selectedColor) &&
+    (!selectedSize || !v.size || v.size === selectedSize);
+  const selectedVariant = variants.find(matches) ?? null;
+
+  // Changing colour keeps the size when that colour has it in stock,
+  // otherwise moves to the colour's first buyable size.
+  const chooseColour = (colour) => {
+    setSelectedColor(colour);
+    const sameSize = variants.find((v) => v.colorName === colour && v.size === selectedSize && buyable(v));
+    if (!sameSize) {
+      const first = variants.find((v) => v.colorName === colour && buyable(v));
+      setSelectedSize(first?.size ?? null);
     }
-    return ["S", "M", "L", "XL"];
-  }, [product?.sizes, variants]);
+  };
+
+  const price = selectedVariant?.price ?? product?.price ?? "0";
+  const mrp = selectedVariant ? selectedVariant.compareAtPrice : product?.compareAtPrice;
+  const stock = selectedVariant && buyable(selectedVariant) ? Number(selectedVariant.stock) || 0 : 0;
+
+  let stockLabel = "In stock";
+  let stockTone = "ok";
+  if (!selectedVariant) {
+    stockLabel = variants.length ? "Not available in this combination" : "Out of stock";
+    stockTone = "out";
+  } else if (stock <= 0) {
+    stockLabel = "Out of stock";
+    stockTone = "out";
+  } else if (stock <= 5) {
+    stockLabel = `Only ${stock} left`;
+    stockTone = "low";
+  }
+  const canAdd = Boolean(selectedVariant && stock > 0);
 
   const handleAddToCart = async (e) => {
     e.preventDefault();
-    if (!product || isAdding) return;
-    const sizeName = sizeNames[selectedSize] || "M";
-    
+    if (!product || isAdding || !canAdd) return;
+
     setIsAdding(true);
     try {
-      const result = await addToCart(product, quantity, null, sizeName, false);
+      // Pass the chosen variant explicitly; the card-level variantId is only
+      // the listing-price variant and would ignore the shopper's choice.
+      const result = await addToCart({ ...product, variantId: selectedVariant.id }, quantity, selectedColor, selectedSize, false);
+      if (!result?.ok) {
+        toast.error(result?.error ?? "Could not add this to your cart.");
+        return;
+      }
       showAddedToCartToast({
-        product,
-        quantity: result?.totalQuantity || quantity,
-        color: "Standard",
-        size: sizeName,
+        product: { ...product, price },
+        quantity: result.totalQuantity ?? quantity,
+        color: selectedColor || "",
+        size: selectedSize || "",
       });
     } finally {
       setIsAdding(false);
@@ -247,14 +283,14 @@ export default function ProductInfo({ product }) {
     <div className="flex flex-col gap-y-10">
       {/* Header: Breadcrumb, Title, Price, Rating */}
       <div>
-        <Breadcrumb productName={name} category={category} />
+        <Breadcrumb productName={name} category={category} categorySlug={product?.categorySlug} />
         <h1 className="mt-4 text-2xl font-semibold sm:text-3xl">
           {name}
         </h1>
         <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
-          <PriceBadge price={price} oldPrice={product?.oldPrice || product?.compareAtPrice} />
+          <PriceBadge price={price} oldPrice={mrp} />
           <div className="hidden h-6 border-l border-neutral-300 sm:block dark:border-neutral-700" />
-          <RatingAndStock rating={rating} reviews={reviews} inStock={product?.inStock !== false} />
+          <RatingAndStock rating={rating} reviews={reviews} stockLabel={stockLabel} stockTone={stockTone} />
         </div>
       </div>
 
@@ -266,13 +302,13 @@ export default function ProductInfo({ product }) {
           <ProductVariants
             product={product}
             selectedColor={selectedColor}
-            onColorChange={setSelectedColor}
+            onColorChange={chooseColour}
             selectedSize={selectedSize}
             onSizeChange={setSelectedSize}
           />
           <div className="flex gap-x-3.5">
             <QuantitySelector onChange={setQuantity} />
-            <AddToCartButton loading={isAdding} />
+            <AddToCartButton loading={isAdding} disabled={!canAdd} label={canAdd ? "Add to cart" : "Unavailable"} />
           </div>
         </fieldset>
       </form>
@@ -284,7 +320,7 @@ export default function ProductInfo({ product }) {
       />
 
       {/* Accordion sections */}
-      <ProductAccordion />
+      <ProductAccordion careInstructions={product?.careInstructions} fabric={product?.fibreComposition || product?.fabric} />
 
       {/* Policy Cards - visible only on xl+ */}
       <PolicyCards className="hidden xl:block" />

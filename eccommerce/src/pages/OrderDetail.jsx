@@ -290,7 +290,7 @@ export default function OrderDetail() {
                         <img
                           src={item.imageUrl || p2Asset}
                           alt={item.productName || "Product image"}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-cover object-top"
                           onError={(e) => {
                             e.currentTarget.src = p2Asset;
                           }}

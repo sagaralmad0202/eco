@@ -266,45 +266,75 @@ model Address {
 
 // ------------------------- CATALOG -------------------------
 
-// Self-referencing tree: "Men" -> "Footwear" -> "Running Shoes"
+// Self-referencing tree: department -> category -> product type,
+// e.g. "Women" -> "Indian Wear" -> "Kurta Sets" (src/config/catalogue.constants.js).
 model Category {
-  id        String   @id @default(uuid()) @db.Uuid
-  name      String
-  slug      String   @unique
-  parentId  String?  @db.Uuid
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String    @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String    @unique
+  parentId    String?   @db.Uuid
+  isActive    Boolean   @default(true)
+  // Menu order among siblings.
+  sortOrder   Int       @default(0)
+  // Size systems (ALPHA, WAIST_INSEAM, AGE_MONTHS, ...) and garment filters
+  // (fit, rise, kurtaShape, ...) that apply to products in this category.
+  sizeSystems String[]  @default([])
+  filters     String[]  @default([])
+  // Set when a range is withdrawn from sale. The URL keeps working and
+  // explains the change instead of returning 404.
+  retiredAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
-  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
-  children Category[] @relation("CategoryTree")
+  parent   Category?        @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children Category[]       @relation("CategoryTree")
   products Product[]
+  listings ProductListing[]
 
   @@index([parentId])
   @@map("categories")
 }
 
 model Product {
-  id          String   @id @default(uuid()) @db.Uuid
+  id          String  @id @default(uuid()) @db.Uuid
   name        String
-  slug        String   @unique
+  slug        String  @unique
   description String?
   brand       String?
   image       String?
-  categoryId  String?  @db.Uuid
+  categoryId  String? @db.Uuid
   // Products are deactivated, never deleted — old orders reference them.
-  isActive    Boolean  @default(true)
+  isActive    Boolean @default(true)
   // Drives the home page's curated rails. A flag rather than "newest N" so
   // merchandising is a deliberate choice, not an accident of upload order.
-  isFeatured  Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  isFeatured  Boolean @default(false)
+
+  // Clothing attributes (requirement.md §4–§5). Vocabularies live in
+  // src/config/catalogue.constants.js. categoryId above is the style's one
+  // primary product type; `listings` add it under other departments.
+  fabric           String? // fabric type: cotton, denim, georgette, ...
+  fibreComposition String? // as labelled, e.g. "95% cotton, 5% elastane"
+  patterns         String[]  @default([])
+  occasions        String[]  @default([])
+  // Garment-specific filters keyed by Category.filters: { fit: "regular", sleeve: "short" }
+  attributes       Json      @default("{}")
+  careInstructions String?
+  // { basis: "garment" | "body", unit: "cm" | "in", columns: [...], rows: [...] }
+  sizeChart        Json?
+  // First publication drives New Arrivals; never reset on edits.
+  publishedAt      DateTime?
+  // Set when retired from sale. Old links then explain why it can't be bought.
+  retiredAt        DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   category  Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   variants  ProductVariant[]
   images    ProductImage[]
   reviews   Review[]
   wishlists Wishlist[]
+  listings  ProductListing[]
 
   @@index([categoryId])
   @@index([isActive])
@@ -325,14 +355,31 @@ model ProductVariant {
   compareAtPrice Decimal? @db.Decimal(10, 2) // for "₹2999 ~~₹3999~~"
   stock          Int      @default(0)
   isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+
+  // Structured options. Filters match these, never the title text, so "M"
+  // can't match a shade like "Emerald". The supplier's label is kept as-is.
+  size                   String? // "M", "W32/L30", "UK 10", "3-6M", "One Size"
+  sizeSystem             String? // ALPHA | WAIST | WAIST_INSEAM | CHEST | COLLAR | ...
+  sizeSort               Int? // measurement order within the system
+  waist                  Int? // inches, for bottomwear
+  inseam                 Int? // inches, for bottomwear
+  colorName              String? // merchant shade: "Emerald Green"
+  colorFamily            String? // filter family id: "green"
+  secondaryColorFamilies String[] @default([])
+  // An import couldn't map this variant's size or colour with confidence;
+  // a merchant should confirm it.
+  needsReview            Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
   cartItems  CartItem[]
   orderItems OrderItem[]
 
   @@index([productId])
+  @@index([colorFamily])
+  @@index([sizeSystem, size])
   @@map("product_variants")
 }
 
@@ -342,11 +389,27 @@ model ProductImage {
   url       String
   alt       String?
   position  Int     @default(0)
+  // The colourway this photo shows; null for photos that suit every colour.
+  colorName String?
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@index([productId])
   @@map("product_images")
+}
+
+// Extra places a style is listed besides its primary product type, so a
+// unisex hoodie appears under Women and Men with one page and one inventory.
+model ProductListing {
+  productId  String @db.Uuid
+  categoryId String @db.Uuid
+
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([productId, categoryId])
+  @@index([categoryId])
+  @@map("product_listings")
 }
 
 // ------------------------- CART -------------------------

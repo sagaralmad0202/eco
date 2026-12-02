@@ -1,8 +1,8 @@
-# Eco clothing storefront requirements
+# Eco fashion storefront requirements
 
-**Launch objective.** A shopper in India can browse a clothing department, find a garment in their size and preferred colour, see its price in rupees, and add that exact combination to the cart. This document specifies the target catalogue for the website and the catalogue rules shared with Eco’s mobile app.
+**Launch objective.** A shopper in India can browse a department, find a garment, pair of shoes, accessory, jewellery piece or beauty product in their size, shade and preferred colour, see its price in rupees, and add that exact combination to the cart. This document specifies the target catalogue for the website and the catalogue rules shared with Eco’s mobile app.
 
-**Assortment decision.** Retire Bags, Fragrance, Jewellery, Beauty, Footwear and standalone fashion accessories from sale. Keep sports clothing under Activewear. Keep garment components such as a saree blouse or a dupatta in Indian Wear. The proposed opening departments are Women and Men. Enable Kids and specialist ranges when the merchant has stock, product photos and suitable size charts. Innerwear is deferred for this launch.
+**Assortment decision.** The opening departments are Women, Men, Accessories, Footwear, Jewellery and Beauty. Bags belong to Accessories and fragrance belongs to Beauty. Keep sports clothing under Activewear. Keep garment components such as a saree blouse or a dupatta in Indian Wear. Enable Kids and specialist ranges when the merchant has stock, product photos and suitable size charts. Innerwear is deferred for this launch.
 
 ## 1. Clothing departments and categories
 
@@ -26,8 +26,35 @@ Use **department → category → product type** for browsing. For example, a sh
 | Men | Sleep & Lounge | Pyjamas, lounge sets |
 | Kids | Baby clothing | Rompers, sleepsuits, jablas, tops, leggings, clothing sets |
 | Kids | Girls, Boys and Unisex clothing | T-shirts, shirts, tops, dresses, jeans, trousers, shorts, skirts, dungarees, co-ords, Indian wear, sweaters, jackets, activewear, nightwear |
+| Accessories | Bags | Handbags, tote bags, backpacks, sling and crossbody bags, laptop bags, wallets |
+| Accessories | Eyewear | Sunglasses, blue-light glasses |
+| Accessories | Headwear | Caps, beanies, hats |
+| Accessories | Belts, scarves & more | Belts, scarves, stoles, gloves, socks, ties |
+| Footwear | Women's shoes | Sneakers, flats, heels, sandals, boots, ethnic footwear |
+| Footwear | Men's shoes | Sneakers, formal shoes, loafers, sandals, boots, ethnic footwear |
+| Footwear | Sports shoes | Running, training and walking shoes |
+| Jewellery | Fashion jewellery | Earrings, necklaces, rings, bracelets, bangles, anklets |
+| Jewellery | Ethnic jewellery | Jhumkas, maang tikkas, jewellery sets |
+| Jewellery | Watches | Analogue, digital and smart watches |
+| Beauty | Skincare | Cleansers, moisturisers, serums, sunscreen |
+| Beauty | Makeup | Face, eyes, lips, nails |
+| Beauty | Haircare | Shampoo, conditioner, hair oil, styling |
+| Beauty | Fragrance | Perfume, eau de toilette, body mist, deodorant |
 
 **Collections.** Offer New Arrivals by first publication date and Sale by an actual price reduction. Festive, Wedding, Office Wear and Maternity can gather qualifying garments from several categories. Show Bestsellers once sales data can support its ranking. Keep plus-size clothing discoverable through the regular size filter as well as any curated collection. Publish menu entries and product counts from the active catalogue.
+
+**Home page collections.** The homepage “Start exploring” section has one tab per department: Women, Men, Accessories, Footwear, Jewellery and Beauty. Its featured collection tiles open these filtered lists:
+
+| Collection tile | Opens |
+| --- | --- |
+| Accessories | Accessories department, all categories |
+| Jeans | Jeans product type in Women and Men → Jeans & Bottomwear |
+| Jackets | Jackets product type in Women and Men → Knitwear & Outerwear |
+| T-Shirts | T-shirts product type in Women → Tops & Shirts and Men → T-shirts & Shirts |
+| Shoes | Footwear department, all categories |
+| Coats | Coats product type in Women and Men → Knitwear & Outerwear |
+
+Each tile shows a product image from that collection and its live product count. Hide a tile while its collection has no stock.
 
 ## 2. Size options and charts
 
@@ -40,6 +67,9 @@ Use supplier labels and measurements for each **brand, garment type and intended
 | Jeans, trousers and shorts | Waist sizes such as 24–50 in, including odd sizes when supplied. Support combinations such as W32/L30 and W32/L32. | Waist, hip, rise and inseam. Allow short, regular and tall lengths when supplied. |
 | Brand or regional numeric dress sizes | Preserve labels such as UK 8, UK 10, EU 38 or a brand’s Indian numeric label. Show a conversion only when the brand provides one. | Bust, waist and hip against the brand’s chart |
 | Indian wear | Use alpha or labelled bust/chest sizes for kurtas, blouses and stitched sets. Separate stitched, semi-stitched, unstitched and ready-to-wear forms. | Kurta length, bottom waist/length, blouse bust and lehenga waist/length as applicable |
+| Footwear | UK/India sizes 3–12 and EU 35–46 as labelled by the brand, including half sizes when supplied. Store the size system with the label. | Foot length in cm and width (regular, wide) when supplied |
+| Rings and bangles | Ring sizes such as Indian 6–24 or US 4–12. Bangle sizes such as 2.2, 2.4, 2.6, 2.8. Adjustable pieces use One Size. | Inner diameter or circumference in mm |
+| Bags, eyewear, headwear and beauty | One Size, with volume or weight for beauty products, e.g. 50 ml, 100 ml, 30 g | Bag dimensions and capacity, lens width, and product volume or net weight |
 | Sarees, dupattas, dhotis and dress materials | Use One Size for fixed-dimension items and a length option if the shopper can choose one. Some ready-to-wear sarees have fitted waist sizes. | Actual dimensions, blouse-piece inclusion and length, or fabric length per component |
 | Baby and kids | Examples in months: newborn, 0–3, 3–6, 6–9, 9–12, 12–18, 18–24. Examples in years: 2–3, 3–4, 4–5, 5–6, 6–7, 7–8, 8–9, 9–10, 10–12, 12–14, 14–16. Accept the brand’s actual intervals. | Height in cm, chest and waist. Show weight only when provided by the supplier. |
 | Multi-piece sets | One size selector for a fixed set. If the seller fulfils mixed sizes, let the shopper select each component, e.g. M kurta and L trousers. | Separate measurements for every fitted component |
@@ -69,7 +99,7 @@ Show a named swatch and, where available, a photo of the actual fabric. Let the 
 
 | Filter | Required behaviour |
 | --- | --- |
-| Department and product type | Show Women, Men and stocked Kids ranges on mixed listings. Inside a department, show relevant groups and product types with distinct product counts. |
+| Department and product type | Show Women, Men, Accessories, Footwear, Jewellery, Beauty and stocked Kids ranges on mixed listings. Inside a department, show relevant groups and product types with distinct product counts. |
 | Size | Offer the size systems applicable to the results. Group alpha size, waist, inseam and kids’ age/height separately. Match an exact size, including its system. |
 | Colour | Allow multiple families, show names beside swatches, and use a matching colourway’s image when available. |
 | Price in ₹ | Apply to the current selling price of an eligible variant. Support open-ended minimum/maximum and inclusive custom ranges. Suggested shortcuts include under ₹500, ₹500 to under ₹1,000, ₹1,000 to under ₹2,000 and ₹2,000+. Opening Shop must include the full price range. |
@@ -93,6 +123,10 @@ Show a named swatch and, where available, a photo of the actual fabric. Let the 
 | Activewear | Activity (training, yoga, running), compression/fit, stretch, length and supplier-confirmed features such as moisture wicking |
 | Sleepwear and loungewear | Garment type, fabric, sleeve length and set contents. |
 | Kids and baby clothing | Age band, height, garment type, sleeve, fabric, pack count and fastening such as snaps or a zip |
+| Footwear | Shoe size and system, width, closure (lace-up, slip-on, strap, buckle), heel height, upper material, sole type and activity for sports shoes |
+| Bags and accessories | Bag type, size (mini, small, medium, large), material, closure, strap type, laptop fit; lens type and UV protection for eyewear |
+| Jewellery and watches | Material (gold-plated, silver, brass, oxidised), stone, finish, ring/bangle size, watch dial size, strap material and display type |
+| Beauty | Product type, skin or hair type, concern, finish, shade for makeup, volume or net weight, and ingredient claims confirmed by the supplier |
 
 **Filter interaction.** Combine values within one filter with OR and combine different filters with AND. Size, colour, price, stock and discount must all match the same SKU, even when a style has several variants. Count each style once. Compute counts across all matching products before pagination. Hide irrelevant groups, disable unavailable combinations, expose applied filters as removable chips, and offer Clear all. Preserve selections across pagination, opening a product and browser Back. Mobile web needs a filter drawer with an explicit “Show N products” action. An empty result must offer a way to remove a selection.
 
@@ -107,8 +141,8 @@ Show a named swatch and, where available, a photo of the actual fabric. Let the 
 | Per category | Department, parent, stable URL slug, label, display order, applicable size systems and filters |
 
 1. **Reclassify existing garments.** Map Silk Midi Dress to Women → Dresses & Sets → Dresses, Velvet Skirt to Women → Jeans & Bottomwear → Skirts, Cashmere Sweater to Men → Knitwear & Outerwear → Sweaters, and Linen Blazer to Men → Tailoring & Sets → Blazers. Confirm the intended department for Denim Jacket from supplier data. Keep product URLs and order references for these styles.
-2. **Retire excluded merchandise.** Deactivate affected products and categories, remove them from seed/import jobs and saleable stock feeds, and prevent stale cart or direct-link purchases. Keep historical order details, invoices and returns accessible. A retired category URL should explain the change and offer a route to Shop Clothing.
-3. **Replace discovery content.** Audit header/footer links, home tiles and banners, recommended products, Shop, Search, autocomplete, collection pages, product details and mobile/offline sample data. Replace non-clothing imagery and sample counts. “Sport” should open Activewear. Each category link must open its corresponding filtered list.
+2. **Restore accessories, footwear, jewellery and beauty.** Reactivate Bags, Fragrance, Jewellery, Beauty, Footwear and accessory products and categories that were retired. Map each into the department → category → product type table above, add them back to seed/import jobs and stock feeds, and give each the size, shade or volume options it needs. Keep the retired-category notice only for products and categories the merchant actually discontinues. Keep historical order details, invoices and returns accessible.
+3. **Replace discovery content.** Audit header/footer links, home tiles and banners, recommended products, Shop, Search, autocomplete, collection pages, product details and mobile/offline sample data. Use an image from each tile's own collection and live counts instead of sample counts. “Sport” should open Activewear and Sports shoes. Each category link must open its corresponding filtered list.
 4. **Use one catalogue for browsing and search.** Eco currently seeds six categories, uses a separate web search fixture, and matches sizes and colours against variant-title text. Store structured fields, map existing variants using supplier data and surface ambiguous mappings for merchant review. Use consistent IDs, labels and counts on desktop and mobile. The existing ₹1,000 default ceiling and page-local price sorting need to be replaced.
 
 Repository references for implementation: [catalogue seed](eccommerce/backend/prisma/seed.js), [variant model](eccommerce/backend/prisma/schema.prisma), [catalogue queries](eccommerce/backend/src/services/product.service.js), [web Shop](eccommerce/src/pages/SaleCollection.jsx), [web Search](eccommerce/src/pages/SearchPage.jsx), [native Shop](eccommerce/eco-mobile/src/app/shop.tsx).
@@ -117,7 +151,8 @@ Repository references for implementation: [catalogue seed](eccommerce/backend/pr
 
 | Shopper or merchant action | Expected result |
 | --- | --- |
-| Browse Shop, search “perfume”, follow an old bag link, then view an earlier order containing a bag | All shopping surfaces offer clothing only. The retired item cannot be purchased. The earlier order retains its original item details. |
+| Browse Shop, search “perfume”, follow an old bag link, then view an earlier order containing a bag | Perfume appears under Beauty → Fragrance and the bag opens under Accessories → Bags with its stock and price. A product the merchant discontinued cannot be purchased. The earlier order retains its original item details. |
+| Open the Shoes tile on the homepage, then the Accessories tab in Start exploring | Shoes opens the Footwear list with shoe-size filters. The Accessories tab shows its categories with live counts and matching images. |
 | Open Women → Indian Wear → Kurta Sets from the homepage, then navigate up to Indian Wear | The first list contains kurta sets only. The parent also includes its other stocked product types, and its count equals the distinct matching styles. |
 | Filter Black + M + In stock on a style stocked only in Black/S and Blue/M | The style is excluded. Replenishing Black/M makes it eligible. Selecting M never matches an item solely because its shade name contains “m”. |
 | Filter Navy + W32/L30 jeans, open a product, then return to the list | The selected colour and both measurements match one purchasable SKU. The listing retains its filters and position. |

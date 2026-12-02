@@ -1,6 +1,9 @@
-import { API_BASE_URL } from './auth-api';
 import { apiRequest } from './api-client';
 import { formatInr } from '@/utils/currency';
+
+// Catalogue API types. The backend owns the clothing catalogue (departments →
+// categories → product types, structured sizes and colour families), so the
+// app shows what it returns and never invents ratings, badges or swatches.
 
 export interface ProductVariant {
   id: string;
@@ -9,9 +12,18 @@ export interface ProductVariant {
   title: string;
   price: string;
   compareAtPrice?: string | null;
+  discountPercent?: number | null;
   stock: number;
   inStock?: boolean;
   isActive?: boolean;
+  /** The supplier's size label: "M", "W32/L30", "UK 10". */
+  size?: string | null;
+  /** ALPHA | WAIST | WAIST_INSEAM | CHEST | ... */
+  sizeSystem?: string | null;
+  /** The merchant's shade: "Emerald Green". */
+  colorName?: string | null;
+  /** Filter family id: "green". */
+  colorFamily?: string | null;
 }
 
 export interface ProductImageItem {
@@ -20,6 +32,8 @@ export interface ProductImageItem {
   url: string;
   alt?: string;
   position?: number;
+  /** The colourway this photo shows, when the merchant linked one. */
+  colorName?: string | null;
 }
 
 export interface ProductReviewItem {
@@ -36,6 +50,28 @@ export interface ProductReviewItem {
   };
 }
 
+export interface ColorOption {
+  name: string;
+  family: string | null;
+  familyLabel: string | null;
+  hex: string | null;
+  image: string | null;
+  inStock: boolean;
+}
+
+export interface SizeGroup {
+  system: string;
+  label: string;
+  values: { label: string; inStock: boolean }[];
+}
+
+export interface SizeChart {
+  basis: 'garment' | 'body';
+  unit: 'cm' | 'in';
+  columns: string[];
+  rows: { size: string; values: (number | string | null)[] }[];
+}
+
 export interface BackendProduct {
   id: string;
   name: string;
@@ -43,16 +79,25 @@ export interface BackendProduct {
   description?: string;
   brand?: string;
   image?: string;
-  images?: Array<ProductImageItem | string>;
+  images?: (ProductImageItem | string)[];
   categoryId?: string;
   category?: { id: string; name: string; slug: string } | string;
   variants?: ProductVariant[];
+  options?: { colors: ColorOption[]; sizes: SizeGroup[] };
   priceFrom?: string;
   price?: string;
   compareAtPrice?: string | null;
   isFeatured?: boolean;
   inStock?: boolean;
-  rating?: { average?: number; count?: number } | number;
+  publishedAt?: string;
+  fabric?: string | null;
+  fibreComposition?: string | null;
+  careInstructions?: string | null;
+  attributes?: Record<string, string | number | boolean | string[]>;
+  patterns?: string[];
+  occasions?: string[];
+  sizeChart?: SizeChart | null;
+  rating?: { average?: number | null; count?: number } | number;
   reviews?: ProductReviewItem[];
 }
 
@@ -64,9 +109,13 @@ export interface CardProduct {
   oldPrice?: string;
   image: string;
   images?: string[];
+  /** The product type, e.g. "Polos". */
   subtitle: string;
+  /** "−25%" when a variant is genuinely reduced; nothing otherwise. */
   tag?: string | null;
+  /** Swatch colours of the style's colourways. */
   colors: string[];
+  /** Average review rating, or '' when nobody has reviewed it yet. */
   rating: string;
   reviewsCount?: number;
   category: string;
@@ -77,298 +126,198 @@ export interface CardProduct {
   variants?: ProductVariant[];
 }
 
+/** A department, category or product type in the browse tree. */
+export interface CategoryNode {
+  id: string;
+  name: string;
+  slug: string;
+  productCount: number;
+  children: CategoryNode[];
+}
+
+/** Flat category entry used by chips and menus. */
 export interface CategoryItem {
   id: string;
   name: string;
   slug: string;
   productCount?: number;
-  emoji: string;
 }
 
-const CATEGORY_EMOJIS: Record<string, string> = {
-  all: '✨',
-  women: '👗',
-  men: '👔',
-  bags: '👜',
-  jackets: '🧥',
-  fragrance: '🌸',
-  accessories: '⌚',
-  beauty: '💄',
-  footwear: '👟',
-};
-
-export const COLOUR_HEX: Record<string, string> = {
-  black: '#111111',
-  white: '#f8f8f8',
-  cream: '#f5f0e1',
-  beige: '#f5f5dc',
-  ivory: '#fffff0',
-  grey: '#808080',
-  gray: '#808080',
-  charcoal: '#36454f',
-  navy: '#000080',
-  indigo: '#4b0082',
-  blue: '#1e40af',
-  teal: '#008080',
-  green: '#166534',
-  olive: '#808000',
-  yellow: '#eab308',
-  mustard: '#d4a017',
-  orange: '#ea580c',
-  rust: '#b7410e',
-  red: '#b91c1c',
-  wine: '#722f37',
-  maroon: '#800000',
-  pink: '#ec4899',
-  blush: '#f2c1c1',
-  purple: '#7e22ce',
-  lavender: '#e6e6fa',
-  brown: '#7c4a2d',
-  tan: '#d2b48c',
-  sienna: '#a0522d',
-  khaki: '#c3b091',
-  denim: '#4a6f8a',
-  silver: '#c0c0c0',
-  gold: '#d4af37',
-};
-
-export const PRODUCT_METADATA_MAP: Record<
-  string,
-  { colors: string[]; badge?: string | null; subtitle: string; rating?: number; reviews?: number; desc?: string }
-> = {
-  'leather-tote-bag': {
-    colors: ['#000000', '#7B4214', '#C6BDB5', '#F2D8CB'],
-    badge: 'New in',
-    subtitle: 'Pink Yarrow',
-    rating: 4.5,
-    reviews: 87,
-    desc: 'Pink Yarrow',
-  },
-  'silk-midi-dress': {
-    colors: ['#3B9668', '#9ED414', '#060A82', '#FF7E47'],
-    badge: 'Hot 🔥',
-    subtitle: 'Emerald Green',
-    rating: 4.7,
-    reviews: 95,
-    desc: 'Emerald Green',
-  },
-  'denim-jacket': {
-    colors: ['#ADD8E6', '#00008B', '#000000'],
-    badge: 'New in',
-    subtitle: 'Light Blue',
-    rating: 4.3,
-    reviews: 120,
-    desc: 'Light Blue',
-  },
-  'cashmere-sweater': {
-    colors: ['#3B474E', '#FC9FAF', '#811428'],
-    badge: null,
-    subtitle: 'Cream',
-    rating: 4.8,
-    reviews: 75,
-    desc: 'Cream',
-  },
-  'linen-blazer': {
-    colors: ['#F5F5DC', '#000080', '#808000'],
-    badge: 'New in',
-    subtitle: 'Beige',
-    rating: 4.4,
-    reviews: 60,
-    desc: 'Beige',
-  },
-  'velvet-skirt': {
-    colors: ['#722F37', '#191970', '#50C878'],
-    badge: 'Hot 🔥',
-    subtitle: 'Wine Red',
-    rating: 4.6,
-    reviews: 45,
-    desc: 'Wine Red',
-  },
-  'sunrise-on-the-red-sand-dunes': {
-    colors: ['#D4AF37', '#A0522D', '#808080'],
-    badge: 'New in',
-    subtitle: 'Eau de Parfum',
-    rating: 4.9,
-    reviews: 80,
-    desc: 'Eau de Parfum',
-  },
-  'wool-trench-coat': {
-    colors: ['#C19A6B', '#000000', '#808080'],
-    badge: 'New in',
-    subtitle: 'Eau de Parfum',
-    rating: 4.6,
-    reviews: 80,
-  },
-  'zara-lisboa-seoul': {
-    colors: ['#1E40AF', '#4B0082', '#FFFFFF'],
-    badge: null,
-    subtitle: 'Eau de Toilette',
-    rating: 4.5,
-    reviews: 110,
-    desc: 'Eau de Toilette',
-  },
-  'cotton-shirt': {
-    colors: ['#FFFFFF', '#FFB6C1', '#87CEEB'],
-    badge: null,
-    subtitle: 'Eau de Toilette',
-    rating: 4.1,
-    reviews: 110,
-  },
-  'quilted-chain-shoulder-bag': {
-    colors: ['#111111', '#D4AF37'],
-    badge: 'New in',
-    subtitle: 'Black Quilted',
-    rating: 4.7,
-    reviews: 50,
-  },
-  'designer-petite-mini-handbag': {
-    colors: ['#EC4899', '#F5F5DC'],
-    badge: 'Hot 🔥',
-    subtitle: 'Pastel Blossom',
-    rating: 4.6,
-    reviews: 42,
-  },
-  'active-utility-belt-bag': {
-    colors: ['#166534', '#111111'],
-    badge: null,
-    subtitle: 'Olive Cargo',
-    rating: 4.4,
-    reviews: 35,
-  },
-  'drawstring-leather-bucket-bag': {
-    colors: ['#7C4A2D', '#111111'],
-    badge: 'New in',
-    subtitle: 'Cognac Brown',
-    rating: 4.8,
-    reviews: 58,
-  },
-};
-
-const DEFAULT_COLORS = ['#111111', '#7B4214'];
-
-function colourFromVariantTitle(title?: string): string | null {
-  if (typeof title !== 'string') return null;
-  const name = title.split('/')[0].trim().toLowerCase();
-  return COLOUR_HEX[name] ?? null;
+export interface ListNotice {
+  type: 'retired-category';
+  slug: string;
+  name: string;
+  message: string;
+  shopPath: string;
 }
 
-function extractColorsFromVariants(variants?: ProductVariant[], defaultColors?: string[]): string[] {
-  if (defaultColors && defaultColors.length > 0) return defaultColors;
-  if (!variants || variants.length === 0) return DEFAULT_COLORS;
+export interface Pagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrev: boolean;
+}
 
-  const seen = new Set<string>();
-  for (const variant of variants) {
-    const hex = colourFromVariantTitle(variant.title);
-    if (hex) seen.add(hex);
+export interface FacetValue<T = string> {
+  value: T;
+  count: number;
+}
+
+export interface Facets {
+  total: number;
+  sizes: { system: string; label: string; group: string; values: { value: string; label: string; count: number }[] }[];
+  waists: FacetValue<number>[];
+  inseams: FacetValue<number>[];
+  colors: { id: string; label: string; hex: string | null; count: number }[];
+  price: {
+    min: number | null;
+    max: number | null;
+    buckets: { id: string; label: string; min: number; max: number | null; count: number }[];
+  };
+  inStock: number;
+  discounts: { min: number; count: number }[];
+  brands: FacetValue[];
+  fabrics: FacetValue[];
+  patterns: FacetValue[];
+  occasions: FacetValue[];
+  notice: ListNotice | null;
+}
+
+/** Query parameters understood by GET /products and GET /products/facets. */
+export type CatalogueQuery = {
+  page?: number;
+  limit?: number;
+  search?: string;
+  category?: string;
+  collection?: string;
+  colors?: string;
+  sizes?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  minDiscount?: number;
+  inStock?: boolean;
+  featured?: boolean;
+  sort?: 'relevance' | 'newest' | 'price_asc' | 'price_desc' | 'discount_desc';
+};
+
+/** Neutral swatch for a colourway whose family the merchant hasn't set. */
+const UNKNOWN_SWATCH = '#B8B8B8';
+/** Multicolour has no single hex; swatches render it as a split. */
+export const MULTICOLOUR_SWATCH = 'multicolour';
+
+function categoryOf(product: BackendProduct) {
+  if (typeof product.category === 'object' && product.category) {
+    return { name: product.category.name, slug: product.category.slug };
   }
-  return seen.size > 0 ? Array.from(seen).slice(0, 4) : DEFAULT_COLORS;
+  const name = typeof product.category === 'string' ? product.category : '';
+  return { name, slug: name.toLowerCase() };
+}
+
+export function swatchColor(option: Pick<ColorOption, 'hex' | 'family'>) {
+  if (option.family === 'multicolour') return MULTICOLOUR_SWATCH;
+  return option.hex ?? UNKNOWN_SWATCH;
+}
+
+export function ratingOf(product: Pick<BackendProduct, 'rating'>) {
+  const rating = product.rating;
+  if (typeof rating === 'object' && rating?.average) {
+    return { value: rating.average.toFixed(1), count: rating.count ?? 0 };
+  }
+  return { value: '', count: 0 };
+}
+
+function cheapestVariant(product: BackendProduct) {
+  const variants = (product.variants ?? []).filter((v) => v.isActive !== false);
+  const from = product.priceFrom ? Number(product.priceFrom) : null;
+  return (
+    variants.find((v) => from !== null && Number(v.price) === from && v.compareAtPrice) ??
+    variants.find((v) => from !== null && Number(v.price) === from) ??
+    variants[0]
+  );
 }
 
 export function adaptProduct(product: BackendProduct): CardProduct {
-  const slug = product.slug || '';
-  const meta = PRODUCT_METADATA_MAP[slug];
+  const category = categoryOf(product);
+  const cheapest = cheapestVariant(product);
+  const rawPrice = product.priceFrom ?? product.price ?? cheapest?.price ?? '0';
+  const price = Number(rawPrice);
 
-  const categoryName =
-    typeof product.category === 'object' && product.category?.name
-      ? product.category.name
-      : typeof product.category === 'string'
-      ? product.category
-      : 'General';
+  // The MRP strike-through and saving come from the same variant as the price.
+  const mrp = cheapest?.compareAtPrice ? Number(cheapest.compareAtPrice) : null;
+  const reduced = mrp !== null && mrp > price;
+  const saving = reduced && mrp ? Math.floor(((mrp - price) / mrp) * 100) : 0;
 
-  const categorySlug =
-    typeof product.category === 'object' && product.category?.slug
-      ? product.category.slug
-      : typeof product.category === 'string'
-      ? product.category.toLowerCase()
-      : 'general';
-
-  // Keep API amounts numeric; only format their display as INR.
-  const rawPrice = product.priceFrom || product.price || '85.00';
-  const numPrice = parseFloat(rawPrice);
-  const formattedPrice = formatInr(Number.isNaN(numPrice) ? rawPrice : numPrice);
-
-  // CompareAt price if available
-  let formattedOldPrice: string | undefined;
-  if (product.compareAtPrice) {
-    const numOld = parseFloat(product.compareAtPrice);
-    if (!isNaN(numOld) && numOld > numPrice) {
-      formattedOldPrice = formatInr(numOld);
-    }
+  const images: string[] = [];
+  for (const img of product.images ?? []) {
+    const url = typeof img === 'string' ? img : img?.url;
+    if (url && !images.includes(url)) images.push(url);
   }
+  const image = product.image || images[0] || '';
+  if (image && !images.includes(image)) images.unshift(image);
 
-  // Tag
-  const tag = meta?.badge ?? (product.isFeatured ? 'New in' : null);
-
-  // Rating and reviews count
-  let ratingStr = '4.5';
-  let reviewsCount = meta?.reviews ?? 50;
-
-  if (typeof product.rating === 'object' && product.rating?.average) {
-    ratingStr = product.rating.average.toFixed(1);
-    reviewsCount = product.rating.count || reviewsCount;
-  } else if (typeof product.rating === 'number' && product.rating > 0) {
-    ratingStr = product.rating.toFixed(1);
-  } else if (meta?.rating) {
-    ratingStr = meta.rating.toFixed(1);
-  }
-
-  // Extract images
-  const imagesList: string[] = [];
-  if (Array.isArray(product.images) && product.images.length > 0) {
-    product.images.forEach((img) => {
-      const u = typeof img === 'string' ? img : img?.url;
-      if (u) imagesList.push(u);
-    });
-  }
-
-  let imageUrl = product.image || '';
-  if (!imageUrl && imagesList.length > 0) {
-    imageUrl = imagesList[0];
-  }
-  if (imageUrl && !imagesList.includes(imageUrl)) {
-    imagesList.unshift(imageUrl);
-  }
-
-  const colors = meta?.colors || extractColorsFromVariants(product.variants);
+  const { value: rating, count: reviewsCount } = ratingOf(product);
 
   return {
     id: product.id,
     slug: product.slug,
     name: product.name,
-    price: formattedPrice,
-    oldPrice: formattedOldPrice,
-    image: imageUrl,
-    images: imagesList,
-    subtitle: meta?.subtitle || categoryName,
-    tag,
-    colors,
-    rating: ratingStr,
+    price: formatInr(Number.isNaN(price) ? rawPrice : price),
+    oldPrice: reduced && mrp ? formatInr(mrp) : undefined,
+    image,
+    images,
+    subtitle: category.name,
+    tag: saving > 0 ? `−${saving}%` : null,
+    colors: (product.options?.colors ?? []).map(swatchColor).slice(0, 5),
+    rating,
     reviewsCount,
-    category: categoryName,
-    categorySlug,
+    category: category.name,
+    categorySlug: category.slug,
     inStock: product.inStock ?? true,
-    description: product.description || meta?.desc || '',
-    brand: product.brand || 'Ciseco',
+    description: product.description ?? '',
+    brand: product.brand ?? 'Eco',
     variants: product.variants,
   };
 }
 
-export const productsApi = {
-  async list(params: Record<string, any> = {}): Promise<{ success: boolean; items: CardProduct[]; pagination?: any }> {
-    const query = new URLSearchParams();
-    Object.entries(params).forEach(([key, val]) => {
-      if (val !== undefined && val !== null) {
-        query.append(key, String(val));
-      }
-    });
+function toQueryString(params: Record<string, unknown>) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === '') continue;
+    query.append(key, String(value));
+  }
+  return query.toString();
+}
 
-    const endpoint = `/products?${query.toString()}`;
-    const data = await apiRequest<{ success?: boolean; items?: BackendProduct[]; pagination?: any }>(endpoint);
-    const rawItems: BackendProduct[] = data.items || [];
+/** The node with this slug and the path of nodes leading to it. */
+export function findCategoryPath(nodes: CategoryNode[], slug: string): CategoryNode[] {
+  for (const node of nodes) {
+    if (node.slug === slug) return [node];
+    const below = findCategoryPath(node.children, slug);
+    if (below.length) return [node, ...below];
+  }
+  return [];
+}
+
+export const productsApi = {
+  async list(params: CatalogueQuery = {}): Promise<{
+    success: boolean;
+    items: CardProduct[];
+    pagination?: Pagination;
+    notice?: ListNotice | null;
+  }> {
+    const data = await apiRequest<{
+      success?: boolean;
+      items?: BackendProduct[];
+      pagination?: Pagination;
+      notice?: ListNotice | null;
+    }>(`/products?${toQueryString(params)}`);
     return {
       success: data.success ?? true,
-      items: rawItems.map(adaptProduct),
+      items: (data.items ?? []).map(adaptProduct),
       pagination: data.pagination,
+      notice: data.notice ?? null,
     };
   },
 
@@ -377,28 +326,37 @@ export const productsApi = {
     return res.items;
   },
 
-  async getBySlug(slugOrId: string): Promise<{ success: boolean; data: BackendProduct }> {
-    const endpoint = `/products/${encodeURIComponent(slugOrId)}`;
-    const result = await apiRequest<{ success: boolean; data: BackendProduct }>(endpoint);
-    return result;
+  /** Filter options and counts for the same query as list(). */
+  async facets(params: CatalogueQuery = {}): Promise<Facets> {
+    const { page: _page, limit: _limit, sort: _sort, ...rest } = params;
+    const json = await apiRequest<{ success: boolean; data: Facets }>(`/products/facets?${toQueryString(rest)}`);
+    return json.data;
   },
 
+  async getBySlug(slugOrId: string): Promise<{ success: boolean; data: BackendProduct }> {
+    return apiRequest<{ success: boolean; data: BackendProduct }>(`/products/${encodeURIComponent(slugOrId)}`);
+  },
+
+  /** Departments → categories → product types, only nodes with stock. */
+  async listCategoryTree(): Promise<CategoryNode[]> {
+    const json = await apiRequest<{ success: boolean; data: CategoryNode[] }>('/products/categories');
+    const clean = (nodes: CategoryNode[]): CategoryNode[] =>
+      (nodes ?? []).map((node) => ({
+        id: node.id,
+        name: node.name,
+        slug: node.slug,
+        productCount: node.productCount ?? 0,
+        children: clean(node.children ?? []),
+      }));
+    return clean(json.data);
+  },
+
+  /** The departments as flat chips, preceded by "All". */
   async listCategories(): Promise<CategoryItem[]> {
-    const endpoint = '/products/categories';
-    const json = await apiRequest<{ success: boolean; data: any[] }>(endpoint);
-    const list = json.data || [];
-
-    const mapped = list.map((cat: any) => ({
-      id: cat.id,
-      name: cat.name,
-      slug: cat.slug,
-      productCount: cat.productCount || 0,
-      emoji: CATEGORY_EMOJIS[cat.slug?.toLowerCase()] || '🏷️',
-    }));
-
+    const tree = await this.listCategoryTree();
     return [
-      { id: 'all', name: 'All Items', slug: 'all', emoji: '✨' },
-      ...mapped,
+      { id: 'all', name: 'All', slug: 'all' },
+      ...tree.map(({ id, name, slug, productCount }) => ({ id, name, slug, productCount })),
     ];
   },
 };

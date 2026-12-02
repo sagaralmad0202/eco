@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
   View,
@@ -28,7 +28,8 @@ import { ProductCardSkeleton, Skeleton } from '@/components/ui/skeleton';
 import { PressableScale } from '@/components/ui/pressable';
 import { Touchable } from '@/components/ui/touchable';
 import { font, haptics, palette, pressScale, shape, typography, useAppTheme } from '@/theme';
-import { productsApi, CardProduct, CategoryItem } from '@/services/products-api';
+import { productsApi, type CardProduct, type CategoryNode } from '@/services/products-api';
+import { ColorDot } from '@/components/ui/color-dot';
 import {
   Card as AntCard,
   Badge as AntBadge,
@@ -41,92 +42,25 @@ const AntCardBody = AntCard.Body as React.ComponentType<
   React.PropsWithChildren<React.ComponentProps<typeof AntCard.Body>>
 >;
 
-const LOCAL_ASSETS_MAP: Record<string, any> = {
-  '1': require('@/assets/images/p1.webp'),
-  '2': require('@/assets/images/p2.webp'),
-  '3': require('@/assets/images/p3.webp'),
-  '4': require('@/assets/images/p4.webp'),
-  '5': require('@/assets/images/p5.webp'),
-  '6': require('@/assets/images/p6.webp'),
-  '7': require('@/assets/images/p7.webp'),
-  '8': require('@/assets/images/p8.webp'),
-  'leather-tote-bag': require('@/assets/images/p1.webp'),
-  'silk-midi-dress': require('@/assets/images/p2.webp'),
-  'denim-jacket': require('@/assets/images/p3.webp'),
-  'cashmere-sweater': require('@/assets/images/p4.webp'),
-  'linen-blazer': require('@/assets/images/p5.webp'),
-  'velvet-skirt': require('@/assets/images/p6.webp'),
-  'wool-trench-coat': require('@/assets/images/p7.webp'),
-  'cotton-shirt': require('@/assets/images/p8.webp'),
-  'sunrise-on-the-red-sand-dunes': require('@/assets/images/p7.webp'),
-  'zara-lisboa-seoul': require('@/assets/images/p8.webp'),
-  'quilted-chain-shoulder-bag': require('@/assets/images/p1.webp'),
-  'designer-petite-mini-handbag': require('@/assets/images/p2.webp'),
-  'active-utility-belt-bag': require('@/assets/images/p5.webp'),
-  'drawstring-leather-bucket-bag': require('@/assets/images/p3.webp'),
-};
-
-const INITIAL_NEW_ARRIVALS: CardProduct[] = [
-  { id: '1', slug: 'leather-tote-bag', name: 'Leather Tote Bag', price: '₹85.00', oldPrice: '₹99.00', image: 'https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p1.webp', subtitle: 'Pink Yarrow', tag: 'New', colors: ['#000000', '#7B4214'], rating: '4.5', category: 'Bags', categorySlug: 'bags', inStock: true },
-  { id: '2', slug: 'silk-midi-dress', name: 'Silk Midi Dress', price: '₹120.00', image: 'https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p2.webp', subtitle: 'Emerald Green', tag: 'Hot 🔥', colors: ['#3B9668', '#060A82'], rating: '4.7', category: 'Women', categorySlug: 'women', inStock: true },
-  { id: '3', slug: 'denim-jacket', name: 'Denim Jacket', price: '₹65.00', image: 'https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p3.webp', subtitle: 'Light Blue', tag: 'New', colors: ['#ADD8E6', '#000000'], rating: '4.3', category: 'Jackets', categorySlug: 'jackets', inStock: true },
-  { id: '4', slug: 'cashmere-sweater', name: 'Cashmere Sweater', price: '₹150.00', image: 'https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p4.webp', subtitle: 'Cream', colors: ['#3B474E', '#FC9FAF'], rating: '4.8', category: 'Men', categorySlug: 'men', inStock: true },
-  { id: '5', slug: 'linen-blazer', name: 'Linen Blazer', price: '₹95.00', image: 'https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p5.webp', subtitle: 'Beige', tag: 'New', colors: ['#F5DEB3', '#808080'], rating: '4.4', category: 'Men', categorySlug: 'men', inStock: true },
-  { id: '6', slug: 'velvet-skirt', name: 'Velvet Skirt', price: '₹55.00', image: 'https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p6.webp', subtitle: 'Wine Red', tag: 'Hot 🔥', colors: ['#722F37', '#191970'], rating: '4.6', category: 'Women', categorySlug: 'women', inStock: true },
-];
-
-const INITIAL_FAVORITES: CardProduct[] = [
-  { id: '1', slug: 'leather-tote-bag', name: 'Leather Tote Bag', price: '₹85.00', oldPrice: '₹99.00', image: 'https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p1.webp', subtitle: 'Pink Yarrow', tag: 'New', colors: ['#000000', '#7B4214'], rating: '4.5', category: 'Bags', categorySlug: 'bags', inStock: true },
-  { id: '2', slug: 'silk-midi-dress', name: 'Silk Midi Dress', price: '₹120.00', image: 'https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p2.webp', subtitle: 'Emerald Green', tag: 'Hot 🔥', colors: ['#3B9668', '#060A82'], rating: '4.7', category: 'Women', categorySlug: 'women', inStock: true },
-  { id: '4', slug: 'cashmere-sweater', name: 'Cashmere Sweater', price: '₹150.00', image: 'https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p4.webp', subtitle: 'Cream', colors: ['#3B474E', '#FC9FAF'], rating: '4.8', category: 'Men', categorySlug: 'men', inStock: true },
-  { id: '6', slug: 'velvet-skirt', name: 'Velvet Skirt', price: '₹55.00', image: 'https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p6.webp', subtitle: 'Wine Red', tag: 'Hot 🔥', colors: ['#722F37', '#191970'], rating: '4.6', category: 'Women', categorySlug: 'women', inStock: true },
-  { id: '7', slug: 'sunrise-on-the-red-sand-dunes', name: 'Sunrise On The Red Sand Dunes', price: '₹180.00', image: 'https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p7.webp', subtitle: 'Eau de Parfum', tag: 'New', colors: ['#D4AF37', '#A0522D'], rating: '4.9', category: 'Fragrance', categorySlug: 'fragrance', inStock: true },
-  { id: '8', slug: 'zara-lisboa-seoul', name: 'Zara Lisboa & Seoul', price: '₹45.00', image: 'https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p8.webp', subtitle: 'Eau de Toilette', colors: ['#1E40AF', '#4B0082'], rating: '4.5', category: 'Fragrance', categorySlug: 'fragrance', inStock: true },
-];
-
-const INITIAL_CATEGORIES: CategoryItem[] = [
-  { id: 'all', name: 'All Items', slug: 'all', emoji: '' },
-  { id: 'women', name: 'Women', slug: 'women', emoji: '' },
-  { id: 'men', name: 'Men', slug: 'men', emoji: '' },
-  { id: 'bags', name: 'Bags', slug: 'bags', emoji: '' },
-  { id: 'jackets', name: 'Jackets', slug: 'jackets', emoji: '' },
-  { id: 'fragrance', name: 'Fragrance', slug: 'fragrance', emoji: '' },
-  { id: 'beauty', name: 'Beauty', slug: 'beauty', emoji: '' },
-];
-
 const SPECIAL_OFFER_POINTS = [
   { id: '01', label: 'Savings combos' },
   { id: '02', label: 'Freeship' },
   { id: '03', label: 'Premium magazines' },
 ];
 
-function ProductImage({
-  imageUrl,
-  slug,
-  style,
-}: {
-  imageUrl?: string;
-  slug?: string;
-  style?: any;
-}) {
+/** Product photo; a quiet garment icon stands in while there is none or it fails. */
+function ProductImage({ imageUrl, style }: { imageUrl?: string; style?: any }) {
+  const { colors } = useAppTheme();
   const [loadError, setLoadError] = useState(false);
-  const fallback =
-    (slug && LOCAL_ASSETS_MAP[slug]) ||
-    LOCAL_ASSETS_MAP['leather-tote-bag'] ||
-    LOCAL_ASSETS_MAP['1'];
-
+  useEffect(() => setLoadError(false), [imageUrl]);
   if (!imageUrl || loadError) {
-    return <Image source={fallback} style={style} resizeMode="cover" />;
+    return (
+      <View style={[style, styles.photoFallback]} accessible={false}>
+        <Ionicons name="shirt-outline" size={28} color={colors.icon.tertiary} />
+      </View>
+    );
   }
-
-  return (
-    <FadeImage
-      source={{ uri: imageUrl }}
-      style={style}
-      resizeMode="cover"
-      onError={() => setLoadError(true)}
-    />
-  );
+  return <FadeImage source={{ uri: imageUrl }} style={style} resizeMode="cover" onError={() => setLoadError(true)} />;
 }
 
 // Clean card component with consistent native touch feedback
@@ -190,10 +124,10 @@ function SeeAllLink({ onPress }: { onPress: () => void }) {
   );
 }
 
-/** "NEW" / "HOT 🔥" tag on product imagery. */
+/** Saving tag ("−25%") on product imagery. */
 function ProductTag({ tag }: { tag: string }) {
   const { colors } = useAppTheme();
-  const hot = tag.includes('🔥') || tag.toLowerCase().includes('hot');
+  const hot = tag.startsWith('−');
   return (
     <View
       style={[
@@ -229,91 +163,62 @@ export default function HomeScreen() {
 
   const safeTop = insets.top > 0 ? insets.top : (Platform.OS === 'ios' ? 54 : 24);
 
-  const [activeCategory, setActiveCategory] = useState('All Items');
+  // Department slug for "Find your favourites"; 'all' for everything.
+  const [activeCategory, setActiveCategory] = useState('all');
   const [email, setEmail] = useState('');
   const [emailFocused, setEmailFocused] = useState(false);
   const [likedItems, setLikedItems] = useState<Record<string, boolean>>({ '1': true });
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
-  const [newArrivals, setNewArrivals] = useState<CardProduct[]>(INITIAL_NEW_ARRIVALS);
-  const [favorites, setFavorites] = useState<CardProduct[]>(INITIAL_FAVORITES);
-  const [categories, setCategories] = useState<CategoryItem[]>(INITIAL_CATEGORIES);
+  const [newArrivals, setNewArrivals] = useState<CardProduct[]>([]);
+  const [favorites, setFavorites] = useState<CardProduct[]>([]);
+  const [departments, setDepartments] = useState<CategoryNode[]>([]);
+  const [favoritesLoading, setFavoritesLoading] = useState(false);
   // Product rows show skeletons from the first frame until the catalogue answers.
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
+  // New arrivals are the newest published styles; if none were published
+  // recently, the rail still shows the latest ones.
+  const loadHome = useCallback(async () => {
+    const [newestRes, treeRes] = await Promise.allSettled([
+      productsApi.list({ collection: 'new-arrivals', sort: 'newest', limit: 10 })
+        .then((res) => (res.items.length ? res.items : productsApi.listNewest(10))),
+      productsApi.listCategoryTree(),
+    ]);
+    if (newestRes.status === 'fulfilled') setNewArrivals(newestRes.value);
+    if (treeRes.status === 'fulfilled') setDepartments(treeRes.value);
+  }, []);
+
+  const loadFavorites = useCallback(async (slug: string) => {
+    const res = await productsApi.list({ category: slug === 'all' ? undefined : slug, sort: 'newest', limit: 8 });
+    setFavorites(res.items);
+  }, []);
+
   useEffect(() => {
     let mounted = true;
-    async function loadData() {
-      setIsLoading(true);
-      try {
-        const [newestRes, catRes, categoriesRes] = await Promise.allSettled([
-          productsApi.listNewest(10),
-          productsApi.list({ limit: 12 }),
-          productsApi.listCategories(),
-        ]);
+    void loadHome().finally(() => { if (mounted) setIsLoading(false); });
+    return () => { mounted = false; };
+  }, [loadHome]);
 
-        if (!mounted) return;
-
-        if (newestRes.status === 'fulfilled' && newestRes.value.length > 0) {
-          setNewArrivals(newestRes.value);
-        }
-        if (catRes.status === 'fulfilled' && catRes.value.items.length > 0) {
-          setFavorites(catRes.value.items);
-        }
-        if (categoriesRes.status === 'fulfilled' && categoriesRes.value.length > 0) {
-          setCategories(categoriesRes.value);
-        }
-      } catch (err) {
-        console.warn('Failed to load products from API:', err);
-      } finally {
-        if (mounted) setIsLoading(false);
-      }
-    }
-
-    loadData();
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  // The favourites grid asks the server for the chosen department.
+  useEffect(() => {
+    let current = true;
+    setFavoritesLoading(true);
+    loadFavorites(activeCategory)
+      .catch((err) => console.warn('Failed to load favourites:', err))
+      .finally(() => { if (current) setFavoritesLoading(false); });
+    return () => { current = false; };
+  }, [activeCategory, loadFavorites]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
-    try {
-      const [newestRes, catRes, categoriesRes] = await Promise.allSettled([
-        productsApi.listNewest(10),
-        productsApi.list({ limit: 12 }),
-        productsApi.listCategories(),
-      ]);
-
-      if (newestRes.status === 'fulfilled' && newestRes.value.length > 0) {
-        setNewArrivals(newestRes.value);
-      }
-      if (catRes.status === 'fulfilled' && catRes.value.items.length > 0) {
-        setFavorites(catRes.value.items);
-      }
-      if (categoriesRes.status === 'fulfilled' && categoriesRes.value.length > 0) {
-        setCategories(categoriesRes.value);
-      }
-    } catch (err) {
-      console.warn('Refresh error:', err);
-    } finally {
-      setIsRefreshing(false);
-    }
+    await Promise.allSettled([loadHome(), loadFavorites(activeCategory)]);
+    setIsRefreshing(false);
   };
 
-  const displayedFavorites = useMemo(() => {
-    if (!activeCategory || activeCategory === 'All Items' || activeCategory === 'all' || activeCategory === 'All') {
-      return favorites;
-    }
-    const target = activeCategory.toLowerCase();
-    const filtered = favorites.filter(item => {
-      const slug = item.categorySlug?.toLowerCase() || '';
-      const name = item.category?.toLowerCase() || '';
-      return slug === target || name === target || slug.includes(target) || name.includes(target);
-    });
-    return filtered.length > 0 ? filtered : favorites;
-  }, [favorites, activeCategory]);
+  const displayedFavorites = favorites;
+  const favouriteChips = [{ id: 'all', name: 'All', slug: 'all' }, ...departments];
 
   const toggleLike = (id: string) => {
     setLikedItems(prev => {
@@ -404,15 +309,15 @@ export default function HomeScreen() {
           <PressableCard style={styles.heroBanner}>
             <View style={[styles.heroGradient, { backgroundColor: colors.surface.sand }]}>
               <View style={styles.heroTextContainer}>
-                <Text style={[styles.heroEyebrow, { color: colors.text.secondary }]}>Gear up for the season</Text>
-                <Text accessibilityRole="header" maxFontSizeMultiplier={1.2} style={[styles.heroTitle, { color: colors.text.primary, width: Math.min(190, contentWidth * 0.46) }]}>Sports equipment collection.</Text>
+                <Text style={[styles.heroEyebrow, { color: colors.text.secondary }]}>New in women’s clothing</Text>
+                <Text accessibilityRole="header" maxFontSizeMultiplier={1.2} style={[styles.heroTitle, { color: colors.text.primary, width: Math.min(190, contentWidth * 0.46) }]}>Tops & shirts for every day.</Text>
                 <Button
-                  title="Shop collection"
-                  accessibilityLabel="Shop the sports equipment collection"
+                  title="Shop tops"
+                  accessibilityLabel="Shop women’s tops and shirts"
                   size="md"
                   icon="arrow-forward"
                   iconPosition="trailing"
-                  onPress={() => router.push('/shop')}
+                  onPress={() => router.push({ pathname: '/shop', params: { category: 'women-tops-shirts' } })}
                 />
               </View>
               {/* The hero drifts slowly, so the first screen feels alive without asking for attention. */}
@@ -468,7 +373,7 @@ export default function HomeScreen() {
             <View>
               <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.text.primary }]}>New arrivals</Text>
             </View>
-            <SeeAllLink onPress={() => router.push('/shop')} />
+            <SeeAllLink onPress={() => router.push({ pathname: '/shop', params: { collection: 'new-arrivals' } })} />
           </View>
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll} scrollEnabled={!isLoading}>
@@ -490,15 +395,13 @@ export default function HomeScreen() {
                     onPress={() => router.push(`/product/${item.slug || item.id}` as any)}
                   >
                     <View style={[styles.miniCardImgWrap, { backgroundColor: colors.surface.muted }]}>
-                      <ProductImage imageUrl={item.image} slug={item.slug} style={styles.miniCardImg} />
+                      <ProductImage imageUrl={item.image} style={styles.miniCardImg} />
                       {item.tag && <ProductTag tag={item.tag} />}
                     </View>
                     <View style={styles.miniCardBody}>
                       {/* Color swatches */}
                       <View style={styles.colorSwatches}>
-                        {item.colors.map((c, i) => (
-                          <View key={i} style={[styles.colorDot, { backgroundColor: c, borderColor: colors.border.strong }]} />
-                        ))}
+                        {item.colors.map((c, i) => <ColorDot key={i} color={c} />)}
                       </View>
                       <Text style={[styles.miniCardName, { color: colors.text.primary }]} numberOfLines={1}>{item.name}</Text>
                     </View>
@@ -579,31 +482,28 @@ export default function HomeScreen() {
               <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.text.primary }]}>Find your favourites</Text>
               <Text style={[styles.sectionSub, styles.favouritesSubtitle, { color: colors.text.secondary }]}>Recommended for you</Text>
             </View>
-            <SeeAllLink onPress={() => router.push('/shop')} />
+            <SeeAllLink onPress={() => router.push({ pathname: '/shop', params: { category: activeCategory } })} />
           </View>
 
-          {/* Category Tabs */}
+          {/* Department tabs */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.categoryScroll}
             style={styles.favouritesFilters}
           >
-            {categories.map((cat) => {
-              const isSelected = activeCategory.toLowerCase() === cat.name.toLowerCase() || activeCategory.toLowerCase() === cat.slug.toLowerCase();
-              return (
-                <Chip
-                  key={cat.id || cat.slug || cat.name}
-                  label={cat.name}
-                  selected={isSelected}
-                  onPress={() => setActiveCategory(cat.name)}
-                  style={styles.catChip}
-                />
-              );
-            })}
+            {favouriteChips.map((cat) => (
+              <Chip
+                key={cat.id}
+                label={cat.name}
+                selected={activeCategory === cat.slug}
+                onPress={() => setActiveCategory(cat.slug)}
+                style={styles.catChip}
+              />
+            ))}
           </ScrollView>
 
-          {isLoading ? (
+          {isLoading || (favoritesLoading && favorites.length === 0) ? (
             <Skeleton label="Loading recommendations">
               <TwoColumnGrid columnGap={16} rowGap={24}>
                 {[0, 1, 2, 3].map((key) => (
@@ -622,7 +522,7 @@ export default function HomeScreen() {
                     onPress={() => router.push(`/product/${item.slug || item.id}` as any)}
                   >
                     <View style={[styles.favCardImgWrap, { backgroundColor: colors.surface.muted }]}>
-                      <ProductImage imageUrl={item.image} slug={item.slug} style={styles.favCardImg} />
+                      <ProductImage imageUrl={item.image} style={styles.favCardImg} />
                       {item.tag && <ProductTag tag={item.tag} />}
                       <HeartButton
                         active={!!likedItems[item.id]}
@@ -634,17 +534,17 @@ export default function HomeScreen() {
                     <View style={styles.favCardBody}>
                       {/* Color swatches */}
                       <View style={styles.colorSwatches}>
-                        {item.colors.map((c, i) => (
-                          <View key={i} style={[styles.colorDot, { backgroundColor: c, borderColor: colors.border.strong }]} />
-                        ))}
+                        {item.colors.map((c, i) => <ColorDot key={i} color={c} />)}
                       </View>
                       <Text style={[styles.favCardName, { color: colors.text.primary }]} numberOfLines={1}>{item.name}</Text>
                       <View style={styles.favCardSubRow}>
                         <Text style={[styles.favCardSub, { color: colors.text.secondary }]} numberOfLines={1}>{item.subtitle}</Text>
-                        <View style={styles.favRating} accessible accessibilityLabel={`Rated ${item.rating} out of 5`}>
-                          <Ionicons name="star" size={12} color={colors.commerce.rating} />
-                          <Text style={[styles.ratingText, { color: colors.text.secondary }]}>{item.rating}</Text>
-                        </View>
+                        {!!item.rating && (
+                          <View style={styles.favRating} accessible accessibilityLabel={`Rated ${item.rating} out of 5`}>
+                            <Ionicons name="star" size={12} color={colors.commerce.rating} />
+                            <Text style={[styles.ratingText, { color: colors.text.secondary }]}>{item.rating}</Text>
+                          </View>
+                        )}
                       </View>
                     </View>
                   </PressableScale>
@@ -671,7 +571,7 @@ export default function HomeScreen() {
       <NavMenu
         visible={isMenuOpen}
         onClose={() => setIsMenuOpen(false)}
-        categories={categories}
+        departments={departments}
         isAuthenticated={isAuthenticated}
         user={user}
         onLogout={() => void logout()}
@@ -926,6 +826,7 @@ const styles = StyleSheet.create({
     gap: 5,
     marginBottom: 8,
   },
+  photoFallback: { alignItems: 'center', justifyContent: 'center' },
   colorDot: {
     width: 10,
     height: 10,

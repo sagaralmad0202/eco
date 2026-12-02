@@ -24,17 +24,6 @@ const ACCORDION_ITEMS = [
     ),
   },
   {
-    title: "Materials & Care Instructions",
-    defaultOpen: false,
-    content: (
-      <div className="space-y-2 text-sm text-neutral-600 dark:text-neutral-300">
-        <p>• Spot clean gently with a soft, damp cloth and mild neutral cleanser.</p>
-        <p>• Store in a breathable protective dust bag away from direct sunlight and heat.</p>
-        <p>• Do not use harsh solvents, bleach, or abrasive brushes to clean delicate finishes.</p>
-      </div>
-    ),
-  },
-  {
     title: "Authenticity & Warranty",
     defaultOpen: false,
     content: (
@@ -46,7 +35,24 @@ const ACCORDION_ITEMS = [
   },
 ];
 
-export default function ProductAccordion() {
+/** Care for this garment: the merchant's instructions, or the care label. */
+function careItem(careInstructions, fabric) {
+  const lines = careInstructions
+    ? careInstructions.split(/\n+|(?<=\.)\s+(?=[A-Z])/).map((l) => l.trim()).filter(Boolean)
+    : ["Follow the care label sewn into the garment."];
+  return {
+    title: "Fabric & Care",
+    content: (
+      <div className="space-y-2 text-sm text-neutral-600 dark:text-neutral-300">
+        {fabric && <p>• <strong>Fabric:</strong> {fabric}</p>}
+        {lines.map((line) => <p key={line}>• {line}</p>)}
+      </div>
+    ),
+  };
+}
+
+export default function ProductAccordion({ careInstructions = null, fabric = null }) {
+  const items = [ACCORDION_ITEMS[0], ACCORDION_ITEMS[1], careItem(careInstructions, fabric), ...ACCORDION_ITEMS.slice(2)];
   const [openItems, setOpenItems] = useState({
     "Shipping & Delivery": true,
   });
@@ -60,7 +66,7 @@ export default function ProductAccordion() {
 
   return (
     <div className="divide-y divide-neutral-200 dark:divide-neutral-800">
-      {ACCORDION_ITEMS.map((item) => {
+      {items.map((item) => {
         const isOpen = !!openItems[item.title];
         return (
           <div key={item.title} className="py-4">

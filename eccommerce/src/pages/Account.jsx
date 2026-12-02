@@ -682,7 +682,7 @@ function WishlistProductCard({ product }) {
           <img
             src={product.image}
             alt={product.name}
-            className="object-cover w-full h-full"
+            className="object-cover object-top w-full h-full"
           />
         </a>
 
@@ -1023,7 +1023,7 @@ function OrdersHistoryPanel() {
                     <img
                       src={item.imageUrl}
                       alt={item.productName}
-                      className="h-full w-full object-cover object-center"
+                      className="h-full w-full object-cover object-top"
                     />
                   </div>
 

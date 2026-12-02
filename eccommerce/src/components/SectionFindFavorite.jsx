@@ -3,136 +3,15 @@ import { Link } from "react-router-dom";
 import ProductCard from "./ProductCard";
 import RailNotice from "./RailNotice";
 import SectionFindFavoriteSkeleton from "./skeletons/SectionFindFavoriteSkeleton";
-import { useAppDispatch, useAppSelector } from "../redux/hooks";
-import { fetchCatalogue, selectCatalogueRail } from "../redux/slices/productsSlice";
+import productsApi from "../services/productsApi";
+import { toCardProducts } from "../utils/productAdapter";
 
-/* ─── Asset Imports ─── */
-import p1Asset from "../assets/p1.webp";
-import p2Asset from "../assets/p2.webp";
-import p3Asset from "../assets/p3.webp";
-import p4Asset from "../assets/p4.webp";
-import p5Asset from "../assets/p5.webp";
-import p6Asset from "../assets/p6.webp";
-import p7Asset from "../assets/p7.webp";
-import p8Asset from "../assets/p8.webp";
-
-
-
-/* ─── Tab Data ─── */
-const TABS = ["All Items", "Women", "Mans", "Kids", "jewels"];
-
-const COLOR_HEXES = {
-  Blue: ["#add8e6", "#00008b", "#000080", "#191970", "#060a82"],
-  Beige: ["#f5f5dc", "#c6bdb5", "#f2d8cb", "#c19a6b"],
-  Black: ["#000000", "#111111", "#3b474e"],
-  Brown: ["#7b4214", "#c19a6b"],
-  Pink: ["#ffc1cc", "#fc9faf", "#f2d8cb"],
-  Green: ["#3b9668", "#9ed414", "#50c878", "#808000"],
-  Red: ["#722f37", "#811428"],
-  White: ["#ffffff", "#f5f5dc"],
-};
-
-const PRODUCT_FILTER_METADATA = {
-  "leather-tote-bag": { category: "Bags", sizes: [] },
-  "silk-midi-dress": { category: "Women", sizes: ["S", "M", "L"] },
-  "denim-jacket": { category: "Jackets", sizes: ["S", "M", "L"] },
-  "cashmere-sweater": { category: "Men", sizes: ["S", "M", "L"] },
-  "linen-blazer": { category: "Men", sizes: ["S", "M", "L"] },
-  "velvet-skirt": { category: "Women", sizes: ["S", "M", "L"] },
-  "sunrise-on-the-red-sand-dunes": { category: "Beauty", sizes: [] },
-  "zara-lisboa-seoul": { category: "Beauty", sizes: [] },
-};
-
-const normalize = (value) => String(value ?? "").trim().toLowerCase();
-
-const filterMetadata = (product) =>
-  PRODUCT_FILTER_METADATA[product.slug || product.productId] ?? {};
-
-const productSearchText = (product) =>
-  [
-    product.name,
-    product.desc,
-    product.description,
-    product.category,
-    product.categorySlug,
-    filterMetadata(product).category,
-    ...(product.variants ?? []).map((variant) => variant.title),
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-
-const matchesTab = (product, activeTab) => {
-  if (activeTab === "All Items") return true;
-
-  const category = normalize(
-    product.categorySlug || product.category || filterMetadata(product).category,
-  );
-  const expectedCategory = {
-    Women: "women",
-    Mans: "men",
-    Kids: "kids",
-    jewels: "jewels",
-  }[activeTab];
-
-  if (activeTab === "jewels") {
-    return ["jewels", "jewelry", "jewellery"].includes(category);
-  }
-
-  return category === expectedCategory;
-};
-
-const matchesCategory = (product, selectedCategory) => {
-  const searchText = productSearchText(product);
-  const category = normalize(
-    product.categorySlug || product.category || filterMetadata(product).category,
-  );
-
-  if (selectedCategory === "New Arrivals") {
-    return normalize(product.badge).includes("new") || Boolean(product.isFeatured);
-  }
-  if (selectedCategory === "Fragrance") {
-    return (
-      category === "beauty" ||
-      /fragrance|parfum|perfume|eau de|\bedp\b|\bedt\b/.test(searchText)
-    );
-  }
-
-  const expected = normalize(selectedCategory).replace(/s$/, "");
-  return (
-    category.replace(/s$/, "") === expected ||
-    searchText.includes(expected)
-  );
-};
-
-const matchesColor = (product, selectedColor) => {
-  const colorName = normalize(selectedColor);
-  const colorSearchText = [
-    product.desc,
-    ...(product.variants ?? []).map((variant) => variant.title),
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-  if (colorSearchText.includes(colorName)) return true;
-
-  const acceptedHexes = COLOR_HEXES[selectedColor] ?? [];
-  return (product.colors ?? []).some((color) =>
-    acceptedHexes.includes(normalize(color)),
-  );
-};
-
-const productSizes = (product) => {
-  const sizes = new Set(
-    (product.sizes ?? filterMetadata(product).sizes ?? []).map(normalize),
-  );
-  for (const variant of product.variants ?? []) {
-    const variantSize = normalize(String(variant.title ?? "").split("/").pop());
-    if (["xs", "s", "m", "l", "xl"].includes(variantSize)) {
-      sizes.add(variantSize);
-    }
-  }
-  return sizes;
+const SORTS = {
+  Newest: "newest",
+  "Price: low to high": "price_asc",
+  "Price: high to low": "price_desc",
+  "A to Z": "name_asc",
+  "Z to A": "name_desc",
 };
 
 /* ─── Filter Dropdown Icons ─── */
@@ -193,193 +72,6 @@ const ArrowRightIcon = () => (
     <path fillRule="evenodd" d="M12.97 3.97a.75.75 0 0 1 1.06 0l7.5 7.5a.75.75 0 0 1 0 1.06l-7.5 7.5a.75.75 0 1 1-1.06-1.06l6.22-6.22H3a.75.75 0 0 1 0-1.5h16.19l-6.22-6.22a.75.75 0 0 1 0-1.06Z" clipRule="evenodd" />
   </svg>
 );
-
-/* ─── Product Data ─── */
-const ALL_PRODUCTS = [
-  /* Row 1 */
-  {
-    id: "leather-tote-bag",
-    productId: "leather-tote-bag",
-    slug: "leather-tote-bag",
-    variantId: "188293ee-ff0a-4f3e-a781-8b716521faad",
-    name: "Leather Tote Bag",
-    desc: "Pink Yarrow",
-    price: "85.00",
-    rating: 4.5,
-    reviews: 87,
-    image: p1Asset,
-    colors: ["#000000", "#7B4214", "#C6BDB5", "#F2D8CB"],
-    badge: "New in",
-    liked: false,
-  },
-  {
-    id: "silk-midi-dress",
-    productId: "silk-midi-dress",
-    slug: "silk-midi-dress",
-    variantId: "13771c82-1c77-473f-a273-6ae586249506",
-    name: "Silk Midi Dress",
-    desc: "Emerald Green",
-    price: "120.00",
-    rating: 4.7,
-    reviews: 95,
-    image: p2Asset,
-    colors: ["#3B9668", "#9ED414", "#060A82", "#FF7E47"],
-    badge: null,
-    liked: false,
-  },
-  {
-    id: "denim-jacket",
-    productId: "denim-jacket",
-    slug: "denim-jacket",
-    variantId: "24b04169-058f-4ef6-a875-75403f790bcb",
-    name: "Denim Jacket",
-    desc: "Light Blue",
-    price: "65.00",
-    rating: 4.3,
-    reviews: 120,
-    image: p3Asset,
-    colors: ["#ADD8E6", "#00008B", "#000000"],
-    badge: "New in",
-    liked: false,
-  },
-  {
-    id: "cashmere-sweater",
-    productId: "cashmere-sweater",
-    slug: "cashmere-sweater",
-    variantId: "ebe78d6f-0418-4eda-a217-ff05d818ccbf",
-    name: "Cashmere Sweater",
-    desc: "Cream",
-    price: "150.00",
-    rating: 4.8,
-    reviews: 75,
-    image: p4Asset,
-    colors: ["#3b474e", "#fc9faf", "#811428"],
-    badge: null,
-    liked: true,
-  },
-  /* Row 2 */
-  {
-    id: "linen-blazer",
-    productId: "linen-blazer",
-    slug: "linen-blazer",
-    variantId: "14ad86c4-f330-401f-9252-3c202a702f68",
-    name: "Linen Blazer",
-    desc: "Beige",
-    price: "95.00",
-    rating: 4.4,
-    reviews: 60,
-    image: p5Asset,
-    colors: ["#F5F5DC", "#000080", "#808000"],
-    badge: "New in",
-    liked: false,
-  },
-  {
-    id: "velvet-skirt",
-    productId: "velvet-skirt",
-    slug: "velvet-skirt",
-    variantId: "dd2e22a8-08ae-45c8-8c27-00801ea52b4d",
-    name: "Velvet Skirt",
-    desc: "Wine Red",
-    price: "55.00",
-    rating: 4.2,
-    reviews: 45,
-    image: p6Asset,
-    colors: ["#191970", "#722F37", "#50C878"],
-    badge: null,
-    liked: false,
-  },
-  {
-    id: "sunrise-on-the-red-sand-dunes",
-    productId: "sunrise-on-the-red-sand-dunes",
-    slug: "sunrise-on-the-red-sand-dunes",
-    variantId: "09c159ef-928b-48ca-9a9f-1c90a337cc5b",
-    name: "Sunrise On The Red Sand Dunes",
-    desc: "Eau De Parfum",
-    price: "180.00",
-    rating: 4.6,
-    reviews: 80,
-    image: p7Asset,
-    colors: ["#C19A6B", "#000000", "#808080"],
-    badge: "New in",
-    liked: true,
-  },
-  {
-    id: "zara-lisboa-seoul",
-    productId: "zara-lisboa-seoul",
-    slug: "zara-lisboa-seoul",
-    variantId: "754ba14e-39c1-494e-a36a-9f1a277a3fa1",
-    name: "Zara Lisboa & Seoul",
-    desc: "Eau De Toilette",
-    price: "45.00",
-    rating: 4.1,
-    reviews: 110,
-    image: p8Asset,
-    colors: ["#FFC1CC", "#ADD8E6", "#FFC1CC"],
-    badge: null,
-    liked: false,
-  },
-  /* Row 3 */
-  {
-    id: "linen-blazer-2",
-    productId: "linen-blazer",
-    slug: "linen-blazer",
-    variantId: "14ad86c4-f330-401f-9252-3c202a702f68",
-    name: "Linen Blazer",
-    desc: "Beige",
-    price: "95.00",
-    rating: 4.4,
-    reviews: 80,
-    image: p5Asset,
-    colors: ["#F5F5DC", "#000080", "#808000"],
-    badge: null,
-    liked: false,
-  },
-  {
-    id: "velvet-skirt-2",
-    productId: "velvet-skirt",
-    slug: "velvet-skirt",
-    variantId: "dd2e22a8-08ae-45c8-8c27-00801ea52b4d",
-    name: "Velvet Skirt",
-    desc: "Wine Red",
-    price: "55.00",
-    rating: 4.2,
-    reviews: 45,
-    image: p8Asset,
-    colors: ["#191970", "#722F37", "#50C878"],
-    badge: null,
-    liked: false,
-  },
-  {
-    id: "sunrise-on-the-red-sand-dunes-2",
-    productId: "sunrise-on-the-red-sand-dunes",
-    slug: "sunrise-on-the-red-sand-dunes",
-    variantId: "09c159ef-928b-48ca-9a9f-1c90a337cc5b",
-    name: "Sunrise On The Red Sand Dunes",
-    desc: "Eau De Parfum",
-    price: "180.00",
-    rating: 4.6,
-    reviews: 80,
-    image: p6Asset,
-    colors: ["#C19A6B", "#000000", "#808080"],
-    badge: null,
-    liked: false,
-  },
-  {
-    id: "zara-lisboa-seoul-2",
-    productId: "zara-lisboa-seoul",
-    slug: "zara-lisboa-seoul",
-    variantId: "754ba14e-39c1-494e-a36a-9f1a277a3fa1",
-    name: "Zara Lisboa & Seoul",
-    desc: "Eau De Toilette",
-    price: "45.00",
-    rating: 4.1,
-    reviews: 110,
-    image: p7Asset,
-    colors: ["#FFC1CC", "#ADD8E6", "#FFC1CC"],
-    badge: null,
-    liked: false,
-  },
-];
 
 /* ─── Filter Badge Component ─── */
 const FilterBadge = ({ count }) => {
@@ -497,67 +189,47 @@ const PriceRangeSlider = ({ min, max, value, onChange }) => {
 
 /* ─── Main Component ─── */
 const SectionFindFavorite = ({ onQuickView }) => {
-  const dispatch = useAppDispatch();
-  const catalogue = useAppSelector(selectCatalogueRail);
+  // Departments -> categories, and the products for the current choice.
+  // Everything is filtered and sorted by the backend; the options offered
+  // are the ones the current catalogue actually has.
+  const [tree, setTree] = useState([]);
+  const [facets, setFacets] = useState(null);
+  const [catalogue, setCatalogue] = useState({ status: "idle", items: [] });
+  const [reloadKey, setReloadKey] = useState(0);
 
-  const [activeTab, setActiveTab] = useState("All Items");
+  const [activeTab, setActiveTab] = useState("All");
   const [showFilters, setShowFilters] = useState(true);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
-  const [selectedCategories, setSelectedCategories] = useState(["New Arrivals", "Jackets"]);
+  const [selectedCategories, setSelectedCategories] = useState([]);
+  const [selectedColors, setSelectedColors] = useState([]);
+  const [selectedSizes, setSelectedSizes] = useState([]);
 
   useEffect(() => {
-    if (catalogue.status === "idle") {
-      dispatch(fetchCatalogue({ page: 1, limit: 8 }));
+    productsApi.listCategories().then((res) => setTree(res?.data ?? [])).catch(() => setTree([]));
+  }, []);
+
+  const TABS = ["All", ...tree.map((d) => d.name)];
+  const department = tree.find((d) => d.name === activeTab) ?? null;
+
+  // Category names under the active department (or every department).
+  // The same name can exist in two departments, so a name maps to slugs.
+  const categorySlugs = useMemo(() => {
+    const map = new Map();
+    for (const dept of department ? [department] : tree) {
+      for (const cat of dept.children ?? []) {
+        map.set(cat.name, [...(map.get(cat.name) ?? []), cat.slug]);
+      }
     }
-  }, [dispatch, catalogue.status]);
+    return map;
+  }, [tree, department]);
+  const CATEGORY_OPTIONS = [...categorySlugs.keys()];
 
-  const PREFERRED_CATALOGUE_ORDER = [
-    "leather-tote-bag",
-    "silk-midi-dress",
-    "denim-jacket",
-    "cashmere-sweater",
-    "linen-blazer",
-    "velvet-skirt",
-    "sunrise-on-the-red-sand-dunes",
-    "wool-trench-coat",
-    "zara-lisboa-seoul",
-    "cotton-shirt",
-  ];
-
-  const sourceProducts = useMemo(() => {
-    if (!catalogue.items || catalogue.items.length === 0) return [];
-
-    return [...catalogue.items].sort((a, b) => {
-      const idxA = PREFERRED_CATALOGUE_ORDER.indexOf(a.slug || a.id);
-      const idxB = PREFERRED_CATALOGUE_ORDER.indexOf(b.slug || b.id);
-      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-      if (idxA !== -1) return -1;
-      if (idxB !== -1) return 1;
-      return 0;
-    });
-  }, [catalogue.items]);
-
-  const [selectedColors, setSelectedColors] = useState(["Blue", "Beige"]);
-
-  const CATEGORY_OPTIONS = [
-    "New Arrivals",
-    "Jackets",
-    "Shirts",
-    "Polos",
-    "Bags",
-    "Fragrance",
-  ];
-
-  const COLOR_OPTIONS = [
-    "Blue",
-    "Beige",
-    "Black",
-    "Brown",
-    "Pink",
-    "Green",
-    "Red",
-    "White",
-  ];
+  const colorIds = new Map((facets?.colors ?? []).map((c) => [c.label, c.id]));
+  const COLOR_OPTIONS = [...colorIds.keys()];
+  const alpha = facets?.sizes?.find((g) => g.system === "ALPHA");
+  const sizeKeys = new Map((alpha?.values ?? []).map((v) => [v.label, v.value]));
+  const SIZE_OPTIONS = [...sizeKeys.keys()];
+  const priceMax = Math.max(1000, Math.ceil((facets?.price?.max ?? 0) / 500) * 500);
 
   const toggleCategory = (cat) => {
     setSelectedCategories((prev) =>
@@ -571,26 +243,66 @@ const SectionFindFavorite = ({ onQuickView }) => {
     );
   };
 
-  const [selectedSizes, setSelectedSizes] = useState(["XS", "S"]);
   const [priceRange, setPriceRange] = useState([0, 1000]);
   const [appliedFilters, setAppliedFilters] = useState({
     categories: [],
     colors: [],
     sizes: [],
-    priceRange: [0, 1000],
+    priceRange: null,
   });
   const [sortBy, setSortBy] = useState("Newest");
   const [showSort, setShowSort] = useState(false);
   const sortRef = useRef(null);
 
-  const SORT_OPTIONS = [
-    "Newest",
-    "Oldest",
-    "Price: low to high",
-    "Price: high to low",
-    "A to Z",
-    "Z to A",
-  ];
+  const SORT_OPTIONS = Object.keys(SORTS);
+
+  // A new department starts from a clean slate: its categories differ.
+  const chooseTab = (tab) => {
+    setActiveTab(tab);
+    setSelectedCategories([]);
+    setAppliedFilters((current) => ({ ...current, categories: [] }));
+  };
+
+  const baseCategory = department?.slug;
+  const query = useMemo(() => {
+    const categories = appliedFilters.categories.flatMap((name) => categorySlugs.get(name) ?? []);
+    const [min, max] = appliedFilters.priceRange ?? [0, Infinity];
+    return {
+      category: categories.length ? categories.join(",") : baseCategory,
+      colors: appliedFilters.colors.map((c) => colorIds.get(c) ?? c.toLowerCase()).join(",") || undefined,
+      sizes: appliedFilters.sizes.map((s) => sizeKeys.get(s) ?? `ALPHA:${s}`).join(",") || undefined,
+      minPrice: min > 0 ? min : undefined,
+      maxPrice: Number.isFinite(max) && max < priceMax ? max : undefined,
+    };
+    // The option maps are rebuilt every render; their contents are covered
+    // by `facets` and `categorySlugs`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appliedFilters, baseCategory, categorySlugs, facets, priceMax]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setCatalogue((c) => ({ ...c, status: c.items.length ? "refreshing" : "loading" }));
+    productsApi
+      .list({ ...query, sort: SORTS[sortBy], limit: 8 })
+      .then((res) => {
+        if (!cancelled) setCatalogue({ status: "succeeded", items: toCardProducts(res.items) });
+      })
+      .catch(() => {
+        if (!cancelled) setCatalogue((c) => ({ ...c, status: "failed" }));
+      });
+    return () => { cancelled = true; };
+  }, [query, sortBy, reloadKey]);
+
+  // Options for the department, not narrowed by the other filters, so a
+  // shopper can always widen a choice back out.
+  useEffect(() => {
+    let cancelled = false;
+    productsApi
+      .facets(baseCategory ? { category: baseCategory } : {})
+      .then((data) => { if (!cancelled) setFacets(data); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [baseCategory]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -613,8 +325,6 @@ const SectionFindFavorite = ({ onQuickView }) => {
     };
   }, [showMobileFilters]);
 
-  const SIZE_OPTIONS = ["XS", "S", "M", "L", "XL"];
-
   const toggleSize = (size) => {
     setSelectedSizes((prev) =>
       prev.includes(size) ? prev.filter((s) => s !== size) : [...prev, size]
@@ -632,55 +342,19 @@ const SectionFindFavorite = ({ onQuickView }) => {
     setSelectedCategories([...appliedFilters.categories]);
     setSelectedColors([...appliedFilters.colors]);
     setSelectedSizes([...appliedFilters.sizes]);
-    setPriceRange([...appliedFilters.priceRange]);
+    setPriceRange(appliedFilters.priceRange ? [...appliedFilters.priceRange] : [0, priceMax]);
   };
 
-  const displayProducts = useMemo(() => {
-    const filteredProducts = sourceProducts.filter((product) => {
-      const price = Number(product.price ?? product.priceFrom ?? 0);
-      const withinPriceRange =
-        Number.isFinite(price) &&
-        price >= appliedFilters.priceRange[0] &&
-        price <= appliedFilters.priceRange[1];
-      const inSelectedCategories =
-        appliedFilters.categories.length === 0 ||
-        appliedFilters.categories.some((category) =>
-          matchesCategory(product, category),
-        );
-      const inSelectedColors =
-        appliedFilters.colors.length === 0 ||
-        appliedFilters.colors.some((color) => matchesColor(product, color));
-      const availableSizes = productSizes(product);
-      const inSelectedSizes =
-        appliedFilters.sizes.length === 0 ||
-        appliedFilters.sizes.some((size) => availableSizes.has(normalize(size)));
-
-      return (
-        matchesTab(product, activeTab) &&
-        inSelectedCategories &&
-        inSelectedColors &&
-        inSelectedSizes &&
-        withinPriceRange
-      );
-    });
-
-    return [...filteredProducts].sort((left, right) => {
-      switch (sortBy) {
-        case "Oldest":
-          return sourceProducts.indexOf(right) - sourceProducts.indexOf(left);
-        case "Price: low to high":
-          return Number(left.price) - Number(right.price);
-        case "Price: high to low":
-          return Number(right.price) - Number(left.price);
-        case "A to Z":
-          return left.name.localeCompare(right.name);
-        case "Z to A":
-          return right.name.localeCompare(left.name);
-        default:
-          return sourceProducts.indexOf(left) - sourceProducts.indexOf(right);
-      }
-    });
-  }, [activeTab, appliedFilters, sortBy, sourceProducts]);
+  const appliedCount =
+    appliedFilters.categories.length +
+    appliedFilters.colors.length +
+    appliedFilters.sizes.length +
+    (appliedFilters.priceRange &&
+    (appliedFilters.priceRange[0] > 0 || appliedFilters.priceRange[1] < priceMax)
+      ? 1
+      : 0);
+  const displayProducts = catalogue.items;
+  const shopLink = baseCategory ? `/shop?category=${baseCategory}` : "/shop";
 
   if (catalogue.status === "loading" || catalogue.status === "idle") {
     return <SectionFindFavoriteSkeleton />;
@@ -705,7 +379,7 @@ const SectionFindFavorite = ({ onQuickView }) => {
         <RailNotice
           status="failed"
           error="We’re having trouble loading this content."
-          onRetry={() => dispatch(fetchCatalogue({ page: 1, limit: 8 }))}
+          onRetry={() => setReloadKey((k) => k + 1)}
         />
       </div>
     );
@@ -736,7 +410,7 @@ const SectionFindFavorite = ({ onQuickView }) => {
             <button
               key={tab}
               type="button"
-              onClick={() => setActiveTab(tab)}
+              onClick={() => chooseTab(tab)}
               className={`find-fav-tab ${activeTab === tab ? "find-fav-tab--active" : "find-fav-tab--inactive"
                 }`}
             >
@@ -790,7 +464,7 @@ const SectionFindFavorite = ({ onQuickView }) => {
                 <path d="M17 12C16.0681 12 15.6022 12 15.2346 11.8478C14.7446 11.6448 14.3552 11.2554 14.1522 10.7654C14 10.3978 14 9.93188 14 9C14 8.06812 14 7.60218 14.1522 7.23463C14.3552 6.74458 14.7446 6.35523 15.2346 6.15224C15.6022 6 16.0681 6 17 6C17.9319 6 18.3978 6 18.7654 6.15224C19.2554 6.35523 19.6448 6.74458 19.8478 7.23463C20 7.60218 20 8.06812 20 9C20 9.93188 20 10.3978 19.8478 10.7654C19.6448 11.2554 19.2554 11.6448 18.7654 11.8478C18.3978 12 17.9319 12 17 12Z" stroke="currentColor" strokeWidth="1.5"></path>
               </svg>
               <span className="ml-2">All filters</span>
-              <FilterBadge count={3} />
+              <FilterBadge count={appliedCount} />
               <ChevronDownIcon className="ml-3 w-4 h-4" />
             </button>
           </div>
@@ -957,7 +631,7 @@ const SectionFindFavorite = ({ onQuickView }) => {
                     <p style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: '16px', fontWeight: '500', color: '#111827', marginBottom: '16px', textAlign: 'start' }}>Price</p>
                     <PriceRangeSlider
                       min={0}
-                      max={1000}
+                      max={priceMax}
                       value={priceRange}
                       onChange={setPriceRange}
                     />
@@ -984,7 +658,7 @@ const SectionFindFavorite = ({ onQuickView }) => {
                             type="number"
                             value={priceRange[1]}
                             min={priceRange[0] + 1}
-                            max={1000}
+                            max={priceMax}
                             onChange={(e) => setPriceRange([priceRange[0], Number(e.target.value)])}
                             style={{ border: 'none', outline: 'none', width: '100%', fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: '14px', color: '#111827', background: 'transparent', marginLeft: '4px' }}
                           />
@@ -1091,7 +765,7 @@ const SectionFindFavorite = ({ onQuickView }) => {
       {/* ── Show Me More Button ── */}
       <div className="find-fav-show-more-wrapper">
         <Link
-          to="/shop"
+          to={shopLink}
           className="find-fav-show-more-btn"
           style={{
             fontFamily: 'Poppins, "Poppins Fallback", sans-serif',
@@ -1175,7 +849,7 @@ const SectionFindFavorite = ({ onQuickView }) => {
                 <p style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: '16px', fontWeight: '500', color: '#111827', marginBottom: '16px', textAlign: 'start' }}>Price</p>
                 <PriceRangeSlider
                   min={0}
-                  max={1000}
+                  max={priceMax}
                   value={priceRange}
                   onChange={setPriceRange}
                 />
@@ -1202,7 +876,7 @@ const SectionFindFavorite = ({ onQuickView }) => {
                         type="number"
                         value={priceRange[1]}
                         min={priceRange[0] + 1}
-                        max={1000}
+                        max={priceMax}
                         onChange={(e) => setPriceRange([priceRange[0], Number(e.target.value)])}
                         style={{ border: 'none', outline: 'none', width: '100%', fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: '14px', color: '#111827', background: 'transparent', marginLeft: '4px' }}
                       />

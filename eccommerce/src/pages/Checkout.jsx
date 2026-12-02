@@ -12,7 +12,6 @@ import addressApi from "../services/addressApi";
 import orderApi from "../services/orderApi";
 import paymentApi from "../services/paymentApi";
 import { loadRazorpayCheckout } from "../services/razorpayCheckout";
-import { PRODUCT_ASSETS_MAP } from "../utils/productAdapter";
 
 const PENDING_ORDER_KEY = "razorpay_pending_order";
 
@@ -1718,9 +1717,9 @@ export default function Checkout() {
                     {/* Product Image */}
                     <div className="relative h-36 w-24 shrink-0 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800 @md/summary:w-32">
                       <img
-                        src={PRODUCT_ASSETS_MAP[item.slug]?.image || item.image}
+                        src={item.image}
                         alt={item.name}
-                        className="h-full w-full object-cover object-center"
+                        className="h-full w-full object-cover object-top"
                       />
                       <Link
                         to={`/products/${item.slug}`}

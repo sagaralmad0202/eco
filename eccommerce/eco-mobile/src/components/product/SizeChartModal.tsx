@@ -9,22 +9,19 @@ import { Text } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
 import { Ionicons } from '@expo/vector-icons';
 import { font, typography, useAppTheme } from '@/theme';
-
-const SIZES_DATA = [
-  { size: 'XS', chest: '32-34"', waist: '24-26"' },
-  { size: 'S', chest: '34-36"', waist: '26-28"' },
-  { size: 'M', chest: '38-40"', waist: '30-32"' },
-  { size: 'L', chest: '42-44"', waist: '34-36"' },
-  { size: 'XL', chest: '46-48"', waist: '38-40"' },
-];
+import type { SizeChart } from '@/services/products-api';
 
 interface SizeChartModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** The supplier's chart for this style. The modal is only offered when there is one. */
+  chart: SizeChart;
 }
 
-export default function SizeChartModal({ isOpen, onClose }: SizeChartModalProps) {
+/** The supplier's own chart, labelled with what is measured and in which unit. */
+export default function SizeChartModal({ isOpen, onClose, chart }: SizeChartModalProps) {
   const { colors, elevation } = useAppTheme();
+  const basis = chart.basis === 'body' ? 'Body measurements' : 'Garment measurements';
 
   return (
     <Modal
@@ -54,9 +51,9 @@ export default function SizeChartModal({ isOpen, onClose }: SizeChartModalProps)
           {/* Header */}
           <View style={styles.header}>
             <View>
-              <Text style={[styles.title, { color: colors.text.primary }]}>Size Chart</Text>
+              <Text style={[styles.title, { color: colors.text.primary }]}>Size chart</Text>
               <Text style={[styles.subtitle, { color: colors.text.secondary }]}>
-                Find your size. If between sizes, recommend sizing up.
+                {basis} in {chart.unit === 'cm' ? 'centimetres' : 'inches'}
               </Text>
             </View>
             <Touchable
@@ -81,34 +78,22 @@ export default function SizeChartModal({ isOpen, onClose }: SizeChartModalProps)
                   { borderBottomColor: colors.border.default },
                 ]}
               >
-                <Text style={[styles.colHeader, { color: colors.text.secondary }]}>
-                  Size
-                </Text>
-                <Text style={[styles.colHeader, { color: colors.text.secondary }]}>
-                  Chest
-                </Text>
-                <Text style={[styles.colHeader, { color: colors.text.secondary }]}>
-                  Waist
-                </Text>
+                <Text style={[styles.colHeader, { color: colors.text.secondary }]}>Size</Text>
+                {chart.columns.map((column) => (
+                  <Text key={column} style={[styles.colHeader, { color: colors.text.secondary }]}>
+                    {column}
+                  </Text>
+                ))}
               </View>
 
-              {SIZES_DATA.map((row) => (
-                <View
-                  key={row.size}
-                  style={[
-                    styles.tableRow,
-                    { borderBottomColor: colors.border.subtle },
-                  ]}
-                >
-                  <Text style={[styles.cellBold, { color: colors.text.primary }]}>
-                    {row.size}
-                  </Text>
-                  <Text style={[styles.cell, { color: colors.text.secondary }]}>
-                    {row.chest}
-                  </Text>
-                  <Text style={[styles.cell, { color: colors.text.secondary }]}>
-                    {row.waist}
-                  </Text>
+              {chart.rows.map((row) => (
+                <View key={row.size} style={[styles.tableRow, { borderBottomColor: colors.border.subtle }]}>
+                  <Text style={[styles.cellBold, { color: colors.text.primary }]}>{row.size}</Text>
+                  {chart.columns.map((column, index) => (
+                    <Text key={column} style={[styles.cell, { color: colors.text.secondary }]}>
+                      {row.values[index] ?? '—'}
+                    </Text>
+                  ))}
                 </View>
               ))}
             </View>

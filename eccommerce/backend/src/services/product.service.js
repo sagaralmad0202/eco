@@ -2,38 +2,122 @@ const prisma = require("../lib/prisma");
 const ApiError = require("../utils/ApiError");
 const publicMediaUrl = require("../utils/publicMediaUrl");
 const { toMoneyString } = require("../utils/money");
-const { wrap, del, delPattern, cacheKeys, CACHE_TTL } = require("../lib/cache");
+const { wrap, del, delPattern, cacheKeys, hashQuery, CACHE_TTL } = require("../lib/cache");
+const {
+  COLOR_FAMILIES,
+  SIZE_SYSTEMS,
+  RETIRED_MESSAGE,
+  CATEGORY_ALIASES,
+} = require("../config/catalogue.constants");
+const {
+  queryCatalogue,
+  catalogueFacets,
+  colorFamilyForShade,
+  parseSize,
+  sizeSortKey,
+  discountPercent,
+} = require("../utils/catalogue");
+
+const COLOR_BY_ID = new Map(COLOR_FAMILIES.map((f) => [f.id, f]));
+const SHOP_PATH = "/shop";
+
+// ---------------------------------------------------------------------------
+// Serialisation
+// ---------------------------------------------------------------------------
 
 // Prisma returns Decimal objects for money columns. Convert to a fixed
 // two-decimal string at the boundary using toMoneyString.
 function serialiseVariant(v) {
+  const price = Number(v.price);
+  const compareAtPrice = v.compareAtPrice == null ? null : Number(v.compareAtPrice);
   return {
     ...v,
     price: toMoneyString(v.price),
     compareAtPrice: v.compareAtPrice ? toMoneyString(v.compareAtPrice) : null,
+    discountPercent: discountPercent(price, compareAtPrice),
     inStock: v.stock > 0,
   };
 }
 
-function serialiseProduct(p) {
+// Colour swatches and size selector for the product page: every colourway
+// with its photo, and each size system's labels in measurement order. Which
+// size is buyable in which colour comes from the variants themselves.
+function productOptions(variants, images) {
+  const colors = [];
+  const seenColors = new Set();
+  for (const v of variants) {
+    if (!v.colorName || seenColors.has(v.colorName)) continue;
+    seenColors.add(v.colorName);
+    const family = COLOR_BY_ID.get(v.colorFamily);
+    const photo = images.find((img) => img.colorName === v.colorName);
+    colors.push({
+      name: v.colorName,
+      family: v.colorFamily ?? null,
+      familyLabel: family?.label ?? null,
+      hex: family?.hex ?? null,
+      image: photo?.url ?? null,
+      inStock: variants.some((x) => x.colorName === v.colorName && x.inStock),
+    });
+  }
+
+  const bySystem = new Map();
+  for (const v of variants) {
+    if (!v.size) continue;
+    const system = v.sizeSystem || "UNSPECIFIED";
+    const values = bySystem.get(system) ?? new Map();
+    const existing = values.get(v.size);
+    values.set(v.size, {
+      label: v.size,
+      sort: v.sizeSort ?? Number.MAX_SAFE_INTEGER,
+      inStock: Boolean(existing?.inStock || v.inStock),
+    });
+    bySystem.set(system, values);
+  }
+  const sizes = [...bySystem].map(([system, values]) => ({
+    system,
+    label: SIZE_SYSTEMS[system]?.label ?? "Size",
+    values: [...values.values()]
+      .sort((a, b) => a.sort - b.sort || a.label.localeCompare(b.label))
+      .map(({ sort, ...rest }) => rest),
+  }));
+
+  return { colors, sizes };
+}
+
+function serialiseProduct(p, { priceFrom, colorNames } = {}) {
   const variants = (p.variants ?? []).map(serialiseVariant);
   const images = (p.images ?? []).map((image) => ({
     ...image,
     url: publicMediaUrl(image.url),
   }));
+  const { listings, ...rest } = p;
 
-  // Cheapest active variant drives the "from ₹X" label on listing cards.
+  // Cheapest active variant drives the "from ₹X" label on listing cards —
+  // or, on a filtered list, the cheapest variant that matched the filters,
+  // the same number the list was sorted by.
   const prices = variants.map((v) => Number(v.price));
+  const from = priceFrom ?? (prices.length ? Math.min(...prices) : null);
+
+  // On a colour-filtered list, show the matching colourway's photo.
+  const matchingImage = colorNames?.length
+    ? images.find((img) => img.colorName && colorNames.includes(img.colorName))
+    : null;
 
   return {
-    ...p,
-    image: publicMediaUrl(p.image),
+    ...rest,
+    image: matchingImage?.url ?? publicMediaUrl(p.image),
     images,
     variants,
-    priceFrom: prices.length ? Math.min(...prices).toFixed(2) : null,
+    listedIn: (listings ?? []).map((l) => l.categoryId),
+    options: productOptions(variants, images),
+    priceFrom: from === null ? null : from.toFixed(2),
     inStock: variants.some((v) => v.inStock),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Category tree
+// ---------------------------------------------------------------------------
 
 // A category URL covers products filed directly there and throughout its subtree.
 function categoryIdsForSlugs(roots, slugs) {
@@ -48,185 +132,198 @@ function categoryIdsForSlugs(roots, slugs) {
   return ids;
 }
 
-async function fetchListProductsFromDb(query) {
-  const {
-    page,
-    limit,
-    search,
-    category,
-    categories,
-    brand,
-    color,
-    colors,
-    size,
-    sizes,
-    minPrice,
-    maxPrice,
-    sort,
-    inStock,
-    featured,
-  } = query;
+// Every category row, active and retired.
+async function fetchCategoryRows() {
+  return prisma.category.findMany({
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+  });
+}
 
-  const where = { isActive: true };
-
-  // Only narrow when featured=true was asked for.
-  if (featured) {
-    where.isFeatured = true;
+// Only nodes connected to an active root through active parents are public.
+function buildCategoryGraph(rows) {
+  const active = rows.filter((c) => c.isActive);
+  const childrenByParent = new Map();
+  for (const c of active) {
+    const siblings = childrenByParent.get(c.parentId ?? null) ?? [];
+    siblings.push(c);
+    childrenByParent.set(c.parentId ?? null, siblings);
   }
-
-  if (search) {
-    where.OR = [
-      { name: { contains: search, mode: "insensitive" } },
-      { description: { contains: search, mode: "insensitive" } },
-      { brand: { contains: search, mode: "insensitive" } },
-    ];
+  const byId = new Map();
+  function buildNode(c) {
+    byId.set(c.id, c);
+    return { ...c, children: (childrenByParent.get(c.id) ?? []).map(buildNode) };
   }
+  const roots = (childrenByParent.get(null) ?? []).map(buildNode);
 
-  // Handle category or multiple categories
-  const catInput = categories || category;
-  if (catInput) {
-    const rawList = Array.isArray(catInput)
-      ? catInput
-      : catInput.split(",").map((c) => c.trim().toLowerCase());
+  const ancestors = (id) => {
+    const chain = [];
+    for (let node = byId.get(id); node; node = byId.get(node.parentId)) chain.push(node.id);
+    return chain;
+  };
+  const resolve = (slugs) =>
+    categoryIdsForSlugs(roots, slugs.flatMap((s) => CATEGORY_ALIASES[s] ?? [s]));
 
-    // "new arrivals" / "new-arrivals" is a virtual filter, not a real category.
-    // It maps to isFeatured, which is what the home page's curated rail uses.
-    if (rawList.includes("new arrivals") || rawList.includes("new-arrivals")) {
-      where.isFeatured = true;
-    }
+  const retired = rows.filter((c) => c.retiredAt);
+  return { roots, ancestors, resolve, retired };
+}
 
-    // Filter out virtual categories and the "all" catch-all.
-    const validSlugs = rawList.filter(
-      (c) => c && c !== "all" && c !== "new arrivals" && c !== "new-arrivals",
-    );
+// ---------------------------------------------------------------------------
+// Catalogue index
+// ---------------------------------------------------------------------------
 
-    if (validSlugs.length > 0) {
-      where.categoryId = { in: categoryIdsForSlugs(await listCategories(), validSlugs) };
-    }
-  }
-
-  if (brand) {
-    where.brand = { equals: brand, mode: "insensitive" };
-  }
-
-  // Price, stock, color, and size live on variants
-  const variantFilter = { isActive: true };
-  let hasVariantFilter = false;
-
-  if (minPrice !== undefined || maxPrice !== undefined) {
-    variantFilter.price = {};
-    if (minPrice !== undefined) variantFilter.price.gte = minPrice;
-    if (maxPrice !== undefined) variantFilter.price.lte = maxPrice;
-    hasVariantFilter = true;
-  }
-
-  if (inStock) {
-    variantFilter.stock = { gt: 0 };
-    hasVariantFilter = true;
-  }
-
-  // Colors filter
-  const colorInput = colors || color;
-  if (colorInput) {
-    const colorList = Array.isArray(colorInput)
-      ? colorInput
-      : colorInput
-          .split(",")
-          .map((c) => c.trim().toLowerCase())
-          .filter(Boolean);
-    if (colorList.length > 0) {
-      variantFilter.OR = colorList.map((c) => ({
-        title: { contains: c, mode: "insensitive" },
-      }));
-      hasVariantFilter = true;
-    }
-  }
-
-  // Sizes filter
-  const sizeInput = sizes || size;
-  if (sizeInput) {
-    const sizeList = Array.isArray(sizeInput)
-      ? sizeInput
-      : sizeInput
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean);
-    if (sizeList.length > 0) {
-      const sizeConditions = sizeList.map((s) => ({
-        title: { contains: s, mode: "insensitive" },
-      }));
-      if (variantFilter.OR) {
-        variantFilter.AND = [{ OR: variantFilter.OR }, { OR: sizeConditions }];
-        delete variantFilter.OR;
-      } else {
-        variantFilter.OR = sizeConditions;
-      }
-      hasVariantFilter = true;
-    }
-  }
-
-  if (hasVariantFilter) {
-    where.variants = { some: variantFilter };
-  }
-
-  const orderBy = {
-    newest: { createdAt: "desc" },
-    oldest: { createdAt: "asc" },
-    name_asc: { name: "asc" },
-    name_desc: { name: "desc" },
-    price_asc: { createdAt: "desc" },
-    price_desc: { createdAt: "desc" },
-  }[sort] || { createdAt: "desc" };
-
-  // Run both queries at once rather than sequentially — halves the latency,
-  // which matters on a free tier that may be waking from sleep.
-  const [total, products] = await Promise.all([
-    prisma.product.count({ where }),
-    prisma.product.findMany({
-      where,
-      orderBy,
-      skip: (page - 1) * limit,
-      take: limit,
-      include: {
-        images: { orderBy: { position: "asc" } },
-        variants: { where: { isActive: true }, orderBy: { price: "asc" } },
-        category: { select: { id: true, name: true, slug: true } },
+// The fields the shopping filters need, for every active style. A clothing
+// store's catalogue (thousands of SKUs) filters in memory in milliseconds,
+// and this keeps "same SKU" matching, facet counts and whole-list price
+// sorting in one tested place (utils/catalogue.js). Results are cached.
+async function loadCatalogueIndex() {
+  const products = await prisma.product.findMany({
+    where: { isActive: true },
+    select: {
+      id: true,
+      name: true,
+      description: true,
+      brand: true,
+      categoryId: true,
+      isFeatured: true,
+      fabric: true,
+      patterns: true,
+      occasions: true,
+      attributes: true,
+      publishedAt: true,
+      createdAt: true,
+      category: { select: { name: true } },
+      listings: { select: { categoryId: true } },
+      variants: {
+        where: { isActive: true },
+        select: {
+          price: true,
+          compareAtPrice: true,
+          stock: true,
+          size: true,
+          sizeSystem: true,
+          sizeSort: true,
+          waist: true,
+          inseam: true,
+          colorName: true,
+          colorFamily: true,
+          secondaryColorFamilies: true,
+        },
       },
-    }),
-  ]);
+    },
+  });
 
-  const productIds = products.map((p) => p.id);
-  const ratingAggregates =
-    productIds.length > 0 && typeof prisma.review?.groupBy === "function"
-      ? await prisma.review.groupBy({
+  return products.map((p) => {
+    const variants = p.variants.map((v) => {
+      const price = Number(v.price);
+      const compareAtPrice = v.compareAtPrice == null ? null : Number(v.compareAtPrice);
+      return {
+        ...v,
+        price,
+        compareAtPrice,
+        discount: discountPercent(price, compareAtPrice),
+        secondaryColorFamilies: v.secondaryColorFamilies ?? [],
+      };
+    });
+    const colorText = variants
+      .map((v) => `${v.colorName ?? ""} ${v.colorFamily ?? ""}`)
+      .join(" ")
+      .toLowerCase();
+    const typeName = p.category?.name ?? "";
+    return {
+      id: p.id,
+      name: p.name,
+      brand: p.brand,
+      isFeatured: p.isFeatured,
+      fabric: p.fabric ? p.fabric.toLowerCase() : null,
+      patterns: p.patterns ?? [],
+      occasions: p.occasions ?? [],
+      attributes: p.attributes ?? {},
+      publishedAt: p.publishedAt ?? p.createdAt,
+      categoryIds: [p.categoryId, ...(p.listings ?? []).map((l) => l.categoryId)].filter(Boolean),
+      typeName,
+      colorText,
+      searchText: [p.name, p.description, p.brand, typeName, colorText, p.fabric, ...(p.patterns ?? [])]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase(),
+      variants,
+    };
+  });
+}
+
+async function loadCatalogue() {
+  const [index, rows] = await Promise.all([loadCatalogueIndex(), fetchCategoryRows()]);
+  return { index, graph: buildCategoryGraph(rows) };
+}
+
+// A listing that names a retired range explains why it is empty.
+function retiredNotice(graph, query) {
+  const requested = String(query.categories || query.category || "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  const hit = graph.retired.find((c) => requested.includes(c.slug));
+  return hit
+    ? { type: "retired-category", slug: hit.slug, name: hit.name, message: RETIRED_MESSAGE, shopPath: SHOP_PATH }
+    : null;
+}
+
+const LIST_INCLUDE = {
+  images: { orderBy: { position: "asc" } },
+  variants: {
+    where: { isActive: true },
+    orderBy: [{ colorName: "asc" }, { sizeSort: "asc" }, { price: "asc" }],
+  },
+  category: { select: { id: true, name: true, slug: true } },
+  listings: { select: { categoryId: true } },
+};
+
+async function fetchListProductsFromDb(query) {
+  const { page, limit } = query;
+  const { index, graph } = await loadCatalogue();
+  const result = queryCatalogue(index, query, { resolveCategories: graph.resolve });
+  const pageIds = result.page.map((m) => m.id);
+
+  const [products, ratingAggregates] = pageIds.length
+    ? await Promise.all([
+        prisma.product.findMany({ where: { id: { in: pageIds } }, include: LIST_INCLUDE }),
+        prisma.review.groupBy({
           by: ["productId"],
-          where: { productId: { in: productIds } },
+          where: { productId: { in: pageIds } },
           _avg: { rating: true },
           _count: { rating: true },
-        })
-      : [];
+        }),
+      ])
+    : [[], []];
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const ratingMap = new Map(
+    (ratingAggregates ?? []).map((r) => [
+      r.productId,
+      { average: r._avg.rating ? Number(r._avg.rating.toFixed(2)) : null, count: r._count.rating },
+    ]),
+  );
 
-  const ratingMap = new Map();
-  for (const r of ratingAggregates) {
-    ratingMap.set(r.productId, {
-      average: r._avg.rating ? Number(r._avg.rating.toFixed(2)) : null,
-      count: r._count.rating,
+  const { colorRequested, colorFamilies } = result.filters;
+  const items = result.page
+    .filter((m) => byId.has(m.id))
+    .map((m) => {
+      const product = byId.get(m.id);
+      const colorNames = colorRequested
+        ? product.variants
+            .filter(
+              (v) =>
+                colorFamilies.includes(v.colorFamily) ||
+                (v.secondaryColorFamilies ?? []).some((c) => colorFamilies.includes(c)),
+            )
+            .map((v) => v.colorName)
+        : null;
+      return {
+        ...serialiseProduct(product, { priceFrom: m.priceFrom, colorNames }),
+        rating: ratingMap.get(m.id) || { average: null, count: 0 },
+      };
     });
-  }
 
-  let items = products.map((p) => ({
-    ...serialiseProduct(p),
-    rating: ratingMap.get(p.id) || { average: null, count: 0 },
-  }));
-
-  if (sort === "price_asc" || sort === "price_desc") {
-    items.sort((a, b) =>
-      sort === "price_asc"
-        ? Number(a.priceFrom) - Number(b.priceFrom)
-        : Number(b.priceFrom) - Number(a.priceFrom),
-    );
-  }
-
+  const total = result.total;
   return {
     items,
     pagination: {
@@ -237,29 +334,68 @@ async function fetchListProductsFromDb(query) {
       hasNext: page * limit < total,
       hasPrev: page > 1,
     },
+    notice: retiredNotice(graph, query),
   };
 }
 
 async function listProducts(query) {
-  const cacheKey = cacheKeys.productList(query);
-  return wrap(cacheKey, CACHE_TTL.PRODUCT_LIST, () =>
+  return wrap(cacheKeys.productList(query), CACHE_TTL.PRODUCT_LIST, () =>
     fetchListProductsFromDb(query),
   );
 }
 
+// Filter options and distinct style counts for the current selection,
+// computed across all matching styles before pagination.
+async function fetchFacetsFromDb(query) {
+  const { index, graph } = await loadCatalogue();
+  const facets = catalogueFacets(index, query, {
+    resolveCategories: graph.resolve,
+    categoryAncestors: graph.ancestors,
+    colorFamilies: COLOR_FAMILIES,
+    sizeSystems: SIZE_SYSTEMS,
+  });
+
+  // Category facet as a tree, keeping only nodes with matching styles.
+  const counts = facets.categories;
+  function prune(node) {
+    const count = counts[node.id] ?? 0;
+    if (!count) return null;
+    return {
+      id: node.id,
+      slug: node.slug,
+      name: node.name,
+      count,
+      filters: node.filters ?? [],
+      children: node.children.map(prune).filter(Boolean),
+    };
+  }
+  return {
+    ...facets,
+    categories: graph.roots.map(prune).filter(Boolean),
+    notice: retiredNotice(graph, query),
+  };
+}
+
+async function listFacets(query) {
+  // Under the product-list prefix so every catalogue change clears it too.
+  return wrap(`cache:products:list:facets:${hashQuery(query)}`, CACHE_TTL.PRODUCT_LIST, () =>
+    fetchFacetsFromDb(query),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Product detail
+// ---------------------------------------------------------------------------
+
+const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
 async function fetchProductBySlugFromDb(slugOrId) {
-  const isUuid =
-    /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(
-      slugOrId,
-    );
-  const where = isUuid ? { id: slugOrId } : { slug: slugOrId };
+  const where = UUID_RE.test(slugOrId) ? { id: slugOrId } : { slug: slugOrId };
 
   const product = await prisma.product.findUnique({
     where,
     include: {
-      images: { orderBy: { position: "asc" } },
-      variants: { where: { isActive: true }, orderBy: { price: "asc" } },
-      category: { select: { id: true, name: true, slug: true } },
+      ...LIST_INCLUDE,
       reviews: {
         orderBy: { createdAt: "desc" },
         take: 10,
@@ -276,8 +412,15 @@ async function fetchProductBySlugFromDb(slugOrId) {
     },
   });
 
-  // Treat inactive products as missing. Revealing "this exists but is
-  // disabled" tells competitors what you have delisted.
+  // A retired style's old links say why it can't be bought. Anything else
+  // inactive is simply missing: revealing "this exists but is disabled" tells
+  // competitors what you have delisted.
+  if (product && !product.isActive && product.retiredAt) {
+    throw new ApiError(410, "This item is no longer sold. Eco now sells clothing only.", {
+      retired: true,
+      shopPath: SHOP_PATH,
+    });
+  }
   if (!product || !product.isActive) {
     throw ApiError.notFound("Product not found");
   }
@@ -291,67 +434,104 @@ async function fetchProductBySlugFromDb(slugOrId) {
   return {
     ...serialiseProduct(product),
     rating: {
-      average: ratings._avg.rating
-        ? Number(ratings._avg.rating.toFixed(2))
-        : null,
+      average: ratings._avg.rating ? Number(ratings._avg.rating.toFixed(2)) : null,
       count: ratings._count.rating,
     },
   };
 }
 
 async function getProductBySlug(slugOrId) {
-  const isUuid =
-    /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(
-      slugOrId,
-    );
-  const cacheKey = isUuid
+  const cacheKey = UUID_RE.test(slugOrId)
     ? cacheKeys.productById(slugOrId)
     : cacheKeys.productBySlug(slugOrId);
-
-  return wrap(cacheKey, CACHE_TTL.PRODUCT_DETAIL, () =>
-    fetchProductBySlugFromDb(slugOrId),
-  );
+  return wrap(cacheKey, CACHE_TTL.PRODUCT_DETAIL, () => fetchProductBySlugFromDb(slugOrId));
 }
 
-// Fetch the complete adjacency list in one query, including product types below
-// each department's categories. Only nodes connected to an active root are public.
+// ---------------------------------------------------------------------------
+// Categories
+// ---------------------------------------------------------------------------
+
+// The public menu: departments → categories → product types, each with its
+// distinct active style count. Empty nodes are left out so menus only offer
+// what can be bought.
 async function fetchCategoriesFromDb() {
-  const [categories, counts] = await Promise.all([
-    prisma.category.findMany({
-      where: { isActive: true },
-      orderBy: { name: "asc" },
-    }),
-    prisma.product.groupBy({
-      by: ["categoryId"],
-      where: { isActive: true, categoryId: { not: null } },
-      _count: { _all: true },
-    }),
-  ]);
-
-  const directCounts = new Map(counts.map((row) => [row.categoryId, row._count._all]));
-  const childrenByParent = new Map();
-  for (const category of categories) {
-    const siblings = childrenByParent.get(category.parentId) ?? [];
-    siblings.push(category);
-    childrenByParent.set(category.parentId, siblings);
+  const { index, graph } = await loadCatalogue();
+  const styles = new Map();
+  for (const product of index) {
+    for (const id of new Set(product.categoryIds.flatMap(graph.ancestors))) {
+      const set = styles.get(id) ?? new Set();
+      set.add(product.id);
+      styles.set(id, set);
+    }
   }
-
-  function buildNode(category) {
-    const children = (childrenByParent.get(category.id) ?? []).map(buildNode);
-    const productCount = children.reduce(
-      (total, child) => total + child.productCount,
-      directCounts.get(category.id) ?? 0,
-    );
-    return { ...category, children, productCount };
+  function prune(node) {
+    const productCount = styles.get(node.id)?.size ?? 0;
+    if (!productCount) return null;
+    return { ...node, productCount, children: node.children.map(prune).filter(Boolean) };
   }
-
-  return (childrenByParent.get(null) ?? []).map(buildNode);
+  return graph.roots.map(prune).filter(Boolean);
 }
 
 async function listCategories() {
-  return wrap(cacheKeys.categoryTree(), CACHE_TTL.CATEGORY_TREE, () =>
-    fetchCategoriesFromDb(),
-  );
+  return wrap(cacheKeys.categoryTree(), CACHE_TTL.CATEGORY_TREE, () => fetchCategoriesFromDb());
+}
+
+/** One category by slug — or, for a retired range, why it has gone. */
+async function getCategory(slug) {
+  const key = slug.toLowerCase();
+  if (CATEGORY_ALIASES[key]) {
+    return { slug: key, status: "alias", categories: CATEGORY_ALIASES[key] };
+  }
+  const retired = await prisma.category.findUnique({ where: { slug: key } });
+  if (retired?.retiredAt) {
+    return { slug: retired.slug, name: retired.name, status: "retired", message: RETIRED_MESSAGE, shopPath: SHOP_PATH };
+  }
+  const find = (nodes) => {
+    for (const node of nodes) {
+      if (node.slug === key) return node;
+      const hit = find(node.children);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const node = find(await listCategories());
+  if (!node) throw ApiError.notFound("Category not found");
+  return { ...node, status: "active" };
+}
+
+// ---------------------------------------------------------------------------
+// Admin: create
+// ---------------------------------------------------------------------------
+
+/**
+ * Turns an admin/import variant into stored fields. Colour family and size
+ * system are derived from the labels when not supplied; anything that can't
+ * be derived confidently is flagged for merchant review.
+ */
+function variantData(v) {
+  const sizeInfo = v.size
+    ? parseSize(v.size, v.sizeSystem)
+    : { size: null, sizeSystem: null, waist: null, inseam: null };
+  const colorFamily = v.colorFamily ?? colorFamilyForShade(v.colorName).family;
+  const waist = v.waist ?? sizeInfo.waist;
+  const inseam = v.inseam ?? sizeInfo.inseam;
+  const { size, sizeSystem } = sizeInfo;
+  return {
+    sku: v.sku,
+    title: v.title || [v.colorName, size].filter(Boolean).join(" / ") || v.sku,
+    price: v.price,
+    compareAtPrice: v.compareAtPrice || null,
+    stock: v.stock ?? 0,
+    size,
+    sizeSystem,
+    sizeSort: sizeSortKey({ size, sizeSystem, waist, inseam }),
+    waist,
+    inseam,
+    colorName: v.colorName ?? null,
+    colorFamily,
+    secondaryColorFamilies: v.secondaryColorFamilies ?? [],
+    needsReview: Boolean((v.colorName && !colorFamily) || (size && !sizeSystem)),
+  };
 }
 
 async function createProduct(data) {
@@ -361,7 +541,16 @@ async function createProduct(data) {
     description,
     brand,
     isFeatured,
+    isActive = true,
     categoryId,
+    listedInCategoryIds = [],
+    fabric,
+    fibreComposition,
+    patterns = [],
+    occasions = [],
+    attributes = {},
+    careInstructions,
+    sizeChart,
     variants = [],
     images = [],
   } = data;
@@ -373,38 +562,36 @@ async function createProduct(data) {
       description,
       brand: brand || "Eco",
       isFeatured: isFeatured ?? false,
+      isActive,
+      publishedAt: isActive ? new Date() : null,
+      fabric,
+      fibreComposition,
+      patterns,
+      occasions,
+      attributes,
+      careInstructions,
+      sizeChart,
       ...(categoryId ? { categoryId } : {}),
-      variants: {
-        create: variants.map((v) => ({
-          sku: v.sku,
-          title: v.title,
-          price: v.price,
-          compareAtPrice: v.compareAtPrice || null,
-          stock: v.stock ?? 10,
-        })),
+      listings: {
+        create: listedInCategoryIds
+          .filter((id) => id !== categoryId)
+          .map((id) => ({ categoryId: id })),
       },
+      variants: { create: variants.map(variantData) },
       images: {
         create: images.map((img, idx) => ({
           url: typeof img === "string" ? img : img.url,
           alt: typeof img === "string" ? name : img.alt || name,
-          position:
-            typeof img === "object" && img.position !== undefined
-              ? img.position
-              : idx,
+          colorName: typeof img === "object" ? (img.colorName ?? null) : null,
+          position: typeof img === "object" && img.position !== undefined ? img.position : idx,
         })),
       },
     },
-    include: {
-      category: { select: { id: true, name: true, slug: true } },
-      variants: true,
-      images: { orderBy: { position: "asc" } },
-    },
+    include: LIST_INCLUDE,
   });
 
   // Authoritative database write succeeded. Invalidate affected cache entries:
-  // 1. All paginated / filtered product lists
-  // 2. Category tree (counts have changed)
-  // 3. New product slug & id entries
+  // every list and facet result, the category tree and this product's pages.
   Promise.allSettled([
     delPattern(cacheKeys.allProductListsPattern()),
     del(cacheKeys.categoryTree()),
@@ -417,7 +604,12 @@ async function createProduct(data) {
 
 module.exports = {
   listProducts,
+  listFacets,
   getProductBySlug,
   listCategories,
+  getCategory,
   createProduct,
+  // shared with import scripts and tests
+  variantData,
+  buildCategoryGraph,
 };

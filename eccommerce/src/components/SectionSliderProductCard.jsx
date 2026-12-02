@@ -8,19 +8,6 @@ import {
   selectNewArrivalsRail,
 } from "../redux/slices/productsSlice";
 
-const PREFERRED_NEW_ARRIVALS_ORDER = [
-  "leather-tote-bag",
-  "silk-midi-dress",
-  "denim-jacket",
-  "cashmere-sweater",
-  "linen-blazer",
-  "velvet-skirt",
-  "sunrise-on-the-red-sand-dunes",
-  "wool-trench-coat",
-  "zara-lisboa-seoul",
-  "cotton-shirt",
-];
-
 const SectionSliderProductCard = ({ className = "", data, onQuickView }) => {
   const sliderRef = useRef(null);
   const dispatch = useAppDispatch();
@@ -38,14 +25,7 @@ const SectionSliderProductCard = ({ className = "", data, onQuickView }) => {
   const items = useMemo(() => {
     if (isControlled) return data;
     if (!rail.items || rail.items.length === 0) return [];
-    return [...rail.items].sort((a, b) => {
-      const idxA = PREFERRED_NEW_ARRIVALS_ORDER.indexOf(a.slug || a.id);
-      const idxB = PREFERRED_NEW_ARRIVALS_ORDER.indexOf(b.slug || b.id);
-      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-      if (idxA !== -1) return -1;
-      if (idxB !== -1) return 1;
-      return 0;
-    });
+    return rail.items;
   }, [isControlled, data, rail.items]);
 
   const [prevBtnDisabled, setPrevBtnDisabled] = useState(true);
@@ -120,7 +100,7 @@ const SectionSliderProductCard = ({ className = "", data, onQuickView }) => {
                   lineHeight: "1.15",
                 }}
               >
-                New Sports equipment
+                Fresh styles for women and men
               </span>
             </h2>
           </div>
@@ -162,7 +142,7 @@ const SectionSliderProductCard = ({ className = "", data, onQuickView }) => {
                   lineHeight: "1.15",
                 }}
               >
-                New Sports equipment
+                Fresh styles for women and men
               </span>
             </h2>
           </div>
@@ -197,7 +177,7 @@ const SectionSliderProductCard = ({ className = "", data, onQuickView }) => {
           >
             New Arrivals.{" "}
             <span className="text-neutral-400">
-              New Sports equipment
+              Fresh styles for women and men
             </span>
           </h2>
         </div>

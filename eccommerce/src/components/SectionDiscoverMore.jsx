@@ -1,47 +1,52 @@
 import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
 
-/* ─── Asset Imports: Card Images ─── */
-import card1Img from "../assets/5.webp";
-import card2Img from "../assets/4.webp";
-import card3Img from "../assets/3.webp";
-import card4Img from "../assets/2.webp";
+import productsApi from "../services/productsApi";
+import { toCardProducts } from "../utils/productAdapter";
 
-/* ─── Card Data ─── */
-const DISCOVER_CARDS = [
-  {
-    id: 1,
-    subtitle: "Explore new arrivals",
-    title: "Shop the latest\nfrom top brands",
-    image: card1Img,
-    bgClass: "bg-orange-50",
-    href: "/shop?category=new-arrivals",
-  },
-  {
-    id: 2,
-    subtitle: "Sale collection",
-    title: "Up to\n80% off retail",
-    image: card2Img,
-    bgClass: "bg-green-50",
-    href: "/shop",
-  },
-  {
-    id: 3,
-    subtitle: "Sale collection",
-    title: "Up to\n90% off retail",
-    image: card3Img,
-    bgClass: "bg-sky-50",
-    href: "/shop",
-  },
-  {
-    id: 4,
-    subtitle: "Digital gift cards",
-    title: "Give the gift\nof choice",
-    image: card4Img,
-    bgClass: "bg-red-50",
-    href: "/shop",
-  },
-];
+/* ─── Cards: real collections and categories ─── */
+const BACKGROUNDS = ["bg-orange-50", "bg-green-50", "bg-sky-50", "bg-red-50", "bg-amber-50", "bg-violet-50"];
+
+// New arrivals, then one card per category that has stock, newest first.
+// Each card shows a photo of a product it actually contains.
+async function loadCards() {
+  const [{ data: tree = [] } = {}, newest] = await Promise.all([
+    productsApi.listCategories(),
+    productsApi.listNewest({ limit: 1 }),
+  ]);
+  const cards = [];
+  const firstNew = toCardProducts(newest.items)[0];
+  if (firstNew) {
+    cards.push({
+      id: "new-arrivals",
+      subtitle: "Explore new arrivals",
+      title: "Just in,\nfor women and men",
+      image: firstNew.image,
+      href: "/shop?collection=new-arrivals",
+    });
+  }
+  const categories = tree.flatMap((dept) =>
+    (dept.children ?? []).map((cat) => ({ dept, cat })),
+  );
+  const withImages = await Promise.all(
+    categories.slice(0, 5).map(async ({ dept, cat }) => {
+      const res = await productsApi.list({ category: cat.slug, limit: 1, sort: "newest" });
+      const product = toCardProducts(res.items)[0];
+      if (!product) return null;
+      return {
+        id: cat.slug,
+        subtitle: `${dept.name} · ${cat.productCount} ${cat.productCount === 1 ? "style" : "styles"}`,
+        title: cat.name.replace(" & ", " &\n"),
+        image: product.image,
+        href: `/shop?category=${cat.slug}`,
+      };
+    }),
+  );
+  return [...cards, ...withImages.filter(Boolean)].map((card, i) => ({
+    ...card,
+    bgClass: BACKGROUNDS[i % BACKGROUNDS.length],
+  }));
+}
 
 /* ─── Arrow Icons ─── */
 const ArrowLeftIcon = () => (
@@ -92,11 +97,17 @@ const DiscoverCard = ({ card }) => {
           <div>
             <div className="absolute inset-5 sm:inset-8">
               <div className="absolute end-0 h-full w-full max-w-52">
-                <img
-                  src={card.image}
-                  alt={card.subtitle}
-                  className="w-full h-full object-contain"
-                />
+                {card.image && (
+                  <img
+                    src={card.image}
+                    alt=""
+                    loading="lazy"
+                    // A photo the server can't supply should leave the tile
+                    // clean rather than show the browser's broken-image box.
+                    onError={(e) => { e.currentTarget.style.visibility = "hidden"; }}
+                    className="w-full h-full object-contain mix-blend-multiply"
+                  />
+                )}
               </div>
             </div>
           </div>
@@ -148,6 +159,15 @@ const DiscoverCard = ({ card }) => {
 
 /* ─── Main Component ─── */
 const SectionDiscoverMore = () => {
+  const [cards, setCards] = useState([]);
+  useEffect(() => {
+    let cancelled = false;
+    loadCards()
+      .then((next) => { if (!cancelled) setCards(next); })
+      .catch(() => { if (!cancelled) setCards([]); });
+    return () => { cancelled = true; };
+  }, []);
+
   const scrollRef = useRef(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
@@ -172,7 +192,7 @@ const SectionDiscoverMore = () => {
       el.removeEventListener("scroll", checkScroll);
       window.removeEventListener("resize", checkScroll);
     };
-  }, []);
+  }, [cards.length]);
 
   const scroll = (direction) => {
     const el = scrollRef.current;
@@ -289,7 +309,7 @@ const SectionDiscoverMore = () => {
           onMouseUp={handleMouseUp}
           onMouseMove={handleMouseMove}
         >
-          {DISCOVER_CARDS.map((card) => (
+          {cards.map((card) => (
             <DiscoverCard key={card.id} card={card} />
           ))}
         </div>

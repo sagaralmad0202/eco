@@ -1,71 +1,9 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { Link } from "react-router-dom";
 import productsApi from "../../services/productsApi";
-import { toCardProducts, toCardProduct } from "../../utils/productAdapter";
+import { toCardProducts } from "../../utils/productAdapter";
 import RailNotice from "../RailNotice";
-import { PRODUCTS } from "../../data/products";
 import { formatInr } from "../../utils/currency";
-
-import p1 from "../../assets/p1.webp";
-import p2 from "../../assets/p2.webp";
-import p3 from "../../assets/p3.webp";
-import p4 from "../../assets/p4.webp";
-import p1t1 from "../../assets/Linen Blazer.webp";
-import p1t2 from "../../assets/Linen Blazer1.webp";
-import p1t3 from "../../assets/Linen Blazer2.webp";
-import p2t1 from "../../assets/Denim jacket.webp";
-import p2t2 from "../../assets/Denim jacket1.webp";
-import p2t3 from "../../assets/Denim jacket2.webp";
-import p3t1 from "../../assets/Velvet Skirt.webp";
-import p3t2 from "../../assets/Velvet Skirt1.webp";
-import p3t3 from "../../assets/Velvet Skirt2.webp";
-
-const fallbackExpertProducts = [
-  {
-    id: 1,
-    slug: "leather-tote-bag",
-    name: "Leather Tote Bag",
-    desc: "Pink Yarrow",
-    price: "85.00",
-    rating: "4.5",
-    reviews: "87",
-    mainImage: p1,
-    thumbnails: [p1t1, p1t2, p1t3],
-  },
-  {
-    id: 2,
-    slug: "silk-midi-dress",
-    name: "Silk Midi Dress",
-    desc: "Emerald Green",
-    price: "120.00",
-    rating: "4.7",
-    reviews: "95",
-    mainImage: p2,
-    thumbnails: [p2t1, p2t2, p2t3],
-  },
-  {
-    id: 3,
-    slug: "denim-jacket",
-    name: "Denim Jacket",
-    desc: "Light Blue",
-    price: "65.00",
-    rating: "4.3",
-    reviews: "120",
-    mainImage: p3,
-    thumbnails: [p3t1, p3t2, p3t3],
-  },
-  {
-    id: 4,
-    slug: "cashmere-sweater",
-    name: "Cashmere Sweater",
-    desc: "Cream",
-    price: "150.00",
-    rating: "4.8",
-    reviews: "75",
-    mainImage: p4,
-    thumbnails: [p1t1, p1t2, p1t3],
-  },
-];
 
 export default function ChosenByExperts() {
   const scrollRef = useRef(null);
@@ -252,7 +190,7 @@ export default function ChosenByExperts() {
                 product.mainImage ||
                 product.image ||
                 product.images?.[0] ||
-                p1;
+                "";
               const thumbs =
                 Array.isArray(product.thumbnails) && product.thumbnails.length >= 3
                   ? product.thumbnails
@@ -270,7 +208,7 @@ export default function ChosenByExperts() {
                   {/* Main image - clickable Link to product detail */}
                   <Link
                     to={productUrl}
-                    className="block aspect-[4/3] w-full overflow-hidden rounded-2xl bg-neutral-100 dark:bg-neutral-800 hover:opacity-95 transition-opacity"
+                    className="block aspect-[4/3] w-full overflow-hidden rounded-2xl bg-[#F4F4F4] dark:bg-neutral-800 hover:opacity-95 transition-opacity"
                   >
                     <img
                       src={mainImg}
@@ -286,13 +224,13 @@ export default function ChosenByExperts() {
                       <Link
                         key={idx}
                         to={productUrl}
-                        className="aspect-[4/3] w-1/3 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800 hover:opacity-90 transition-opacity"
+                        className="aspect-[4/3] w-1/3 overflow-hidden rounded-xl bg-[#F4F4F4] dark:bg-neutral-800 hover:opacity-90 transition-opacity"
                       >
                         <img
                           src={thumb}
                           alt={`${product.name} view ${idx + 1}`}
                           loading="lazy"
-                          className="h-full w-full object-cover object-center"
+                          className="h-full w-full object-cover object-top"
                         />
                       </Link>
                     ))}

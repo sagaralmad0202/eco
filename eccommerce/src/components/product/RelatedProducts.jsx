@@ -2,19 +2,9 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import ProductCard from "../ProductCard";
 import ProductCardSkeleton from "../skeletons/ProductCardSkeleton";
 import productsApi from "../../services/productsApi";
-import { toCardProducts, toCardProduct } from "../../utils/productAdapter";
-import { PRODUCTS } from "../../data/products";
+import { toCardProducts } from "../../utils/productAdapter";
 
-const PREFERRED_RELATED_SLUGS = [
-  "denim-jacket",
-  "cashmere-sweater",
-  "linen-blazer",
-  "velvet-skirt",
-  "sunrise-on-the-red-sand-dunes",
-  "zara-lisboa-seoul",
-  "silk-midi-dress",
-  "leather-tote-bag",
-];
+const WANTED = 8;
 
 export default function RelatedProducts({
   currentProductId,
@@ -47,60 +37,37 @@ export default function RelatedProducts({
     [currentProductId, currentProductSlug]
   );
 
-  const sortByPreferredOrder = useCallback((items) => {
-    return [...items].sort((a, b) => {
-      const aSlug = a.slug || a.handle || "";
-      const bSlug = b.slug || b.handle || "";
-      const aIdx = PREFERRED_RELATED_SLUGS.indexOf(aSlug);
-      const bIdx = PREFERRED_RELATED_SLUGS.indexOf(bSlug);
-      const safeA = aIdx === -1 ? 999 : aIdx;
-      const safeB = bIdx === -1 ? 999 : bIdx;
-      return safeA - safeB;
-    });
-  }, []);
-
+  // Same product type first, then the newest clothing to fill the rail.
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
 
     async function fetchRelated() {
+      setLoading(true);
+      const seen = new Set();
+      const add = (list, items) => {
+        for (const p of filterOutCurrent(items)) {
+          if (seen.has(p.id) || list.length >= WANTED) continue;
+          seen.add(p.id);
+          list.push(p);
+        }
+      };
+
+      const items = [];
       try {
-        let items = [];
-
-        // 1. Fetch general catalogue products from API
-        try {
-          const generalRes = await productsApi.list({ limit: 20 });
-          if (generalRes?.items?.length) {
-            const adapted = toCardProducts(generalRes.items);
-            items = filterOutCurrent(adapted);
-          }
-        } catch (err) {
-          console.warn("General catalogue fetch failed, falling back to local:", err);
+        if (category) {
+          const same = await productsApi.list({ category, limit: WANTED + 1, sort: "newest" });
+          add(items, toCardProducts(same.items));
         }
-
-        // 2. Fallback to local products if API returns empty
-        if (items.length === 0) {
-          const localAdapted = toCardProducts(PRODUCTS);
-          items = filterOutCurrent(localAdapted);
-        }
-
-        // 3. Sort by signature collection order to match ciseco design
-        const ordered = sortByPreferredOrder(items);
-
-        if (!cancelled) {
-          setProducts(ordered);
+        if (items.length < WANTED) {
+          const newest = await productsApi.list({ limit: WANTED + 4, sort: "newest" });
+          add(items, toCardProducts(newest.items));
         }
       } catch (err) {
         console.warn("Could not fetch related products:", err);
-        if (!cancelled) {
-          const localAdapted = toCardProducts(PRODUCTS);
-          const filtered = filterOutCurrent(localAdapted);
-          setProducts(sortByPreferredOrder(filtered));
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+      }
+      if (!cancelled) {
+        setProducts(items);
+        setLoading(false);
       }
     }
 
@@ -109,7 +76,7 @@ export default function RelatedProducts({
     return () => {
       cancelled = true;
     };
-  }, [currentProductId, currentProductSlug, filterOutCurrent, sortByPreferredOrder]);
+  }, [category, filterOutCurrent]);
 
   const updateButtons = useCallback(() => {
     const slider = sliderRef.current;

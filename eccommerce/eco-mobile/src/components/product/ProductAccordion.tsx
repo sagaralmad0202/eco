@@ -7,10 +7,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { ThemeContext } from '@ant-design/react-native/lib/style';
 
 interface ProductAccordionProps {
-  category?: string;
+  /** The supplier's care instructions, when given. */
+  careInstructions?: string | null;
 }
 
-export default function ProductAccordion({ category = 'General' }: ProductAccordionProps) {
+export default function ProductAccordion({ careInstructions }: ProductAccordionProps) {
   const ui = useContext(ThemeContext);
   const [openStates, setOpenStates] = useState<Record<string, boolean>>({
     'Shipping & Delivery': false,
@@ -22,14 +23,8 @@ export default function ProductAccordion({ category = 'General' }: ProductAccord
     setOpenStates((prev) => ({ ...prev, [title]: !prev[title] }));
   };
 
-  const isBags = category.toLowerCase().includes('bag');
-  const isFragrance = category.toLowerCase().includes('fragrance');
-
-  const careText = isBags
-    ? 'Crafted with premium materials. Spot clean with a soft, slightly damp cloth. Condition periodically with a neutral leather balm and store in a protective dust cover away from direct sunlight.'
-    : isFragrance
-    ? 'Keep in a cool, dry place away from direct sunlight and heat sources. Keep the bottle tightly capped when not in use to preserve the top aromatic notes.'
-    : 'Machine wash cold with like colors on a gentle cycle. Use mild detergent. Line dry or tumble dry low. Cool iron if needed. Do not bleach or dry clean.';
+  // Never guess care: a wrong instruction can ruin a garment.
+  const careText = careInstructions?.trim() || 'Follow the care label sewn into the garment.';
 
   const sections = [
     {
