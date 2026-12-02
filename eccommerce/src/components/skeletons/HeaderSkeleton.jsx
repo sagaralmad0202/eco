@@ -3,7 +3,7 @@ import React from 'react';
 const HeaderSkeleton = () => {
   return (
     <header className="relative w-full bg-white dark:bg-black">
-      <div className="relative z-40 container mx-auto flex h-[80px] justify-between border-neutral-200 bg-white px-4 sm:px-8 dark:border-neutral-700 dark:bg-neutral-900">
+      <div className="relative z-40 container mx-auto flex h-16 lg:h-20 justify-between border-neutral-200 bg-white px-4 sm:px-8 dark:border-neutral-700 dark:bg-neutral-900">
         
         {/* Mobile Left Area */}
         <div className="flex h-full flex-1 items-center lg:hidden">
@@ -19,7 +19,7 @@ const HeaderSkeleton = () => {
         <div className="absolute left-1/2 hidden h-full -translate-x-1/2 items-center lg:flex">
           <ul className="flex items-center gap-x-2">
             {[1, 2, 3, 4].map((item) => (
-              <li key={item} className="flex h-[80px] items-center px-4 xl:px-5">
+              <li key={item} className="flex h-16 lg:h-20 items-center px-4 xl:px-5">
                 <div className="w-16 h-6 rounded bg-neutral-200 dark:bg-neutral-800 animate-pulse"></div>
               </li>
             ))}

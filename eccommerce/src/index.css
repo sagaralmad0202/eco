@@ -723,7 +723,7 @@ code {
   line-height: 115% !important;
   color: #111827 !important;
   text-align: center;
-  margin: 80px 0 !important;
+  margin: clamp(2rem, 6vw, 5rem) 0 !important;
   letter-spacing: 0 !important;
   width: 100%;
 }
@@ -850,6 +850,10 @@ code {
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
   box-sizing: border-box;
   appearance: none;
+}
+
+@media (max-width: 47.99rem) {
+  .signup-input { font-size: 1rem; }
 }
 
 .signup-input::placeholder {
@@ -1611,7 +1615,7 @@ input:-webkit-autofill:active {
 
 .embla__slide {
   min-width: 0;
-  flex: 0 0 auto;
+  flex-shrink: 0;
 }
 
 /* Product Card hover transition */
@@ -1669,37 +1673,172 @@ input:-webkit-autofill:active {
   color: var(--color-primary-500, #0ea5e9);
 }
 
-/* Container matching reference - fluid up to 1536px so 13" and medium screens have consistent edge spacing like 15" screens */
+/* Shared page edges keep the header, catalogue and checkout aligned. */
+:root {
+  --store-gutter: clamp(1rem, 3vw, 2rem);
+}
+
 .container {
-  width: 100% !important;
-  max-width: 100% !important;
-  margin-left: auto !important;
-  margin-right: auto !important;
-  padding-left: 1rem !important;
-  padding-right: 1rem !important;
+  width: 100%;
+  max-width: 96rem;
+  margin-inline: auto;
+  padding-inline: var(--store-gutter);
 }
 
-@media (min-width: 640px) {
-  .container {
-    max-width: 100% !important;
-    padding-left: 1.5rem !important;
-    padding-right: 1.5rem !important;
+.store-hero {
+  display: grid;
+  overflow: hidden;
+}
+
+.store-hero-copy {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: clamp(0.875rem, 2vw, 2rem);
+  padding: clamp(1.25rem, 4vw, 4rem);
+}
+
+.store-hero-copy h1 {
+  margin: 0;
+  font-size: clamp(2rem, 5.1vw, 4.5rem);
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+.store-hero-image {
+  width: 100%;
+  height: clamp(12rem, 62vw, 23rem);
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+@media (min-width: 44rem) {
+  .store-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    min-height: clamp(20rem, 42vw, 39rem);
+  }
+
+  .store-hero-image {
+    align-self: end;
+    height: 100%;
+    min-height: 0;
+    max-height: clamp(20rem, 42vw, 39rem);
+    object-position: right bottom;
   }
 }
 
-@media (min-width: 1024px) {
-  .container {
-    max-width: 100% !important;
-    padding-left: 2rem !important;
-    padding-right: 2rem !important;
+/* Homepage motion follows the shopper's input and system preference. */
+@keyframes home-rise {
+  from { opacity: 0.35; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes home-photo-enter {
+  from { opacity: 0.65; transform: translateX(12px) scale(1.025); }
+  to { opacity: 1; transform: none; }
+}
+
+.home-feature .home-search-link:focus-visible,
+.home-collection-grid .exploring-card:has(a:focus-visible) {
+  outline: 2px solid var(--text-main);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-feature .store-hero-copy > * {
+    animation: home-rise 400ms cubic-bezier(.2,.75,.25,1) backwards;
+  }
+
+  .home-feature .store-hero-copy h1 { animation-delay: 45ms; }
+  .home-feature .home-search-link { animation-delay: 90ms; }
+
+  .home-feature .store-hero-image {
+    animation: home-photo-enter 600ms ease-out;
+    transform-origin: bottom center;
+  }
+
+  .home-search-link svg,
+  .nc-PageHome2 .nc-NextPrev button svg {
+    transition: translate 180ms ease-out;
+  }
+
+  .home-search-link:focus-visible svg,
+  .nc-PageHome2 .nc-NextPrev button[aria-label="Next"]:focus-visible svg {
+    translate: 3px 0;
+  }
+
+  .nc-PageHome2 .nc-NextPrev button[aria-label="Prev"]:focus-visible svg {
+    translate: -3px 0;
+  }
+
+  .home-collection-grid .exploring-card {
+    animation: home-rise 300ms ease-out backwards;
+    animation-delay: calc(var(--card-index) * 24ms);
+    transition: translate 180ms ease-out, box-shadow 180ms ease-out;
+  }
+
+  .home-collection-grid .exploring-card:focus-within { translate: 0 -3px; }
+
+  @media (hover: hover) and (pointer: fine) {
+    .home-search-link:hover svg,
+    .nc-PageHome2 .nc-NextPrev button[aria-label="Next"]:enabled:hover svg {
+      translate: 3px 0;
+    }
+
+    .nc-PageHome2 .nc-NextPrev button[aria-label="Prev"]:enabled:hover svg {
+      translate: -3px 0;
+    }
+
+    .home-collection-grid .exploring-card:hover { translate: 0 -3px; }
   }
 }
 
-@media (min-width: 1536px) {
-  .container {
-    max-width: 1536px !important;
-    padding-left: 2rem !important;
-    padding-right: 2rem !important;
+.catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(0.75rem, 2vw, 2rem);
+  row-gap: clamp(1.5rem, 3vw, 2.5rem);
+}
+
+@media (max-width: 22rem) {
+  .catalog-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (min-width: 48rem) {
+  .catalog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (min-width: 75rem) {
+  .catalog-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Compact cards keep both actions reachable on touch and keyboard. */
+.card-actions { pointer-events: none; }
+.group:hover .card-actions,
+.group:focus-within .card-actions { pointer-events: auto; }
+
+@media (hover: none), (max-width: 47.99rem) {
+  .card-actions {
+    bottom: 0.5rem;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .card-actions button {
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+  }
+
+  .card-actions button svg { margin: 0; }
+  .card-actions button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 
@@ -1810,4 +1949,4 @@ input:-webkit-autofill:active {
 /* Map stray 12px/15px to nearest scale step */
 .text-xs-consolidated { font-size: var(--type-sm); }  /* 12px → 13px */
 .text-sm-consolidated { font-size: var(--type-base); } /* 15px → 14px */
-
+

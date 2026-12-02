@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from "react";
+import { Transition, TransitionChild } from "@headlessui/react";
+import { XMarkIcon } from "@heroicons/react/24/outline";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import SizeChartModal from "./product/SizeChartModal";
@@ -130,6 +132,14 @@ function QuickViewSkeleton() {
 }
 
 export default function QuickViewPanel({ isOpen, onClose, product }) {
+  return (
+    <Transition appear show={Boolean(isOpen && product)} as="div" className="fixed inset-0 z-50 overflow-hidden">
+      <QuickViewContent key={product?.id || product?.productId || product?.slug} product={product} onClose={onClose} />
+    </Transition>
+  );
+}
+
+function QuickViewContent({ product, onClose }) {
   const [selectedSize, setSelectedSize] = useState("");
   const [selectedColor, setSelectedColor] = useState("");
   const [quantity, setQuantity] = useState(1);
@@ -138,7 +148,6 @@ export default function QuickViewPanel({ isOpen, onClose, product }) {
   const [careOpen, setCareOpen] = useState(false);
   const [sizeChartOpen, setSizeChartOpen] = useState(false);
   const [detail, setDetail] = useState(null);
-  const [detailStatus, setDetailStatus] = useState("idle");
   const [isAdding, setIsAdding] = useState(false);
   const scrollRef = useRef(null);
   const { addToCart } = useCart();
@@ -152,20 +161,7 @@ export default function QuickViewPanel({ isOpen, onClose, product }) {
 
   // Reset and fetch from API whenever a new product is selected
   useEffect(() => {
-    if (!isOpen || !lookupKey) {
-      setDetail(null);
-      setDetailStatus("idle");
-      return;
-    }
-
-    setSelectedSize("");
-    setSelectedColor("");
-    setQuantity(1);
-    setDescOpen(true);
-    setShippingOpen(false);
-    setCareOpen(false);
-    setDetail(null);
-    setDetailStatus("loading");
+    if (!lookupKey) return;
 
     let cancelled = false;
 
@@ -176,27 +172,22 @@ export default function QuickViewPanel({ isOpen, onClose, product }) {
         if (response?.data) {
           const adapted = toCardProduct(response.data);
           setDetail(adapted);
-          setDetailStatus("succeeded");
         } else {
           setDetail(toCardProduct(product));
-          setDetailStatus("succeeded");
         }
       })
       .catch(() => {
         if (cancelled) return;
         setDetail(toCardProduct(product));
-        setDetailStatus("succeeded");
       });
 
     return () => {
       cancelled = true;
     };
-  }, [isOpen, lookupKey]);
+  }, [lookupKey, product]);
 
   // Prevent background page scrolling while QuickView is open
   useEffect(() => {
-    if (!isOpen) return undefined;
-
     const html = document.documentElement;
     const body = document.body;
 
@@ -246,10 +237,10 @@ export default function QuickViewPanel({ isOpen, onClose, product }) {
       document.removeEventListener("touchmove", blockScroll);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [onClose]);
 
   const view = detail || product;
-  const isLoading = detailStatus === "loading" || !detail;
+  const isLoading = !detail;
 
   const variants = useMemo(
     () =>
@@ -375,38 +366,41 @@ export default function QuickViewPanel({ isOpen, onClose, product }) {
   );
 
   return (
-    <div
-      className={`fixed inset-0 z-50 overflow-hidden ${
-        isOpen ? "pointer-events-auto" : "pointer-events-none"
-      }`}
-    >
-      {/* Backdrop overlay */}
-      <button
+    <>
+      <TransitionChild
+        as="button"
         type="button"
+        tabIndex={-1}
         aria-label="Close quick view overlay"
         onClick={onClose}
-        className={`fixed inset-0 bg-neutral-900/50 transition-opacity duration-300 ${
-          isOpen ? "opacity-100" : "opacity-0"
-        }`}
-        style={{ border: "none", cursor: "default" }}
+        className="fixed inset-0 cursor-default border-0 bg-neutral-900/50 transition-opacity duration-300 ease-out data-closed:opacity-0 data-leave:duration-200 motion-reduce:transition-none"
       />
 
       {/* Panel container */}
       <div className="fixed inset-y-0 right-0 flex max-w-full">
-        <div
-          className={`h-screen w-screen translate-x-0 bg-white text-start align-middle shadow-xl transition-all duration-300 ease-in-out dark:bg-neutral-800 ${
-            isOpen ? "translate-x-0 opacity-100" : "translate-x-full opacity-0"
-          }`}
+        <TransitionChild
+          as="div"
+          role="dialog"
+          aria-label="Product quick view"
+          className="h-dvh w-screen bg-white text-start shadow-xl transition-transform duration-300 ease-out data-closed:translate-x-full data-leave:duration-200 data-leave:ease-in motion-reduce:transition-none dark:bg-neutral-800"
           style={{
             maxWidth: "72rem",
             fontFamily: 'Poppins, "Poppins Fallback", sans-serif',
           }}
         >
           <div className="relative flex h-full flex-col px-4 md:px-8">
+            <button
+              type="button"
+              aria-label="Close quick view"
+              onClick={onClose}
+              className="absolute right-2 top-1 z-10 grid size-11 place-items-center rounded-full bg-white text-neutral-700 hover:bg-neutral-100 dark:bg-neutral-800 dark:text-white"
+            >
+              <XMarkIcon className="size-5" aria-hidden="true" />
+            </button>
             {/* Scrollable content */}
             <div
               ref={scrollRef}
-              className="hidden-scrollbar flex-1 overflow-x-hidden overflow-y-auto py-8"
+              className="hidden-scrollbar flex-1 overflow-x-hidden overflow-y-auto pb-8 pt-12"
               style={{ overscrollBehavior: "contain" }}
             >
               {isLoading ? (
@@ -1005,7 +999,7 @@ export default function QuickViewPanel({ isOpen, onClose, product }) {
               )}
             </div>
           </div>
-        </div>
+        </TransitionChild>
       </div>
 
       {/* Size Chart Modal */}
@@ -1015,6 +1009,6 @@ export default function QuickViewPanel({ isOpen, onClose, product }) {
           onClose={() => setSizeChartOpen(false)}
         />
       )}
-    </div>
+    </>
   );
 }

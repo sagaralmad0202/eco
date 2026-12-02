@@ -43,6 +43,8 @@ const AUTH_OPERATIONS = new Set([
   "GET:/api/auth/verify-email",
   "POST:/api/auth/resend-verification",
   "POST:/api/auth/change-password",
+  // Checks a password, so it gets the same tight, fail-closed budget.
+  "DELETE:/api/users/me",
 ]);
 const EXPENSIVE_OPERATIONS = new Set([
   "POST:/api/orders",
@@ -51,6 +53,8 @@ const EXPENSIVE_OPERATIONS = new Set([
   "POST:/api/payments/webhook",
   "POST:/api/upload",
   "POST:/api/users/avatar",
+  // Reads every table that holds the customer's data.
+  "GET:/api/users/me/export",
 ]);
 const PUBLIC_AUTH = new Set([
   "POST:/api/auth/login",

@@ -35,6 +35,19 @@ function serialiseProduct(p) {
   };
 }
 
+// A category URL covers products filed directly there and throughout its subtree.
+function categoryIdsForSlugs(roots, slugs) {
+  const selected = new Set(slugs);
+  const ids = [];
+  function visit(node, parentSelected) {
+    const included = parentSelected || selected.has(node.slug);
+    if (included) ids.push(node.id);
+    for (const child of node.children ?? []) visit(child, included);
+  }
+  for (const root of roots) visit(root, false);
+  return ids;
+}
+
 async function fetchListProductsFromDb(query) {
   const {
     page,
@@ -88,13 +101,7 @@ async function fetchListProductsFromDb(query) {
     );
 
     if (validSlugs.length > 0) {
-      const catCondition = { category: { slug: { in: validSlugs } } };
-      if (where.OR) {
-        where.AND = [{ OR: where.OR }, catCondition];
-        delete where.OR;
-      } else {
-        Object.assign(where, catCondition);
-      }
+      where.categoryId = { in: categoryIdsForSlugs(await listCategories(), validSlugs) };
     }
   }
 
@@ -306,26 +313,13 @@ async function getProductBySlug(slugOrId) {
   );
 }
 
-// The home page's category tiles show "48 items" under each name, so the
-// count ships with the list rather than forcing the frontend into one extra
-// request per tile.
-//
-// Prisma's _count cannot be filtered by isActive, and counting deactivated
-// products would advertise more than the catalogue actually shows. So the
-// counts come from a single groupBy over active products and are stitched on
-// in memory — two queries total regardless of how many categories exist.
+// Fetch the complete adjacency list in one query, including product types below
+// each department's categories. Only nodes connected to an active root are public.
 async function fetchCategoriesFromDb() {
   const [categories, counts] = await Promise.all([
     prisma.category.findMany({
-      where: { isActive: true, parentId: null },
+      where: { isActive: true },
       orderBy: { name: "asc" },
-      include: {
-        children: {
-          where: { isActive: true },
-          orderBy: { name: "asc" },
-          select: { id: true, name: true, slug: true },
-        },
-      },
     }),
     prisma.product.groupBy({
       by: ["categoryId"],
@@ -334,28 +328,24 @@ async function fetchCategoriesFromDb() {
     }),
   ]);
 
-  const countByCategory = new Map(
-    counts.map((row) => [row.categoryId, row._count._all]),
-  );
+  const directCounts = new Map(counts.map((row) => [row.categoryId, row._count._all]));
+  const childrenByParent = new Map();
+  for (const category of categories) {
+    const siblings = childrenByParent.get(category.parentId) ?? [];
+    siblings.push(category);
+    childrenByParent.set(category.parentId, siblings);
+  }
 
-  const countFor = (id) => countByCategory.get(id) ?? 0;
+  function buildNode(category) {
+    const children = (childrenByParent.get(category.id) ?? []).map(buildNode);
+    const productCount = children.reduce(
+      (total, child) => total + child.productCount,
+      directCounts.get(category.id) ?? 0,
+    );
+    return { ...category, children, productCount };
+  }
 
-  return categories.map((category) => {
-    const children = category.children.map((child) => ({
-      ...child,
-      productCount: countFor(child.id),
-    }));
-
-    return {
-      ...category,
-      children,
-      // A parent's count includes its children's. Products are usually filed
-      // under the leaf ("Sneakers"), so a parent tile reading 0 while its
-      productCount:
-        countFor(category.id) +
-        children.reduce((sum, child) => sum + child.productCount, 0),
-    };
-  });
+  return (childrenByParent.get(null) ?? []).map(buildNode);
 }
 
 async function listCategories() {

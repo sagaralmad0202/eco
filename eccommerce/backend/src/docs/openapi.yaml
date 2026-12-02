@@ -29,7 +29,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [email, password, name]
+              required: [email, password, acceptPrivacy, confirmAdult]
               properties:
                 email:
                   type: string
@@ -37,8 +37,20 @@ paths:
                 password:
                   type: string
                   minLength: 8
-                name:
+                fullName:
                   type: string
+                acceptPrivacy:
+                  type: boolean
+                  enum: [true]
+                  description: The customer accepted the current privacy notice.
+                confirmAdult:
+                  type: boolean
+                  enum: [true]
+                  description: The customer confirmed they are 18 or older.
+                marketingOptIn:
+                  type: boolean
+                  default: false
+                  description: Optional permission for offers by email, SMS or WhatsApp.
       responses:
         "201":
           description: User registered successfully
@@ -107,11 +119,38 @@ paths:
             type: string
         - in: query
           name: category
+          description: Department, category or product type slug from the category tree. Includes products assigned directly to the node and all its active descendants.
+          schema:
+            type: string
+          example: women-tops-shirts
+        - in: query
+          name: categories
+          description: Comma-separated category slugs. Returns the union of their subtrees. Takes precedence over category.
           schema:
             type: string
       responses:
         "200":
           description: Paginated product list
+  /products/categories:
+    get:
+      summary: Browse the clothing departments, categories and product types
+      description: Returns the active catalogue tree. Each node includes a distinct active product count for its whole subtree. Use a node's slug as the category filter on GET /products.
+      tags:
+        - Products
+      responses:
+        "200":
+          description: Category tree
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CatalogueCategory"
   /products/{id}:
     get:
       summary: Get product details by ID or slug
@@ -318,7 +357,101 @@ paths:
       responses:
         "201":
           description: Message received
+  /users/me/privacy:
+    get:
+      summary: Privacy settings (consents and how deletion is confirmed)
+      tags:
+        - Privacy
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Current consents, notice version and deletionNeedsPassword
+    patch:
+      summary: Give or withdraw marketing consent
+      tags:
+        - Privacy
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [marketing]
+              properties:
+                marketing:
+                  type: boolean
+      responses:
+        "200":
+          description: Updated privacy settings
+  /users/me/export:
+    get:
+      summary: Download a copy of all personal data held about the customer
+      tags:
+        - Privacy
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: JSON copy of profile, sign-in methods, consents, addresses, orders, reviews, wishlist, cart and messages
+  /users/me:
+    delete:
+      summary: Delete the account and erase personal data
+      description: >
+        Removes profile details, sign-in links, sessions, addresses, cart, wishlist,
+        reviews and messages. Past orders and payments are kept for tax and dispute
+        records, detached from any identity. Refused with 409 while an order is in progress.
+      tags:
+        - Privacy
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm:
+                  type: string
+                  enum: [DELETE]
+                password:
+                  type: string
+                  description: Required when the account has no Google, Facebook or X sign-in.
+      responses:
+        "200":
+          description: Account deleted
+        "400":
+          description: Missing confirmation or password
+        "403":
+          description: Password is incorrect
+        "409":
+          description: An order is still in progress
 components:
+  schemas:
+    CatalogueCategory:
+      type: object
+      required: [id, name, slug, productCount, children]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Tops & Shirts
+        slug:
+          type: string
+          example: women-tops-shirts
+        productCount:
+          type: integer
+          minimum: 0
+        children:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogueCategory"
   securitySchemes:
     bearerAuth:
       type: http

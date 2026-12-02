@@ -256,6 +256,9 @@ export const authApi = {
     email: string;
     password: string;
     confirmPassword?: string;
+    acceptPrivacy: true;
+    confirmAdult: true;
+    marketingOptIn?: boolean;
   }): Promise<AuthResponse> {
     const result = await request<AuthResponse>('/auth/register', {
       method: 'POST',
@@ -319,11 +322,18 @@ export const authApi = {
   },
 
   async oauthAuthorizationUrl(provider: string, returnUrl: string): Promise<string> {
-    const result = await request<{ success: boolean; url: string }>(
-      `/auth/oauth/${provider}/url?return_url=${encodeURIComponent(returnUrl)}`,
-      { method: 'GET' }
-    );
-    return result.url;
+    try {
+      const result = await request<{ success: boolean; url: string }>(
+        `/auth/oauth/${provider}/url?return_url=${encodeURIComponent(returnUrl)}`,
+        { method: 'GET' }
+      );
+      return result.url;
+    } catch (error: any) {
+      // Older backends (e.g. a deploy that predates /url) only have the redirecting
+      // start route. Open that instead: it 302s straight to Google.
+      if (error?.status === 404) return authApi.oauthStartUrl(provider, returnUrl);
+      throw error;
+    }
   },
 
   async exchangeOAuthCode(code: string): Promise<AuthResponse> {

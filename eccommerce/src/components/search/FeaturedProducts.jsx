@@ -85,7 +85,7 @@ export default function FeaturedProducts() {
         className="hidden-scrollbar flex gap-6 overflow-x-auto pb-4"
       >
         {FEATURED.map((item) => (
-          <div key={item.id} className="shrink-0 w-[280px] sm:w-[300px]">
+          <div key={item.id} className="shrink-0 w-[min(85%,280px)] sm:w-[300px]">
             <div className="rounded-3xl overflow-hidden bg-neutral-50 aspect-[11/12]">
               <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
             </div>
@@ -110,7 +110,7 @@ export default function FeaturedProducts() {
         ))}
 
         {/* Show me more card */}
-        <div className="shrink-0 w-[280px] sm:w-[300px]">
+        <div className="shrink-0 w-[min(85%,280px)] sm:w-[300px]">
           <div className="rounded-3xl overflow-hidden bg-neutral-100 aspect-[11/12] flex flex-col items-center justify-center gap-4 group cursor-pointer hover:bg-neutral-200 transition-colors">
             <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform">
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="w-7 h-7 text-neutral-600">

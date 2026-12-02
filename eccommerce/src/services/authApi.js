@@ -1,4 +1,14 @@
-import api from "./api";
+import api, { API_BASE_URL } from "./api";
+
+/**
+ * Where the browser goes to start a social sign-in. return_url brings it back to
+ * this site's /oauth/callback afterwards, so a sign-in started on localhost (or a
+ * preview deploy) finishes there rather than on the backend's default site.
+ */
+export function oauthStartUrl(provider) {
+  const returnUrl = `${window.location.origin}/oauth/callback`;
+  return `${API_BASE_URL}/auth/oauth/${provider}?return_url=${encodeURIComponent(returnUrl)}`;
+}
 
 export const authApi = {
   /**

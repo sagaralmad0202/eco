@@ -101,6 +101,11 @@ describe("Product, Variant, Category & Cart Architecture Tests", () => {
       mockPrisma.product.count.mockResolvedValue(1);
       mockPrisma.product.findMany.mockResolvedValue([]);
 
+      mockPrisma.category.findMany.mockResolvedValue([
+        { id: "cat-fragrance", slug: "fragrance", parentId: null },
+      ]);
+      mockPrisma.product.groupBy.mockResolvedValue([]);
+
       await productService.listProducts({
         page: 1,
         limit: 12,
@@ -108,9 +113,7 @@ describe("Product, Variant, Category & Cart Architecture Tests", () => {
       });
 
       const findManyCall = mockPrisma.product.findMany.mock.calls[0][0];
-      expect(findManyCall.where.category).toEqual({
-        slug: { in: ["fragrance"] },
-      });
+      expect(findManyCall.where.categoryId).toEqual({ in: ["cat-fragrance"] });
     });
 
     it("handles virtual 'new-arrivals' filter by setting isFeatured=true", async () => {
@@ -125,6 +128,49 @@ describe("Product, Variant, Category & Cart Architecture Tests", () => {
 
       const findManyCall = mockPrisma.product.findMany.mock.calls[0][0];
       expect(findManyCall.where.isFeatured).toBe(true);
+    });
+  });
+
+  describe("Department and product type browsing", () => {
+    beforeEach(() => {
+      mockPrisma.category.findMany.mockResolvedValue([
+        { id: "w", slug: "women", parentId: null },
+        { id: "t", slug: "women-tops-shirts", parentId: "w" },
+        { id: "p", slug: "women-polos", parentId: "t" },
+        { id: "s", slug: "women-shirts", parentId: "t" },
+        { id: "hidden", slug: "hidden", parentId: "inactive-parent" },
+      ]);
+      mockPrisma.product.groupBy.mockResolvedValue([
+        { categoryId: "w", _count: { _all: 2 } },
+        { categoryId: "s", _count: { _all: 1 } },
+        { categoryId: "p", _count: { _all: 1 } },
+      ]);
+      mockPrisma.product.findMany.mockResolvedValue([]);
+      mockPrisma.product.count.mockResolvedValue(0);
+    });
+
+    it("returns nested types and rolls their counts up alongside direct products", async () => {
+      const roots = await productService.listCategories();
+      expect(roots).toHaveLength(1);
+      expect(roots[0].productCount).toBe(4);
+      const [tops] = roots[0].children;
+      expect(tops.slug).toBe("women-tops-shirts");
+      expect(tops.productCount).toBe(2);
+      expect(tops.children.map(child => child.productCount)).toEqual([1, 1]);
+    });
+
+    it.each([
+      ["women", ["w", "t", "p", "s"]],
+      ["women-tops-shirts", ["t", "p", "s"]],
+      ["women-polos", ["p"]],
+      ["women-tops-shirts,women-shirts", ["t", "p", "s"]],
+      ["hidden", []],
+    ])("filters the requested subtree %s", async (category, ids) => {
+      await productService.listProducts({ category, search: "cotton", page: 1, limit: 12 });
+      const { where } = mockPrisma.product.findMany.mock.calls[0][0];
+      expect(where.categoryId.in).toEqual(ids);
+      expect(where.OR).toContainEqual({ name: { contains: "cotton", mode: "insensitive" } });
+      expect(mockPrisma.product.count).toHaveBeenCalledWith({ where });
     });
   });
 

@@ -762,7 +762,7 @@ export default function Checkout() {
                       <div className="flex flex-col gap-4 pt-6 text-left items-start sm:flex-row sm:gap-2.5 sm:items-center border-t border-neutral-100 dark:border-neutral-800">
                         <button
                           type="submit"
-                          className="relative inline-flex items-center justify-center rounded-full bg-neutral-900 dark:bg-neutral-100 px-6 py-3 text-sm font-medium text-white dark:text-neutral-900 hover:bg-neutral-800 dark:hover:bg-neutral-200 transition-colors w-auto min-w-56 sm:min-w-0"
+                          className="relative inline-flex items-center justify-center rounded-full bg-neutral-900 dark:bg-neutral-100 px-6 py-3 text-sm font-medium text-white dark:text-neutral-900 hover:bg-neutral-800 dark:hover:bg-neutral-200 transition-colors w-full sm:w-auto"
                         >
                           Next to shipping address
                         </button>
@@ -1293,7 +1293,7 @@ export default function Checkout() {
                           onClick={() => {
                             if (validateAndRevealShipping()) setActiveTab(1);
                           }}
-                          className="relative inline-flex items-center justify-center rounded-full bg-neutral-900 dark:bg-neutral-100 px-6 py-3 text-sm font-medium text-white dark:text-neutral-900 hover:bg-neutral-800 dark:hover:bg-neutral-200 transition-colors w-auto min-w-56 sm:min-w-0"
+                          className="relative inline-flex items-center justify-center rounded-full bg-neutral-900 dark:bg-neutral-100 px-6 py-3 text-sm font-medium text-white dark:text-neutral-900 hover:bg-neutral-800 dark:hover:bg-neutral-200 transition-colors w-full sm:w-auto"
                         >
                           Next to payment method
                         </button>
@@ -1653,7 +1653,7 @@ export default function Checkout() {
                       type="button"
                       onClick={handlePayment}
                       disabled={isPaymentBusy}
-                      className="relative inline-flex items-center justify-center gap-2.5 rounded-full px-6 py-3 text-sm font-medium text-white transition-all w-auto min-w-56 sm:min-w-0 hover:opacity-90 active:scale-[0.98]"
+                      className="relative inline-flex items-center justify-center gap-2.5 rounded-full px-6 py-3 text-sm font-medium text-white transition-all w-full sm:w-auto hover:opacity-90 active:scale-[0.98]"
                       style={{
                         background:
                           "linear-gradient(135deg, #072654 0%, #1a3f7a 50%, #3395FF 100%)",
@@ -1694,7 +1694,7 @@ export default function Checkout() {
           <div className="my-10 shrink-0 border-t border-neutral-200 lg:mx-10 lg:my-0 lg:border-t-0 lg:border-l xl:mx-16 dark:border-neutral-700"></div>
 
           {/* Right: Order Summary */}
-          <div className="w-full lg:w-[36%]">
+          <div className="@container/summary min-w-0 w-full lg:w-[36%]">
             <div className="sticky top-28">
               <h3
                 className="text-lg font-semibold"
@@ -1713,10 +1713,10 @@ export default function Checkout() {
                 {items.map((item) => (
                   <div
                     key={item.id}
-                    className="relative flex py-6 sm:py-10 xl:py-12 first:pt-0 last:pb-0"
+                    className="relative flex py-6 @md/summary:py-10 xl:py-12 first:pt-0 last:pb-0"
                   >
                     {/* Product Image */}
-                    <div className="relative h-36 w-24 shrink-0 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800 sm:w-32">
+                    <div className="relative h-36 w-24 shrink-0 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800 @md/summary:w-32">
                       <img
                         src={PRODUCT_ASSETS_MAP[item.slug]?.image || item.image}
                         alt={item.name}
@@ -1729,17 +1729,17 @@ export default function Checkout() {
                     </div>
 
                     {/* Product Details & Actions */}
-                    <div className="ml-3 flex flex-1 flex-col sm:ml-6 text-left">
+                    <div className="ml-3 flex min-w-0 flex-1 flex-col @md/summary:ml-6 text-left">
                       {/* Top section: Info + Price */}
                       <div>
                         <div className="flex justify-between">
-                          <div className="flex-[1.5]">
+                          <div className="min-w-0 flex-[1.5] break-words">
                             <h3 className="text-base font-semibold">
                               <Link to={`/products/${item.slug}`}>
                                 {item.name}
                               </Link>
                             </h3>
-                            <div className="mt-1.5 flex text-sm text-neutral-600 dark:text-neutral-300 sm:mt-2.5 flex-row sm:items-center gap-x-4 sm:gap-x-0">
+                            <div className="mt-1.5 flex text-sm text-neutral-600 dark:text-neutral-300 @md/summary:mt-2.5 flex-row flex-wrap @md/summary:items-center gap-x-4 @md/summary:gap-x-0">
                               {/* Color */}
                               <div className="flex items-center gap-x-2">
                                 <svg
@@ -1760,7 +1760,7 @@ export default function Checkout() {
                                 <span>{item.color}</span>
                               </div>
                               {/* Separator */}
-                              <span className="hidden sm:block mx-4 h-4 border-l border-neutral-200 dark:border-neutral-700"></span>
+                              <span className="hidden @md/summary:block mx-4 h-4 border-l border-neutral-200 dark:border-neutral-700"></span>
                               {/* Size */}
                               <div className="flex items-center gap-x-2">
                                 <svg
@@ -1783,7 +1783,7 @@ export default function Checkout() {
                             </div>
 
                             {/* Mobile: Quantity dropdown + Price badge */}
-                            <div className="mt-3 flex w-full items-center justify-between sm:hidden">
+                            <div className="mt-3 flex w-full items-center justify-between @md/summary:hidden">
                               <select
                                 name="qty"
                                 id="qty"
@@ -1803,7 +1803,7 @@ export default function Checkout() {
                                   </option>
                                 ))}
                               </select>
-                              <div className="flex items-center rounded-lg border border-green-500 sm:border-2 py-1 px-2 text-sm font-medium text-green-500">
+                              <div className="flex items-center rounded-lg border border-green-500 @md/summary:border-2 py-1 px-2 text-sm font-medium text-green-500">
                                 <span className="leading-none">
                                   {formatInr(item.price)}
                                 </span>
@@ -1812,7 +1812,7 @@ export default function Checkout() {
                           </div>
 
                           {/* Desktop Price Badge */}
-                          <div className="hidden flex-1 justify-end sm:flex">
+                          <div className="hidden flex-1 justify-end @md/summary:flex">
                             <div className="mt-0.5">
                               <div className="flex items-center rounded-lg border-2 border-green-500 py-1 px-2 text-sm font-medium text-green-500 h-fit">
                                 <span className="leading-none">
@@ -1825,11 +1825,11 @@ export default function Checkout() {
                       </div>
 
                       {/* Bottom section: Quantity + Remove */}
-                      <div className="mt-auto flex items-end justify-between pt-2 sm:pt-4 text-sm">
+                      <div className="mt-auto flex items-end justify-between pt-2 @md/summary:pt-4 text-sm">
                         {/* Quantity Controls - Desktop */}
-                        <div className="hidden text-center sm:block">
+                        <div className="hidden text-center @md/summary:block">
                           <div className="flex items-center justify-between gap-x-5 w-full">
-                            <div className="flex items-center justify-between sm:w-28">
+                            <div className="flex items-center justify-between @md/summary:w-28">
                               <button
                                 className="flex size-8 items-center justify-center rounded-full border border-neutral-400 bg-white hover:border-neutral-700 focus:outline-none disabled:cursor-default disabled:opacity-50 disabled:hover:border-neutral-400 dark:border-neutral-500 dark:bg-neutral-900 dark:hover:border-neutral-400 dark:disabled:hover:border-neutral-500"
                                 type="button"

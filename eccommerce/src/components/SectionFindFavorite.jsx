@@ -1077,7 +1077,7 @@ const SectionFindFavorite = ({ onQuickView }) => {
 
       {/* ── Product Grid ── */}
       {displayProducts.length > 0 ? (
-        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 mt-8 lg:mt-10">
+        <div className="catalog-grid mt-8 lg:mt-10">
           {displayProducts.slice(0, 8).map((product) => (
             <ProductCard key={product.id} data={product} gridMode={true} onQuickView={onQuickView} />
           ))}

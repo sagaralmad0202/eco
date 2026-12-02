@@ -1,7 +1,14 @@
 import axios from "axios";
 
-const API_BASE_URL =
+const CONFIGURED_API_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+
+// In development the Vite dev server forwards this path to CONFIGURED_API_URL
+// (vite.config.js), so requests stay on the page's own origin and the session
+// cookies are first-party. Production builds call the backend directly.
+export const API_BASE_URL = import.meta.env.DEV
+  ? new URL(CONFIGURED_API_URL, window.location.origin).pathname.replace(/\/$/, "")
+  : CONFIGURED_API_URL;
 
 const api = axios.create({
   baseURL: API_BASE_URL,

@@ -15,14 +15,6 @@ export default function MobileFilterDrawer({
   priceRange,
   onPriceRangeChange,
 }) {
-  const [openCount, setOpenCount] = useState(0);
-  const prevIsOpen = useRef(false);
-
-  if (isOpen && !prevIsOpen.current) {
-    setOpenCount((c) => c + 1);
-  }
-  prevIsOpen.current = isOpen;
-
   const [tempSubcategories, setTempSubcategories] = useState(selectedSubcategories);
   const [tempColors, setTempColors] = useState(selectedColors);
   const [tempSizes, setTempSizes] = useState(selectedSizes);
@@ -30,11 +22,6 @@ export default function MobileFilterDrawer({
   const [tempMinPrice, setTempMinPrice] = useState(priceRange[0]);
   const [tempMaxPrice, setTempMaxPrice] = useState(priceRange[1]);
   const scrollRef = useRef(null);
-
-  const lastSyncedCount = useRef(openCount);
-  if (lastSyncedCount.current !== openCount) {
-    lastSyncedCount.current = openCount;
-  }
 
   // Lock body scroll
   useEffect(() => {
@@ -112,7 +99,7 @@ export default function MobileFilterDrawer({
 
       {/* Bottom Sheet Drawer — slides from BOTTOM to TOP with minimal top gap */}
       <div
-        className={`fixed inset-x-0 bottom-0 z-50 flex flex-col w-full max-h-[96vh] rounded-t-3xl bg-white shadow-2xl transition-transform duration-300 ease-in-out ${
+        className={`fixed inset-x-0 bottom-0 z-50 flex flex-col w-full max-h-[96dvh] rounded-t-3xl bg-white shadow-2xl transition-transform duration-300 ease-in-out ${
           isOpen ? "translate-y-0" : "translate-y-full"
         }`}
         style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif' }}

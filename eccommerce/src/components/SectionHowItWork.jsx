@@ -42,7 +42,7 @@ const SectionHowItWork = ({ className = "", data = DEMO_DATA }) => {
       className={`nc-SectionHowItWork w-full ${className}`} 
       data-nc-id="SectionHowItWork"
     >
-      <div className="relative grid gap-10 sm:grid-cols-2 sm:gap-16 lg:grid-cols-4 xl:gap-20">
+      <div className="relative grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-10 lg:grid-cols-4 xl:gap-20">
         <img
           alt="vector"
           loading="lazy"
@@ -50,7 +50,7 @@ const SectionHowItWork = ({ className = "", data = DEMO_DATA }) => {
           height="105"
           decoding="async"
           data-nimg="1"
-          className="absolute inset-x-0 top-5 hidden md:block"
+          className="absolute inset-x-0 top-5 hidden lg:block"
           src={VectorImg}
           style={{ color: "transparent" }}
         />
@@ -58,10 +58,9 @@ const SectionHowItWork = ({ className = "", data = DEMO_DATA }) => {
         {data.map((item, index) => (
           <div
             key={item.id}
-            className="relative mx-auto flex w-full flex-col items-center gap-2"
-            style={{ width: "100%", maxWidth: "304.2px", minHeight: "321.74px" }}
+            className="relative mx-auto flex w-full max-w-xs flex-col items-center gap-2"
           >
-            <div className="mb-4 sm:mb-10 max-w-[140px] mx-auto">
+            <div className="mb-3 sm:mb-6 max-w-[140px] mx-auto">
               <img
                 alt="HIW"
                 loading="lazy"
@@ -74,7 +73,7 @@ const SectionHowItWork = ({ className = "", data = DEMO_DATA }) => {
                 style={{ color: "transparent" }}
               />
             </div>
-            <div className="mt-auto text-center">
+            <div className="text-center">
               <span
                 className={`inline-flex items-center gap-x-1.5 rounded-md px-1.5 py-0.5 text-sm/5 font-medium sm:text-xs/5 forced-colors:outline ${item.badgeClasses}`}
               >
@@ -82,7 +81,7 @@ const SectionHowItWork = ({ className = "", data = DEMO_DATA }) => {
               </span>
               <h3 
                 className="mt-[20px] text-base font-semibold"
-                style={{ fontFamily: 'Poppins, "Poppins Fallback"', fontSize: "16px", height: "24px", color: "var(--text-main)" }}
+                style={{ fontFamily: 'Poppins, "Poppins Fallback"', fontSize: "16px", color: "var(--text-main)" }}
               >
                 {item.title}
               </h3>

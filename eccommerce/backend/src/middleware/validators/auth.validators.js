@@ -29,6 +29,20 @@ const registerSchema = z
       .min(2, "Enter your full name")
       .max(100)
       .optional(),
+    // India's DPDP Act: the privacy notice must be accepted by a clear action,
+    // and children's data needs a parent's consent, so the form asks for both.
+    acceptPrivacy: z.literal(true, {
+      errorMap: () => ({
+        message: "Accept the privacy notice to create an account",
+      }),
+    }),
+    confirmAdult: z.literal(true, {
+      errorMap: () => ({
+        message: "You must be 18 or older to create an account",
+      }),
+    }),
+    // Optional and off unless ticked: offers by email, SMS or WhatsApp.
+    marketingOptIn: z.boolean().optional().default(false),
   })
   .refine(
     (data) => !data.confirmPassword || data.password === data.confirmPassword,

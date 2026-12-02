@@ -61,6 +61,14 @@ enum DiscountType {
   FIXED
 }
 
+// Why personal data is processed, as required by India's DPDP Act. ACCOUNT is
+// the privacy notice a customer accepts to open an account; MARKETING is the
+// separate, optional permission for offers by email, SMS or WhatsApp.
+enum ConsentPurpose {
+  ACCOUNT
+  MARKETING
+}
+
 enum ContactMessageStatus {
   NEW
   READ
@@ -98,6 +106,11 @@ model User {
   role            Role      @default(CUSTOMER)
   isActive        Boolean   @default(true)
   emailVerifiedAt DateTime?
+  // The customer confirmed they are 18 or older (sign-up form or OAuth notice).
+  ageConfirmedAt  DateTime?
+  // Set when the customer deletes their account; the row is kept, anonymised,
+  // so past orders still add up for tax and accounting.
+  deletedAt       DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -112,6 +125,7 @@ model User {
   oauthAccounts           OAuthAccount[]
   oauthExchangeCodes      OAuthExchangeCode[]
   contactMessages         ContactMessage[]
+  consents                Consent[]
 
   @@map("users")
 }
@@ -567,6 +581,23 @@ model ContactMessage {
   @@index([status])
   @@index([createdAt])
   @@map("contact_messages")
+}
+
+// One row per permission granted. Withdrawing sets withdrawnAt; granting again
+// adds a new row, so the table is also the proof of what was agreed and when.
+model Consent {
+  id            String         @id @default(uuid()) @db.Uuid
+  userId        String         @db.Uuid
+  purpose       ConsentPurpose
+  noticeVersion String // version of the privacy notice shown at the time
+  source        String // "signup" | "oauth" | "settings"
+  grantedAt     DateTime       @default(now())
+  withdrawnAt   DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@map("consents")
 }
 
 // ------------------------- IDEMPOTENCY -------------------------

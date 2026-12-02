@@ -7,12 +7,30 @@ import {
   clearSignupState,
   selectSignupState,
 } from "../redux/slices/authSlice";
+// The Google button is a full-page navigation: the backend owns the OAuth flow.
+import { oauthStartUrl } from "../services/authApi";
 
-// Same full-page navigation Login uses — the backend owns the OAuth flow.
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+const POPPINS = { fontFamily: '"Poppins", "Poppins Fallback", sans-serif' };
 
-const oauthUrl = (provider) => `${API_BASE_URL}/auth/oauth/${provider}`;
+function ConsentCheckbox({ id, checked, onChange, required = false, children }) {
+  return (
+    <label
+      htmlFor={id}
+      className="flex cursor-pointer items-start gap-3 text-sm leading-5 text-neutral-700 dark:text-neutral-300"
+      style={POPPINS}
+    >
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        required={required}
+        className="mt-0.5 size-4 shrink-0 cursor-pointer accent-neutral-900 dark:accent-neutral-100"
+      />
+      <span>{children}</span>
+    </label>
+  );
+}
 
 export default function SignUp() {
   const navigate = useNavigate();
@@ -26,6 +44,11 @@ export default function SignUp() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  // India's DPDP Act: the notice is accepted by a clear action, children need a
+  // parent's consent (so eco is 18+), and marketing is a separate, optional choice.
+  const [confirmAdult, setConfirmAdult] = useState(false);
+  const [acceptPrivacy, setAcceptPrivacy] = useState(false);
+  const [marketingOptIn, setMarketingOptIn] = useState(false);
 
   useEffect(() => {
     if (location.state?.email) {
@@ -61,11 +84,24 @@ export default function SignUp() {
       return;
     }
 
+    if (!confirmAdult) {
+      toast.error("Confirm you are 18 or older to create an account.");
+      return;
+    }
+
+    if (!acceptPrivacy) {
+      toast.error("Accept the Privacy Notice to create an account.");
+      return;
+    }
+
     const payload = {
       fullName: fullName.trim() || email.split("@")[0] || "User",
       email: email.trim().toLowerCase(),
       password,
       confirmPassword,
+      acceptPrivacy: true,
+      confirmAdult: true,
+      marketingOptIn,
     };
 
     dispatch(signupUser(payload));
@@ -88,7 +124,7 @@ export default function SignUp() {
             {/* Social Login Buttons */}
             <div className="signup-social-grid">
               {/* Google */}
-              <a href={oauthUrl("google")} className="signup-social-btn" id="signup-google-btn">
+              <a href={oauthStartUrl("google")} className="signup-social-btn" id="signup-google-btn">
                 <svg
                   className="signup-social-icon"
                   viewBox="0 0 24 24"
@@ -113,6 +149,19 @@ export default function SignUp() {
                 </svg>
                 <span className="signup-social-text">Continue with Google</span>
               </a>
+              {/* Signing in with Google creates an account the first time. */}
+              <p className="text-center text-xs leading-5 text-neutral-500 dark:text-neutral-400" style={POPPINS}>
+                By continuing with Google, you confirm you are 18 or older and agree to the{" "}
+                <Link
+                  to="/privacy"
+                  target="_blank"
+                  rel="noopener"
+                  className="font-medium text-neutral-700 underline underline-offset-2 dark:text-neutral-200"
+                >
+                  Privacy Notice
+                </Link>
+                .
+              </p>
             </div>
 
             {/* OR Divider */}
@@ -207,6 +256,26 @@ export default function SignUp() {
                     )}
                   </button>
                 </div>
+              </div>
+
+              <div className="flex flex-col gap-3" role="group" aria-label="Age and privacy">
+                <ConsentCheckbox id="signup-confirm-adult" checked={confirmAdult} onChange={setConfirmAdult} required>
+                  I am 18 or older
+                </ConsentCheckbox>
+                <ConsentCheckbox id="signup-accept-privacy" checked={acceptPrivacy} onChange={setAcceptPrivacy} required>
+                  I agree to the{" "}
+                  <Link
+                    to="/privacy"
+                    target="_blank"
+                    rel="noopener"
+                    className="font-medium text-neutral-900 underline underline-offset-2 dark:text-white"
+                  >
+                    Privacy Notice
+                  </Link>
+                </ConsentCheckbox>
+                <ConsentCheckbox id="signup-marketing" checked={marketingOptIn} onChange={setMarketingOptIn}>
+                  Send me offers by email, SMS or WhatsApp (optional)
+                </ConsentCheckbox>
               </div>
 
               <button

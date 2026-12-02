@@ -83,7 +83,7 @@ const DiscoverCard = ({ card }) => {
   const titleLines = card.title.split("\n");
 
   return (
-    <div className="max-w-2xl shrink-0 embla__slide ps-5 sm:basis-1/2 lg:basis-1/3">
+    <div className="max-w-2xl shrink-0 snap-start embla__slide ps-5 sm:basis-1/2 lg:basis-1/3">
       <div className="group/CollectionCard3 relative block">
         <div
           className={`w-[320.26px] h-[220.18px] sm:w-full sm:h-auto sm:aspect-[16/9] relative overflow-hidden rounded-2xl ${card.bgClass}`}
@@ -181,7 +181,7 @@ const SectionDiscoverMore = () => {
     const scrollAmount = slide ? slide.offsetWidth : 400;
     el.scrollBy({
       left: direction === "next" ? scrollAmount : -scrollAmount,
-      behavior: "smooth",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
     });
   };
 

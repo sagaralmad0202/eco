@@ -123,7 +123,6 @@ export default function SaleCollection() {
 
   const handleCloseQuickView = useCallback(() => {
     setQuickViewOpen(false);
-    setTimeout(() => setQuickViewProduct(null), 300);
   }, []);
 
   const activeFilterCount =
@@ -273,7 +272,7 @@ export default function SaleCollection() {
       <Footer />
 
       {/* Mobile Filter Drawer */}
-      <MobileFilterDrawer
+      {mobileFilterOpen && <MobileFilterDrawer
         isOpen={mobileFilterOpen}
         onClose={() => setMobileFilterOpen(false)}
         subcategories={subcategoriesList}
@@ -287,7 +286,7 @@ export default function SaleCollection() {
         onSizesChange={setSelectedSizes}
         priceRange={priceRange}
         onPriceRangeChange={setPriceRange}
-      />
+      />}
 
       {/* Quick View Panel */}
       <QuickViewPanel

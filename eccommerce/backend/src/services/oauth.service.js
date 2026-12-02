@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const prisma = require("../lib/prisma");
 const ApiError = require("../utils/ApiError");
+const { signupConsents } = require("../config/privacy.constants");
 const env = require("../config/env");
 const { expiryDateFrom, hashToken } = require("../utils/jwt");
 const {
@@ -185,6 +186,11 @@ async function createOAuthUser({ provider, profile, normalizedEmail }) {
           avatarUrl: profile.avatarUrl,
           passwordHash: bcrypt.hashSync(randomToken(), OAUTH_PASSWORD_ROUNDS),
           emailVerifiedAt: new Date(),
+          // The sign-in screens show the privacy notice and the 18+ statement
+          // beside every social button, so continuing is the clear action the
+          // DPDP Act requires. Marketing is never assumed.
+          ageConfirmedAt: new Date(),
+          consents: { create: signupConsents({ source: "oauth" }) },
         },
       },
     },

@@ -5,6 +5,11 @@ const { authenticate } = require("../middleware/authenticate");
 const avatarUpload = require("../middleware/avatarUpload");
 const controller = require("../controllers/user.controller");
 const { updateProfileSchema } = require("../middleware/validators/user.validators");
+const privacyController = require("../controllers/privacy.controller");
+const {
+  updatePrivacySchema,
+  deleteAccountSchema,
+} = require("../middleware/validators/privacy.validators");
 
 // Both /users and /account mounts use the same route identities and limits.
 // Every profile route is limited before account authentication runs.
@@ -38,5 +43,20 @@ router.put(
 // trying to mix binary data into the profile PATCH.
 router.post("/me/avatar", avatarUpload, controller.uploadAvatar);
 router.post("/avatar", avatarUpload, controller.uploadAvatar);
+
+// Privacy rights under India's DPDP Act: see and change consent, get a copy of
+// your data, and erase your account.
+router.get("/me/privacy", privacyController.getPrivacy);
+router.patch(
+  "/me/privacy",
+  validate(updatePrivacySchema),
+  privacyController.updatePrivacy,
+);
+router.get("/me/export", privacyController.exportData);
+router.delete(
+  "/me",
+  validate(deleteAccountSchema),
+  privacyController.deleteAccount,
+);
 
 module.exports = router;

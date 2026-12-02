@@ -80,8 +80,18 @@ export default function Header({ height = "80px" }) {
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    const closeOnDesktop = (event) => {
+      if (event.matches) setIsMobileMenuOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setIsMobileMenuOpen(false);
+    };
+    desktop.addEventListener("change", closeOnDesktop);
+    document.addEventListener("keydown", closeOnEscape);
     return () => {
+      desktop.removeEventListener("change", closeOnDesktop);
+      document.removeEventListener("keydown", closeOnEscape);
       document.body.style.overflow = previousOverflow;
     };
   }, [isMobileMenuOpen]);
@@ -115,12 +125,12 @@ export default function Header({ height = "80px" }) {
   return (
     <header className="relative w-full bg-white dark:bg-black">
       <div
-        className={`relative z-40 container mx-auto flex h-full justify-between border-neutral-200 bg-white px-4 sm:px-8 dark:border-neutral-700 dark:bg-neutral-900 ${isSearchOpen ? "border-b" : ""
+        className={`relative z-40 container mx-auto flex h-16 items-center justify-between lg:h-(--header-height) border-neutral-200 bg-white px-4 sm:px-8 dark:border-neutral-700 dark:bg-neutral-900 ${isSearchOpen ? "border-b" : ""
           }`}
-        style={{ height }}
+        style={{ "--header-height": height }}
       >
         {/* Mobile left area */}
-        <div className="flex h-full flex-1 items-center lg:hidden">
+        <div className="flex h-full items-center lg:hidden">
           <button
             type="button"
             aria-label="Open menu"
@@ -129,7 +139,7 @@ export default function Header({ height = "80px" }) {
               setIsMobileMenuOpen((prev) => !prev);
               setIsSearchOpen(false);
             }}
-            className="-m-2.5 flex h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-full p-2.5 text-[#111111] hover:bg-neutral-100 dark:text-white dark:hover:bg-neutral-800 lg:hidden"
+            className="flex shrink-0 h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-full p-2.5 text-[#111111] hover:bg-neutral-100 dark:text-white dark:hover:bg-neutral-800 lg:hidden"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -167,8 +177,8 @@ export default function Header({ height = "80px" }) {
         </div>
 
         {/* Logo area */}
-        <div className="flex h-full items-center lg:flex-1">
-          <Link to="/" className="flex shrink-0 text-neutral-950 dark:text-neutral-50">
+        <div className="ms-1 me-auto flex h-full items-center sm:ms-4 lg:ms-0 lg:flex-1">
+          <Link to="/" aria-label="Eco home" className="flex shrink-0 max-[24rem]:[&_svg]:w-[5.25rem] text-neutral-950 dark:text-neutral-50">
             <svg
               width="112"
               height="44"
@@ -245,9 +255,9 @@ export default function Header({ height = "80px" }) {
         </div>
 
         {/* Right side */}
-        <div className="flex h-full flex-1 items-center justify-end gap-x-2.5 sm:gap-x-5">
+        <div className="flex h-full shrink-0 items-center justify-end sm:gap-x-1.5 lg:flex-1">
           <button
-            className="group -m-2.5 flex h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-full p-[10px] text-[#111111] transition-colors hover:bg-neutral-100 focus-visible:outline-0 dark:text-white dark:hover:bg-neutral-800"
+            className="group flex shrink-0 h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-full p-[10px] text-[#111111] transition-colors hover:bg-neutral-100 focus-visible:outline-0 dark:text-white dark:hover:bg-neutral-800"
             type="button"
             aria-label="Search"
             aria-expanded={isSearchOpen}
@@ -280,7 +290,7 @@ export default function Header({ height = "80px" }) {
 
           <div ref={accountRef} className="relative flex items-center">
             <button
-              className="group -m-2.5 flex h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-full p-[10px] text-[#111111] transition-colors hover:bg-neutral-100 focus-visible:outline-0 dark:text-white dark:hover:bg-neutral-800"
+              className="group flex shrink-0 h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-full p-[10px] text-[#111111] transition-colors hover:bg-neutral-100 focus-visible:outline-0 dark:text-white dark:hover:bg-neutral-800"
               type="button"
               aria-label="Account"
               aria-expanded={isAccountOpen}
@@ -288,7 +298,7 @@ export default function Header({ height = "80px" }) {
                 setIsAccountOpen((prev) => !prev);
                 setIsSearchOpen(false);
                 setIsMobileMenuOpen(false);
-                setIsCartOpen(false);
+                closeCart();
               }}
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" color="currentColor" stroke="currentColor">
@@ -301,13 +311,12 @@ export default function Header({ height = "80px" }) {
             {/* Account Popover Container */}
             {isAccountOpen && (
               <div
-                className="absolute right-0 top-full z-50 mt-3 w-80 rounded-3xl shadow-lg ring-1 ring-black/5 dark:ring-white/10 transition duration-200 ease-in-out"
+                className="absolute -right-11 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2*var(--store-gutter))] max-h-[calc(100dvh-5rem)] overflow-y-auto sm:right-0 rounded-3xl shadow-lg ring-1 ring-black/5 dark:ring-white/10 transition duration-200 ease-in-out"
                 style={{ fontFamily: "Poppins, 'Poppins Fallback'" }}
               >
                 <div className="overflow-hidden rounded-3xl ring-1 ring-white/5 dark:ring-white/10">
                   <div
                     className="relative grid grid-cols-1 gap-6 bg-white px-6 py-7 dark:bg-neutral-800 text-sm font-medium text-neutral-700 dark:text-neutral-300"
-                    style={{ height: "353.6px" }}
                   >
                     {/* User Info Section */}
                     {currentUser ? (
@@ -500,7 +509,7 @@ export default function Header({ height = "80px" }) {
           </div>
 
           <button
-            className="relative -m-2.5 flex h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-full p-[10px] text-[#111111] hover:bg-neutral-100 focus-visible:outline-0 dark:text-white dark:hover:bg-neutral-800"
+            className="relative flex shrink-0 h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-full p-[10px] text-[#111111] hover:bg-neutral-100 focus-visible:outline-0 dark:text-white dark:hover:bg-neutral-800"
             type="button"
             aria-label="Cart"
             onClick={() => { openCart(); setIsSearchOpen(false); setIsMobileMenuOpen(false); }}
@@ -523,7 +532,8 @@ export default function Header({ height = "80px" }) {
       </div>
 
       <div
-        className={`fixed inset-y-0 right-0 z-50 flex max-w-full lg:hidden ${isMobileMenuOpen ? "pointer-events-auto" : "pointer-events-none"
+        inert={!isMobileMenuOpen}
+        className={`fixed inset-y-0 right-0 z-50 flex w-full max-w-md lg:hidden ${isMobileMenuOpen ? "pointer-events-auto" : "pointer-events-none"
           }`}
       >
         <button
@@ -535,7 +545,7 @@ export default function Header({ height = "80px" }) {
         />
 
         <aside
-          className={`relative h-screen w-screen max-w-md overflow-hidden bg-white dark:bg-neutral-950 text-start align-middle transition duration-200 ease-in-out ${isMobileMenuOpen ? "translate-x-0" : "translate-x-full"
+          className={`relative h-dvh w-full max-w-md overflow-hidden bg-white dark:bg-neutral-950 text-start align-middle transition duration-200 ease-in-out ${isMobileMenuOpen ? "translate-x-0" : "translate-x-full"
             }`}
         >
           <div className="flex h-full flex-col px-4 md:px-8">
@@ -639,9 +649,7 @@ export default function Header({ height = "80px" }) {
                   color: "var(--text-main)",
                 }}
               >
-                <span className="block whitespace-nowrap">Discover the most outstanding articles on</span>
-                <span className="block whitespace-nowrap">all topics of life. Write your stories and</span>
-                <span className="block whitespace-nowrap">share them</span>
+                Discover the most outstanding articles on all topics of life. Write your stories and share them
               </span>
 
               <div className="mt-4 flex items-center justify-between">
@@ -739,8 +747,9 @@ export default function Header({ height = "80px" }) {
 
       {/* Search overlay panel */}
       <div
+        inert={!isSearchOpen}
         data-closed={isSearchOpen ? undefined : ""}
-        className={`header-popover-full-panel absolute inset-x-0 top-[80px] z-30 flex flex-col bg-white text-neutral-950 shadow-sm transition-all duration-300 ease-out will-change-transform dark:border-b dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-100 ${isSearchOpen ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-2 opacity-0"
+        className={`header-popover-full-panel absolute inset-x-0 top-full z-30 flex flex-col bg-white text-neutral-950 shadow-sm transition-all duration-300 ease-out will-change-transform dark:border-b dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-100 ${isSearchOpen ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-2 opacity-0"
           }`}
       >
         <div className="mx-auto flex w-full max-w-xl flex-col px-4 sm:px-8 py-4">
@@ -765,7 +774,7 @@ export default function Header({ height = "80px" }) {
               type="button"
               onClick={() => setIsSearchOpen(false)}
               aria-label="Close search"
-              className="group -m-2.5 flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full text-neutral-700 hover:text-neutral-900 dark:text-neutral-300 dark:hover:text-white"
+              className="group flex shrink-0 h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full text-neutral-700 hover:text-neutral-900 dark:text-neutral-300 dark:hover:text-white"
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" color="currentColor" stroke="currentColor" className="transition-transform duration-300 ease-out group-hover:rotate-90">
                 <path d="M18 6L6.00081 17.9992M17.9992 18L6 6.00085" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1"></path>

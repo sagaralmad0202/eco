@@ -41,7 +41,7 @@ const SectionFindFavoriteSkeleton = () => {
       </div>
 
       {/* ── Product Grid ── */}
-      <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 mt-8 lg:mt-10">
+      <div className="catalog-grid mt-8 lg:mt-10">
         {[1, 2, 3, 4, 5, 6, 7, 8].map((item) => (
           <ProductCardSkeleton key={item} gridMode={true} />
         ))}

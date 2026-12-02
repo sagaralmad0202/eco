@@ -29,6 +29,7 @@ import Animated, {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AntdField, FIELD_HEIGHT } from '@/components/auth/antd-field';
+import { OAuthPrivacyNote } from '@/components/auth/AuthUI';
 import { ForgotPasswordModal } from '@/components/auth/ForgotPasswordModal';
 import { IconButton } from '@/components/ui/icon-button';
 import { PressableScale } from '@/components/ui/pressable';
@@ -388,6 +389,7 @@ export default function LoginScreen() {
                       </Text>
                     </View>
                   </Button>
+                  <OAuthPrivacyNote style={styles.oauthNote} />
 
                   <View style={styles.footer}>
                     <Text variant="body" tone="secondary">
@@ -464,6 +466,7 @@ const styles = StyleSheet.create({
   dividerLabel: { marginHorizontal: spacing.md },
   rule: { flex: 1, height: StyleSheet.hairlineWidth },
   googleContent: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm + spacing.xs },
+  oauthNote: { marginTop: spacing.md, paddingHorizontal: spacing.sm },
   googleIcon: { width: 20, height: 20 },
 
   footer: {

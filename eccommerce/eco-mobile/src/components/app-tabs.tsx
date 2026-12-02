@@ -190,6 +190,8 @@ export default function AppTabs() {
       <Tabs.Screen name="signup" options={hiddenWithoutBar} />
       <Tabs.Screen name="oauth" options={hiddenWithoutBar} />
       <Tabs.Screen name="checkout" options={hiddenWithoutBar} />
+      <Tabs.Screen name="privacy" options={hiddenWithoutBar} />
+      <Tabs.Screen name="delete-account" options={hiddenWithoutBar} />
       <Tabs.Screen name="orders" options={hidden} />
       <Tabs.Screen name="orders/[orderId]" options={hidden} />
     </Tabs>
