@@ -77,7 +77,6 @@ export default function ProductPage() {
 
   const handleCloseQuickView = useCallback(() => {
     setQuickViewOpen(false);
-    setTimeout(() => setQuickViewProduct(null), 300);
   }, []);
 
   const handleSummaryUpdate = useCallback((summaryData) => {

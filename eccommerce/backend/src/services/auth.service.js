@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const prisma = require("../lib/prisma");
 const ApiError = require("../utils/ApiError");
+const { signupConsents } = require("../config/privacy.constants");
 const env = require("../config/env");
 const { enqueue } = require("../lib/jobQueue");
 const {
@@ -120,16 +121,28 @@ async function sendVerification(user) {
   }
 }
 
-async function register({ email, password, fullName }) {
+async function register({ email, password, fullName, marketingOptIn = false }) {
   const nameToUse =
     fullName && fullName.trim() ? fullName.trim() : email.split("@")[0];
   const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+  const now = new Date();
 
+  // The validator has already required the privacy notice and the 18+
+  // confirmation. Both are stored with the account in one write, so an account
+  // can never exist without a record of what its owner agreed to.
   const user = await prisma.user.create({
     data: {
       email,
       passwordHash,
       fullName: nameToUse,
+      ageConfirmedAt: now,
+      consents: {
+        create: signupConsents({
+          marketing: marketingOptIn,
+          source: "signup",
+          at: now,
+        }),
+      },
     },
     select: PUBLIC_USER_FIELDS,
   });

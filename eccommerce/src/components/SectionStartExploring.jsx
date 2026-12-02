@@ -4,7 +4,6 @@ import { Link } from "react-router-dom";
 /* ─── Asset Imports: Product Icons ─── */
 import iconAccessories from "../assets/icon-accessories.png";
 import iconJeans from "../assets/icon-jeans.png";
-import iconJackets from "../assets/icon-jackets.png";
 import iconTshirts from "../assets/icon-tshirts.png";
 import iconShoes from "../assets/icon-shoes.png";
 import iconCoats from "../assets/icon-coats.png";
@@ -165,8 +164,8 @@ const ArrowUpRightIcon = () => (
 );
 
 /* ─── Exploring Card Component ─── */
-const ExploringCard = ({ card }) => (
-  <div className="group relative overflow-hidden rounded-3xl bg-white p-5 transition-shadow sm:p-8 dark:bg-neutral-900 text-left exploring-card cursor-pointer">
+const ExploringCard = ({ card, index }) => (
+  <div style={{ "--card-index": index }} className="group relative overflow-hidden rounded-3xl bg-white p-5 transition-shadow sm:p-8 dark:bg-neutral-900 text-left exploring-card cursor-pointer">
     <div className="absolute end-0 bottom-0 size-52 sm:size-64 xl:size-72">
       <img
         alt=""
@@ -222,7 +221,7 @@ const SectionStartExploring = () => {
     <div className="relative pt-24 pb-20 lg:pt-28">
       {/* ── Background Section ── */}
       <div
-        className="nc-BackgroundSection absolute inset-y-0 w-screen xl:max-w-[1340px] 2xl:max-w-(--breakpoint-2xl) left-1/2 transform -translate-x-1/2 xl:rounded-[40px] z-0 bg-neutral-100/70 dark:bg-black/20"
+        className="nc-BackgroundSection absolute inset-y-0 w-[calc(100%+2*var(--store-gutter))] xl:max-w-[1340px] 2xl:max-w-(--breakpoint-2xl) left-1/2 transform -translate-x-1/2 xl:rounded-[40px] z-0 bg-neutral-100/70 dark:bg-black/20"
       />
 
       {/* ── Content ── */}
@@ -252,6 +251,8 @@ const SectionStartExploring = () => {
               return (
                 <li key={tab.id} className="relative" style={tab.width ? { width: tab.width } : {}}>
                   <button
+                    type="button"
+                    aria-pressed={isActive}
                     onClick={() => setActiveTab(tab.id)}
                     className={`block cursor-pointer rounded-full font-medium whitespace-nowrap px-4 py-2.5 sm:text-sm sm:px-6 sm:py-3 capitalize transition-colors ${isActive
                       ? "bg-neutral-900 text-neutral-50 dark:bg-neutral-100 dark:text-neutral-900"
@@ -276,12 +277,12 @@ const SectionStartExploring = () => {
         </div>
 
         {/* ─ Grid of Cards ─ */}
-        <div className="grid gap-4 md:gap-7 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
-          {cards.map((card) => (
+        <div className="home-collection-grid grid gap-4 md:gap-7 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
+          {cards.map((card, index) => (
             <ExploringCard
               key={`${activeTab}-${card.name}`}
               card={card}
-              tabId={activeTab}
+              index={index}
             />
           ))}
         </div>

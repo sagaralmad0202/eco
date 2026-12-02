@@ -1,5 +1,5 @@
-import { useState, useCallback, useEffect, lazy, Suspense } from "react";
-import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { useCallback, useEffect, lazy, Suspense } from "react";
+import { Routes, Route, Navigate, useLocation, useMatch } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 import Header from "./components/layout/Header";
 import HeroSection from "./components/HeroSection";
@@ -45,6 +45,7 @@ const SearchPage = lazy(() => import("./pages/SearchPage"));
 const OrderSuccessful = lazy(() => import("./pages/OrderSuccessful"));
 const OrderDetail = lazy(() => import("./pages/OrderDetail"));
 const Contact = lazy(() => import("./pages/Contact"));
+const Privacy = lazy(() => import("./pages/Privacy"));
 const RedisMonitor = lazy(() => import("./pages/admin/RedisMonitor"));
 
 import { useAppDispatch, useAppSelector } from "./redux/hooks";
@@ -59,25 +60,15 @@ import { fetchWishlist, resetWishlistState } from "./redux/slices/wishlistSlice"
 
 function HomePage() {
   const dispatch = useAppDispatch();
-  const reduxQuickViewProduct = useAppSelector(selectQuickViewProduct);
-  const reduxQuickViewOpen = useAppSelector(selectIsQuickViewOpen);
-
-  const [localQuickViewProduct, setLocalQuickViewProduct] = useState(null);
-  const [localQuickViewOpen, setLocalQuickViewOpen] = useState(false);
-
-  const activeProduct = reduxQuickViewProduct || localQuickViewProduct;
-  const isOpen = reduxQuickViewOpen || localQuickViewOpen;
+  const activeProduct = useAppSelector(selectQuickViewProduct);
+  const isOpen = useAppSelector(selectIsQuickViewOpen);
 
   const handleQuickView = useCallback((product) => {
     dispatch(openQuickView(product));
-    setLocalQuickViewProduct(product);
-    setLocalQuickViewOpen(true);
   }, [dispatch]);
 
   const handleCloseQuickView = useCallback(() => {
     dispatch(closeQuickView());
-    setLocalQuickViewOpen(false);
-    setTimeout(() => setLocalQuickViewProduct(null), 300);
   }, [dispatch]);
 
   return (
@@ -86,7 +77,7 @@ function HomePage() {
         <Header />
       </div>
       <HeroSection />
-      <div className="relative container mx-auto px-4 sm:px-8 my-24 flex flex-col gap-y-24 lg:my-28 lg:gap-y-28">
+      <div className="relative container mx-auto px-4 sm:px-8 my-12 flex flex-col gap-y-14 sm:my-16 sm:gap-y-20 lg:my-28 lg:gap-y-28">
         <SectionHowItWork />
         <Suspense
           fallback={
@@ -127,12 +118,14 @@ function HomePage() {
 export default function App() {
   const dispatch = useAppDispatch();
   const location = useLocation();
+  const isOAuthCallback = Boolean(useMatch("/oauth/callback"));
   const isAuthenticated = useAppSelector(selectIsAuthenticated);
   const isAuthInitialized = useAppSelector(selectIsAuthInitialized);
 
   useEffect(() => {
-    dispatch(initializeAuth());
-  }, [dispatch]);
+    // The callback establishes its own session through the one-time code exchange.
+    if (!isOAuthCallback && !isAuthInitialized) dispatch(initializeAuth());
+  }, [dispatch, isOAuthCallback, isAuthInitialized]);
 
   // Synchronize cart & wishlist when session initializes or changes
   useEffect(() => {
@@ -194,6 +187,8 @@ export default function App() {
           <Route path="/oauth/callback" element={<OAuthCallback />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
+          {/* Public: the sign-up form links here, before anyone has an account. */}
+          <Route path="/privacy" element={<Privacy />} />
 
           {/* Protected Pages - Requires accessToken */}
           <Route path="/" element={<ProtectedRoute><HomePage /></ProtectedRoute>} />

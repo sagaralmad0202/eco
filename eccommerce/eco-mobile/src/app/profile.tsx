@@ -1,4 +1,4 @@
-import { ActionSheet, List, Modal } from '@ant-design/react-native';
+import { ActionSheet, List, Modal, Toast } from '@ant-design/react-native';
 import Constants from 'expo-constants';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -18,6 +18,8 @@ import { useAuth } from '@/context/auth-context';
 import { useCart } from '@/context/cart-context';
 import { authApi } from '@/services/auth-api';
 import { checkoutApi, type OrderHistoryItem } from '@/services/checkout-api';
+import { privacyApi, type PrivacySettings } from '@/services/privacy-api';
+import { saveDataExport } from '@/utils/save-data-export';
 import {
   borderWidth,
   controlHeight,
@@ -65,6 +67,9 @@ export default function ProfileScreen() {
   const { orders, reload: reloadOrders } = useOrderHistory(isAuthenticated ? user?.id : undefined);
   const [refreshing, setRefreshing] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const { privacy, setPrivacy, reload: reloadPrivacy } = usePrivacySettings(isAuthenticated ? user?.id : undefined);
+  const [savingMarketing, setSavingMarketing] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const restoringSession = isLoading && !user;
   const lastOrder = orders?.[0];
@@ -77,13 +82,57 @@ export default function ProfileScreen() {
     await Promise.allSettled([
       reloadOrders(),
       refreshCart(),
+      reloadPrivacy(),
       authApi.getMe().then((response) => {
         const fresh = response.data?.user ?? response.user;
         if (fresh) setUser(fresh);
       }),
     ]);
     setRefreshing(false);
-  }, [reloadOrders, refreshCart, setUser]);
+  }, [reloadOrders, refreshCart, reloadPrivacy, setUser]);
+
+  // Giving and withdrawing marketing consent take the same single step (DPDP Act).
+  function chooseMarketing() {
+    if (!privacy || savingMarketing) return;
+    ActionSheet.showActionSheetWithOptions(
+      {
+        title: 'Offers by email, SMS or WhatsApp',
+        options: ['Send me offers', "Don't send offers", 'Cancel'],
+        cancelButtonIndex: 2,
+        tintColor: colors.text.primary,
+        userInterfaceStyle: isDark ? 'dark' : 'light',
+      },
+      async (index) => {
+        if (index !== 0 && index !== 1) return;
+        const granted = index === 0;
+        if (granted === privacy.marketing.granted) return;
+        haptics.selection();
+        setSavingMarketing(true);
+        try {
+          setPrivacy(await privacyApi.setMarketing(granted));
+          Toast.info(granted ? 'You will receive offers.' : 'Offers turned off.', 1.2);
+        } catch (err: any) {
+          Modal.alert('Could not save', err?.message || 'Please try again.', [{ text: 'OK' }]);
+        } finally {
+          setSavingMarketing(false);
+        }
+      },
+    );
+  }
+
+  async function downloadData() {
+    if (exporting) return;
+    haptics.light();
+    setExporting(true);
+    try {
+      const delivery = await saveDataExport(await privacyApi.exportData());
+      if (delivery !== 'cancelled') Toast.info('Your data file is ready.', 1.5);
+    } catch (err: any) {
+      Modal.alert('Could not prepare your data', err?.message || 'Please try again.', [{ text: 'OK' }]);
+    } finally {
+      setExporting(false);
+    }
+  }
 
   function chooseAppearance() {
     ActionSheet.showActionSheetWithOptions(
@@ -135,7 +184,23 @@ export default function ProfileScreen() {
       value: APPEARANCE.find((option) => option.value === preference)?.label,
       onPress: chooseAppearance,
     },
+    { label: 'Privacy Notice', route: { pathname: '/privacy', params: { from: '/profile' } } },
     ...(showDesignSystem ? [{ label: 'Design system', route: '/design-system' as const }] : []),
+  ];
+
+  const dataRows: AccountRow[] = [
+    {
+      label: 'Marketing messages',
+      value: privacy ? (savingMarketing ? 'Saving…' : privacy.marketing.granted ? 'On' : 'Off') : undefined,
+      onPress: chooseMarketing,
+      disabled: !privacy || savingMarketing,
+    },
+    {
+      label: exporting ? 'Preparing your data…' : 'Download my data',
+      onPress: downloadData,
+      disabled: exporting,
+    },
+    { label: 'Delete account', route: '/delete-account', danger: true },
   ];
 
   return (
@@ -204,6 +269,11 @@ export default function ProfileScreen() {
           </Reveal>
           {isAuthenticated ? (
             <Reveal delay={staggerDelay(4)}>
+              <RuledList title="Your data" rows={dataRows} />
+            </Reveal>
+          ) : null}
+          {isAuthenticated ? (
+            <Reveal delay={staggerDelay(5)}>
               <RuledList
                 rows={[{
                   label: isLoggingOut ? 'Signing out…' : 'Sign out',
@@ -222,6 +292,38 @@ export default function ProfileScreen() {
       </ScrollView>
     </SafeAreaView>
   );
+}
+
+/** The signed-in shopper's privacy settings (consents), reloaded each time the tab comes into focus. */
+function usePrivacySettings(userId?: string) {
+  const [result, setResult] = useState<{ userId: string; settings: PrivacySettings }>();
+
+  const reload = useCallback(async () => {
+    if (!userId) return;
+    try {
+      const settings = await privacyApi.getSettings();
+      setResult({ userId, settings });
+    } catch {
+      // The rows stay usable without it: Download and Delete do not depend on it.
+    }
+  }, [userId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void reload();
+    }, [reload]),
+  );
+
+  const setPrivacy = useCallback(
+    (settings: PrivacySettings) => {
+      if (userId) setResult({ userId, settings });
+    },
+    [userId],
+  );
+
+  // Never show one shopper's choices to the next one on this device.
+  const privacy = userId && result?.userId === userId ? result.settings : null;
+  return { privacy, setPrivacy, reload };
 }
 
 /** The signed-in shopper's order history, reloaded each time the tab comes into focus. */

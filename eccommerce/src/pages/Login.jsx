@@ -9,14 +9,10 @@ import {
 } from "../redux/slices/authSlice";
 
 import { useSearchParams } from "react-router-dom";
+// The Google button is a full-page navigation: the backend owns the OAuth flow.
+import { oauthStartUrl } from "../services/authApi";
 
-// Full-page navigation, not an axios call: the backend must redirect the
-// browser to the provider, so the page actually leaves the SPA. No client
-// secret is involved at any point — that stays on the backend.
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
-
-const oauthUrl = (provider) => `${API_BASE_URL}/auth/oauth/${provider}`;
+const POPPINS = { fontFamily: '"Poppins", "Poppins Fallback", sans-serif' };
 
 export default function Login() {
   const navigate = useNavigate();
@@ -111,7 +107,7 @@ export default function Login() {
             {/* Social Login Buttons */}
             <div className="signup-social-grid">
               {/* Google */}
-              <a href={oauthUrl("google")} className="signup-social-btn" id="login-google-btn">
+              <a href={oauthStartUrl("google")} className="signup-social-btn" id="login-google-btn">
                 <svg
                   className="signup-social-icon"
                   viewBox="0 0 24 24"
@@ -136,6 +132,19 @@ export default function Login() {
                 </svg>
                 <span className="signup-social-text">Continue with Google</span>
               </a>
+              {/* Signing in with Google creates an account the first time. */}
+              <p className="text-center text-xs leading-5 text-neutral-500 dark:text-neutral-400" style={POPPINS}>
+                By continuing with Google, you confirm you are 18 or older and agree to the{" "}
+                <Link
+                  to="/privacy"
+                  target="_blank"
+                  rel="noopener"
+                  className="font-medium text-neutral-700 underline underline-offset-2 dark:text-neutral-200"
+                >
+                  Privacy Notice
+                </Link>
+                .
+              </p>
             </div>
 
             {/* OR Divider */}

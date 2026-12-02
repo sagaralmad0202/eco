@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
+import PageSkeleton from "../components/skeletons/PageSkeleton";
 import { useAppDispatch } from "../redux/hooks";
 import {
   exchangeOAuthCode,
@@ -55,11 +56,5 @@ export default function OAuthCallback() {
       });
   }, [dispatch, searchParams, navigate]);
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-white dark:bg-neutral-900">
-      <div className="flex flex-col items-center gap-3">
-        <div className="h-8 w-8 animate-spin rounded-full border-3 border-neutral-300 border-t-primary-600 dark:border-neutral-700 dark:border-t-primary-400" />
-      </div>
-    </div>
-  );
+  return <PageSkeleton />;
 }

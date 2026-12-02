@@ -142,7 +142,7 @@ export default function SearchProductCard({ data, onQuickView, onCartUpdate }) {
           </svg>
         </button>
         {/* Hover actions */}
-        <div className="invisible absolute inset-x-1 bottom-0 flex justify-center gap-1.5 opacity-0 transition-all group-hover:visible group-hover:bottom-4 group-hover:opacity-100">
+        <div className="card-actions absolute inset-x-1 bottom-0 flex justify-center gap-1.5 opacity-0 transition-all group-focus-within:opacity-100 group-hover:visible group-hover:bottom-4 group-hover:opacity-100">
           <button
             onClick={(e) => {
               e.preventDefault();
@@ -257,7 +257,7 @@ export default function SearchProductCard({ data, onQuickView, onCartUpdate }) {
           </p>
         </div>
 
-        <div className="flex items-end justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-1.5">
           <div>
             <div
               className="flex items-center justify-center rounded-lg border-2 border-green-500 px-2.5 py-1.5 text-sm font-medium text-green-500"

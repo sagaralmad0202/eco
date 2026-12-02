@@ -672,10 +672,8 @@ export default function HomeScreen() {
         visible={isMenuOpen}
         onClose={() => setIsMenuOpen(false)}
         categories={categories}
-        products={[...newArrivals, ...favorites]}
         isAuthenticated={isAuthenticated}
         user={user}
-        cartCount={cartCount}
         onLogout={() => void logout()}
       />
     </SafeAreaView>

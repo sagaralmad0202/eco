@@ -219,7 +219,7 @@ export default function ChosenByExperts() {
           ? Array.from({ length: 4 }).map((_, idx) => (
               <div
                 key={`expert-skeleton-${idx}`}
-                className="w-[340px] shrink-0 sm:w-[380px] lg:w-[calc(33.333%-16px)] animate-pulse"
+                className="w-[min(85%,340px)] shrink-0 sm:w-[380px] lg:w-[calc(33.333%-16px)] animate-pulse"
               >
                 {/* Main image skeleton */}
                 <div className="aspect-[4/3] w-full rounded-2xl bg-neutral-200 dark:bg-neutral-800" />
@@ -265,7 +265,7 @@ export default function ChosenByExperts() {
               return (
                 <div
                   key={product.id || productId}
-                  className="w-[340px] shrink-0 sm:w-[380px] lg:w-[calc(33.333%-16px)]"
+                  className="w-[min(85%,340px)] shrink-0 sm:w-[380px] lg:w-[calc(33.333%-16px)]"
                 >
                   {/* Main image - clickable Link to product detail */}
                   <Link

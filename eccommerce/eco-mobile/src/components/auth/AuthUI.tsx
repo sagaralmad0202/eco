@@ -11,13 +11,14 @@ import {
   type StyleProp,
   StyleSheet,
   TextInputProps,
+  type TextStyle,
   View,
   type ViewStyle,
 } from 'react-native';
 import { Text, TextInput } from '@/components/ui/text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 
 import { Button } from '@/components/ui/button';
 import { PressableScale } from '@/components/ui/pressable';
@@ -233,10 +234,13 @@ export function AuthCheckbox({
   checked,
   onChange,
   label,
+  accessibilityLabel,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
-  label: string;
+  /** Plain text, or text with an inline link (pass accessibilityLabel then). */
+  label: React.ReactNode;
+  accessibilityLabel?: string;
 }) {
   const { colors, line, action, onAction } = usePalette();
 
@@ -244,11 +248,13 @@ export function AuthCheckbox({
     <PressableScale
       onPress={() => onChange(!checked)}
       haptic="selection"
-      scaleTo={0.97}
+      scaleTo={0.99}
       style={styles.checkRow}
       accessibilityRole="checkbox"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? (typeof label === 'string' ? label : undefined)}
       accessibilityState={{ checked }}
+      // react-native-web reads the ARIA prop, not accessibilityState.
+      aria-checked={checked}
     >
       <View
         style={[
@@ -263,6 +269,27 @@ export function AuthCheckbox({
       </View>
       <Text style={[styles.checkLabel, { color: colors.text.primary }]}>{label}</Text>
     </PressableScale>
+  );
+}
+
+/** The privacy notice must be shown before a social sign-in creates an account (DPDP Act). */
+export function OAuthPrivacyNote({ style }: { style?: StyleProp<TextStyle> }) {
+  const { colors } = usePalette();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  return (
+    <Text style={[styles.oauthNote, { color: colors.text.secondary }, style]}>
+      By continuing with Google, you confirm you are 18 or older and agree to the{' '}
+      <Text
+        accessibilityRole="link"
+        onPress={() => router.push({ pathname: '/privacy', params: { from: pathname } })}
+        style={[styles.inlineLink, { color: colors.text.primary }]}
+      >
+        Privacy Notice
+      </Text>
+      .
+    </Text>
   );
 }
 
@@ -519,14 +546,15 @@ const styles = StyleSheet.create({
 
   checkRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
+    alignItems: 'flex-start',
+    alignSelf: 'stretch',
     gap: 10,
-    paddingVertical: 2,
+    paddingVertical: 4,
   },
   checkbox: {
     width: 20,
     height: 20,
+    marginTop: 0,
     borderRadius: 6,
     borderWidth: 1.5,
     alignItems: 'center',
@@ -535,6 +563,15 @@ const styles = StyleSheet.create({
   checkLabel: {
     ...typography.bodySmall,
     ...font('medium'),
+    flex: 1,
+  },
+  inlineLink: {
+    ...font('semibold'),
+    textDecorationLine: 'underline',
+  },
+  oauthNote: {
+    ...typography.caption,
+    textAlign: 'center',
   },
 
   divider: {

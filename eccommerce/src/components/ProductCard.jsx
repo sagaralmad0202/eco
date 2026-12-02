@@ -67,7 +67,9 @@ const ProductCard = ({ data, gridMode = false, onQuickView }) => {
       onClick={handleCardClick}
       role="link"
       tabIndex={0}
-      onKeyDown={(e) => { if (e.key === "Enter") navigate(productUrl); }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && e.target === e.currentTarget) navigate(productUrl);
+      }}
     >
       <Link
         className="absolute inset-0 z-0"
@@ -137,7 +139,7 @@ const ProductCard = ({ data, gridMode = false, onQuickView }) => {
             />
           </svg>
         </button>
-        <div className="invisible absolute inset-x-1 bottom-0 flex justify-center gap-1.5 opacity-0 transition-all group-hover:visible group-hover:bottom-8 group-hover:opacity-100 z-10">
+        <div className="card-actions absolute inset-x-1 bottom-0 flex justify-center gap-1.5 opacity-0 transition-all group-focus-within:opacity-100 group-hover:visible group-hover:bottom-8 group-hover:opacity-100 z-10">
           <button
             type="button"
             onClick={notifyAddToCart}
@@ -241,7 +243,7 @@ const ProductCard = ({ data, gridMode = false, onQuickView }) => {
             </p>
           </div>
         </div>
-        <div className="flex items-center justify-between mt-[12px]">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 mt-[12px]">
           <div
             className="flex items-center justify-center rounded-lg border-2 border-green-500 px-2.5 py-1 text-sm font-semibold text-green-500"
             style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif' }}

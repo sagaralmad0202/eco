@@ -22,9 +22,11 @@ import { useAuth } from '@/context/auth-context';
 import { useGoogleAuth } from '@/hooks/use-google-auth';
 import { useNativeGoogleAuth } from '@/hooks/use-native-google-auth';
 import {
+  AuthCheckbox,
   AuthError,
   AuthField,
   GoogleButton,
+  OAuthPrivacyNote,
 } from '@/components/auth/AuthUI';
 
 export default function SignUpScreen() {
@@ -43,6 +45,11 @@ export default function SignUpScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  // India's DPDP Act: the notice is accepted by a clear action, children need a
+  // parent's consent (so eco is 18+), and marketing is a separate, optional choice.
+  const [confirmAdult, setConfirmAdult] = useState(false);
+  const [acceptPrivacy, setAcceptPrivacy] = useState(false);
+  const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const nameInput = useRef<TextInput>(null);
@@ -91,12 +98,25 @@ export default function SignUpScreen() {
       return;
     }
 
+    if (!confirmAdult) {
+      setErrorMessage('Confirm you are 18 or older to create an account.');
+      return;
+    }
+
+    if (!acceptPrivacy) {
+      setErrorMessage('Accept the Privacy Notice to create an account.');
+      return;
+    }
+
     Keyboard.dismiss();
     const result = await signup({
       fullName: cleanName,
       email: cleanEmail,
       password,
       confirmPassword,
+      acceptPrivacy: true,
+      confirmAdult: true,
+      marketingOptIn,
     });
 
     if (result.success) {
@@ -275,6 +295,42 @@ export default function SignUpScreen() {
                   onSubmitEditing={handleSubmit}
                 />
 
+                <View style={styles.consents}>
+                  <AuthCheckbox
+                    checked={confirmAdult}
+                    onChange={(value) => {
+                      setConfirmAdult(value);
+                      clearError();
+                    }}
+                    label="I am 18 or older"
+                  />
+                  <AuthCheckbox
+                    checked={acceptPrivacy}
+                    onChange={(value) => {
+                      setAcceptPrivacy(value);
+                      clearError();
+                    }}
+                    accessibilityLabel="I agree to the Privacy Notice"
+                    label={
+                      <>
+                        I agree to the{' '}
+                        <Text
+                          accessibilityRole="link"
+                          onPress={() => router.push({ pathname: '/privacy', params: { from: '/signup' } })}
+                          style={[styles.inlineLink, { color: colors.text.primary }]}
+                        >
+                          Privacy Notice
+                        </Text>
+                      </>
+                    }
+                  />
+                  <AuthCheckbox
+                    checked={marketingOptIn}
+                    onChange={setMarketingOptIn}
+                    label="Send me offers by email, SMS or WhatsApp (optional)"
+                  />
+                </View>
+
                 <Touchable
                   onPress={handleSubmit}
                   disabled={isLoading || googleLoading}
@@ -332,6 +388,7 @@ export default function SignUpScreen() {
                 disabled={isLoading}
                 style={[styles.googleButton, isShort && styles.googleButtonShort]}
               />
+              <OAuthPrivacyNote style={styles.oauthNote} />
 
               <View style={[styles.footer, isShort && styles.footerShort]}>
                 <Text style={[styles.footerPrompt, { color: colors.text.secondary }]}>
@@ -395,6 +452,9 @@ export default function SignUpScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  consents: { gap: 6, marginTop: 2 },
+  inlineLink: { ...font('semibold'), textDecorationLine: 'underline' },
+  oauthNote: { marginTop: 10, paddingHorizontal: 8 },
   safeArea: { flex: 1 },
   flex: { flex: 1 },
 

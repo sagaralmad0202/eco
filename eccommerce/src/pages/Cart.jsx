@@ -135,7 +135,7 @@ export default function Cart() {
                   className="relative flex py-8 first:pt-0 last:pb-0 sm:py-10 xl:py-12"
                 >
                   {/* Product Image */}
-                  <div className="relative shrink-0 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800" style={{ width: '128px', height: '144px' }}>
+                  <div className="relative aspect-[8/9] w-[clamp(4.5rem,23vw,8rem)] self-start shrink-0 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800">
                     <img
                       src={PRODUCT_ASSETS_MAP[item.slug]?.image || item.image}
                       alt={item.name}
@@ -145,11 +145,11 @@ export default function Cart() {
                   </div>
 
                   {/* Product Details */}
-                  <div className="ml-3 flex flex-1 flex-col sm:ml-6 text-left">
+                  <div className="ml-3 flex min-w-0 flex-1 flex-col sm:ml-6 text-left">
                     {/* Top section */}
                     <div>
                       <div className="flex justify-between">
-                        <div className="flex-[1.5]">
+                        <div className="min-w-0 flex-[1.5] break-words">
                           <h3 className="text-base font-semibold">
                             <Link to={`/products/${item.slug || item.productId || ""}`} className="hover:text-primary-600 dark:hover:text-primary-400 transition-colors">
                               {item.name}

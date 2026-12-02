@@ -212,8 +212,8 @@ export default function RedisMonitor() {
     <div className="min-h-screen bg-neutral-950 text-neutral-100 font-sans pb-16 selection:bg-emerald-500 selection:text-black">
       {/* Top Navbar */}
       <header className="sticky top-0 z-40 bg-neutral-950/80 backdrop-blur-lg border-b border-neutral-800">
-        <div className="container mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-4">
+        <div className="container mx-auto px-4 flex min-h-16 flex-wrap items-center justify-between gap-2 py-2">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-4">
             <Link
               to="/"
               className="p-2 bg-neutral-900 hover:bg-neutral-800 rounded-xl text-neutral-400 hover:text-white transition border border-neutral-800"

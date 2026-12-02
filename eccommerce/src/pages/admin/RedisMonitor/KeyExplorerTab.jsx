@@ -220,7 +220,7 @@ export default function KeyExplorerTab({
       {/* Pattern filter & Preset Chips */}
       <div className="p-4 bg-neutral-900 border border-neutral-800 rounded-2xl space-y-3 shadow-lg">
         <form onSubmit={handleSearchSubmit} className="flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[240px]">
+          <div className="relative flex-1 min-w-[min(100%,240px)]">
             <MagnifyingGlassIcon className="w-4 h-4 text-neutral-500 absolute left-3 top-3" />
             <input
               type="text"

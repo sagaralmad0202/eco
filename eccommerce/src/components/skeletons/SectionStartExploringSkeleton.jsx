@@ -24,7 +24,7 @@ const SectionStartExploringSkeleton = () => {
   return (
     <div className="relative pt-24 pb-20 lg:pt-28">
       {/* Background Section */}
-      <div className="nc-BackgroundSection absolute inset-y-0 w-screen xl:max-w-[1340px] 2xl:max-w-[1536px] left-1/2 transform -translate-x-1/2 xl:rounded-[40px] z-0 bg-neutral-100/70 dark:bg-black/20" />
+      <div className="nc-BackgroundSection absolute inset-y-0 w-[calc(100%+2*var(--store-gutter))] xl:max-w-[1340px] 2xl:max-w-[1536px] left-1/2 transform -translate-x-1/2 xl:rounded-[40px] z-0 bg-neutral-100/70 dark:bg-black/20" />
 
       {/* Content */}
       <div className="relative w-full">

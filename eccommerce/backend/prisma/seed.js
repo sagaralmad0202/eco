@@ -5,6 +5,7 @@ require("dotenv").config();
 const { PrismaClient } = require("@prisma/client");
 const bcrypt = require("bcryptjs");
 const { BAG_PRODUCTS } = require("../scripts/seedBags");
+const { seedWomenTops } = require("../scripts/seedWomenTops");
 
 const prisma = new PrismaClient();
 
@@ -504,6 +505,7 @@ async function main() {
     );
   }
 
+  await seedWomenTops(prisma);
   console.log("Seeding complete successfully!");
 }
 

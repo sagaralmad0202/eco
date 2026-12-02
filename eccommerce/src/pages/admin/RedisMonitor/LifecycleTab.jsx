@@ -110,7 +110,7 @@ export default function LifecycleTab({
         </div>
 
         <form onSubmit={handleLookup} className="flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[280px]">
+          <div className="relative flex-1 min-w-[min(100%,280px)]">
             <MagnifyingGlassIcon className="w-4 h-4 text-neutral-500 absolute left-3 top-3" />
             <input
               type="text"

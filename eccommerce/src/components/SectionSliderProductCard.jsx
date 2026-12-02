@@ -50,7 +50,6 @@ const SectionSliderProductCard = ({ className = "", data, onQuickView }) => {
 
   const [prevBtnDisabled, setPrevBtnDisabled] = useState(true);
   const [nextBtnDisabled, setNextBtnDisabled] = useState(false);
-  const [activeArrow, setActiveArrow] = useState("next");
 
   const updateButtons = useCallback(() => {
     const slider = sliderRef.current;
@@ -65,16 +64,14 @@ const SectionSliderProductCard = ({ className = "", data, onQuickView }) => {
     const slider = sliderRef.current;
     if (!slider) return;
 
-    setActiveArrow("prev");
-    slider.scrollBy({ left: -slider.clientWidth, behavior: "smooth" });
+    slider.scrollBy({ left: -slider.clientWidth });
   }, []);
 
   const scrollNext = useCallback(() => {
     const slider = sliderRef.current;
     if (!slider) return;
 
-    setActiveArrow("next");
-    slider.scrollBy({ left: slider.clientWidth, behavior: "smooth" });
+    slider.scrollBy({ left: slider.clientWidth });
   }, []);
 
   useEffect(() => {
@@ -233,7 +230,7 @@ const SectionSliderProductCard = ({ className = "", data, onQuickView }) => {
       </div>
 
       <div
-        className="overflow-x-auto overflow-y-hidden scroll-smooth snap-x snap-mandatory"
+        className="overflow-x-auto overflow-y-hidden motion-safe:scroll-smooth snap-x snap-mandatory"
         ref={sliderRef}
         style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
       >
@@ -241,7 +238,7 @@ const SectionSliderProductCard = ({ className = "", data, onQuickView }) => {
           {items.map((item) => (
             <div
               key={item.id}
-              className="min-w-0 shrink-0 snap-start pl-0 last:pr-0 sm:pl-[32px] sm:last:pr-0 basis-[280px] sm:basis-1/2 md:basis-1/3 lg:basis-1/4"
+              className="min-w-0 shrink-0 snap-start pl-0 last:pr-0 sm:pl-[32px] sm:last:pr-0 basis-[min(85%,280px)] sm:basis-1/2 md:basis-1/3 lg:basis-1/4"
             >
               <ProductCard data={item} onQuickView={onQuickView} />
             </div>

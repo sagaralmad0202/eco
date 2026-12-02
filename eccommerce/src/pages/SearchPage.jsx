@@ -17,6 +17,18 @@ import {
 
 const CATEGORIES = ["All items", "Women", "Mans", "Kids", "jewels"];
 
+const COLOR_OPTIONS = [
+  { name: "Blue", value: "#3B82F6" },
+  { name: "Beige", value: "#F5F5DC" },
+  { name: "Black", value: "#000000" },
+  { name: "Brown", value: "#7B4214" },
+  { name: "Pink", value: "#FFC1CC" },
+  { name: "Green", value: "#3B9668" },
+  { name: "Red", value: "#8B0000" },
+  { name: "White", value: "#FFFFFF" },
+];
+const SUBCATEGORIES = [...new Set(SEARCH_PRODUCTS.map((product) => product.subcategory).filter(Boolean))];
+
 export default function SearchPage() {
   // Search
   const [searchQuery, setSearchQuery] = useState("");
@@ -31,7 +43,12 @@ export default function SearchPage() {
 
   // Mobile sort
   const [mobileSortOpen, setMobileSortOpen] = useState(false);
-  const [mobileSort, setMobileSort] = useState("Newest");
+  const [sortOption, setSortOption] = useState("Newest");
+
+  const [selectedCategories, setCategories] = useState([]);
+  const [selectedColors, setColors] = useState([]);
+  const [selectedSizes, setSizes] = useState([]);
+  const [priceRange, setPriceRange] = useState([0, 1000]);
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
@@ -50,7 +67,6 @@ export default function SearchPage() {
 
   const handleCloseQuickView = useCallback(() => {
     setQuickViewOpen(false);
-    setTimeout(() => setQuickViewProduct(null), 300);
   }, []);
 
   const handleSearchSubmit = useCallback(() => {
@@ -91,14 +107,31 @@ export default function SearchPage() {
       );
     }
 
+    const colors = COLOR_OPTIONS.filter(({ name }) => selectedColors.includes(name));
+    products = products.filter((product) =>
+      (!selectedCategories.length || selectedCategories.includes(product.subcategory)) &&
+      (!colors.length || colors.some(({ value }) => product.colors?.some((color) => color.toLowerCase() === value.toLowerCase()))) &&
+      (!selectedSizes.length || selectedSizes.some((size) => product.sizes?.includes(size))) &&
+      Number(product.price) >= priceRange[0] && Number(product.price) <= priceRange[1]
+    );
+
+    if (sortOption === "Oldest") products.reverse();
+    if (sortOption === "Price: low to high") products.sort((a, b) => a.price - b.price);
+    if (sortOption === "Price: high to low") products.sort((a, b) => b.price - a.price);
+    if (sortOption === "A to Z") products.sort((a, b) => a.name.localeCompare(b.name));
+    if (sortOption === "Z to A") products.sort((a, b) => b.name.localeCompare(a.name));
     return products;
-  }, [appliedSearch, activeCategory]);
+  }, [appliedSearch, activeCategory, selectedCategories, selectedColors, selectedSizes, priceRange, sortOption]);
+
+  const filterCount = selectedCategories.length + selectedColors.length + selectedSizes.length
+    + Number(priceRange[0] > 0 || priceRange[1] < 1000);
 
   // Pagination
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
+  const page = Math.min(currentPage, totalPages);
   const paginatedProducts = filteredProducts.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE
+    (page - 1) * ITEMS_PER_PAGE,
+    page * ITEMS_PER_PAGE
   );
 
   const SORT_OPTIONS = ["Newest", "Oldest", "Price: low to high", "Price: high to low", "A to Z", "Z to A"];
@@ -155,10 +188,11 @@ export default function SearchPage() {
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="ms-3 w-4 h-4">
                   <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
                 </svg>
-                {/* Badge count - static 3 for demo */}
-                <span className="absolute top-0 -right-0.5 flex w-[18px] h-[18px] items-center justify-center rounded-full bg-black text-[10px] font-semibold text-white ring-2 ring-white">
-                  3
-                </span>
+                {filterCount > 0 && (
+                  <span className="absolute top-0 -right-0.5 flex size-[18px] items-center justify-center rounded-full bg-black text-[10px] font-semibold text-white ring-2 ring-white">
+                    {filterCount}
+                  </span>
+                )}
               </button>
 
               {/* Newest sort dropdown */}
@@ -175,7 +209,7 @@ export default function SearchPage() {
                     <path d="M4 9L6.10557 4.30527C6.49585 3.43509 6.69098 3 7.00002 3C7.30907 3 7.50419 3.43509 7.89443 4.30527L10 9" strokeLinecap="round" strokeLinejoin="round" />
                     <path d="M17.5 20V4M17.5 20C16.7998 20 15.4915 18.0057 15 17.5M17.5 20C18.2002 20 19.5085 18.0057 20 17.5" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
-                  <span className="ms-2">{mobileSort}</span>
+                  <span className="ms-2">{sortOption}</span>
                   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className={`ms-3 w-4 h-4 transition-transform ${mobileSortOpen ? "rotate-180" : ""}`}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
                   </svg>
@@ -186,15 +220,15 @@ export default function SearchPage() {
                       <button
                         key={opt}
                         type="button"
-                        onClick={() => { setMobileSort(opt); setMobileSortOpen(false); }}
+                        onClick={() => { setSortOption(opt); setMobileSortOpen(false); }}
                         className={`flex w-full items-center gap-x-2.5 rounded-xl px-3 py-2.5 text-left text-sm cursor-pointer transition-colors ${
-                          mobileSort === opt
+                          sortOption === opt
                             ? "bg-sky-50 text-sky-900 font-medium dark:bg-sky-950/40 dark:text-sky-200"
                             : "text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
                         }`}
                         style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif' }}
                       >
-                        {mobileSort === opt ? (
+                        {sortOption === opt ? (
                           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0">
                             <path fillRule="evenodd" d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z" clipRule="evenodd" />
                           </svg>
@@ -213,7 +247,19 @@ export default function SearchPage() {
             {isFilterOpen && (
               <div className="hidden lg:block">
                 <hr className="my-8 w-full border-t border-neutral-200" />
-                <FilterBar />
+                <FilterBar
+                  categories={SUBCATEGORIES}
+                  selectedCategories={selectedCategories}
+                  onCategoriesChange={setCategories}
+                  selectedColors={selectedColors}
+                  onColorsChange={setColors}
+                  selectedSizes={selectedSizes}
+                  onSizesChange={setSizes}
+                  priceRange={priceRange}
+                  onPriceRangeChange={setPriceRange}
+                  sortOption={sortOption}
+                  onSortChange={setSortOption}
+                />
               </div>
             )}
           </div>
@@ -221,7 +267,7 @@ export default function SearchPage() {
 
           {/* Product grid */}
           {paginatedProducts.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-7 gap-y-10">
+            <div className="catalog-grid">
               {paginatedProducts.map((product) => (
                 <SearchProductCard
                   key={product.id}
@@ -244,7 +290,7 @@ export default function SearchPage() {
           {/* Pagination */}
           {filteredProducts.length > ITEMS_PER_PAGE && (
             <Pagination
-              currentPage={currentPage}
+              currentPage={page}
               totalPages={totalPages}
               onPageChange={setCurrentPage}
             />
@@ -262,30 +308,21 @@ export default function SearchPage() {
       <Footer />
 
       {/* Mobile Filter Drawer */}
-      <MobileFilterDrawer
+      {mobileFilterOpen && <MobileFilterDrawer
         isOpen={mobileFilterOpen}
         onClose={() => setMobileFilterOpen(false)}
-        subcategories={["New Arrivals", "Jackets", "Shirts", "Polos", "Bags", "Fragrance"]}
-        selectedSubcategories={[]}
-        onSubcategoriesChange={() => { }}
-        colorOptions={[
-          { name: "Blue", value: "#3B82F6" },
-          { name: "Beige", value: "#F5F5DC" },
-          { name: "Black", value: "#000000" },
-          { name: "Brown", value: "#7B4214" },
-          { name: "Pink", value: "#FFC1CC" },
-          { name: "Green", value: "#3B9668" },
-          { name: "Red", value: "#8B0000" },
-          { name: "White", value: "#FFFFFF" },
-        ]}
-        selectedColors={[]}
-        onColorsChange={() => { }}
+        subcategories={SUBCATEGORIES}
+        selectedSubcategories={selectedCategories}
+        onSubcategoriesChange={setCategories}
+        colorOptions={COLOR_OPTIONS}
+        selectedColors={selectedColors}
+        onColorsChange={setColors}
         sizeOptions={["XS", "S", "M", "L", "XL"]}
-        selectedSizes={[]}
-        onSizesChange={() => { }}
-        priceRange={[0, 300]}
-        onPriceRangeChange={() => { }}
-      />
+        selectedSizes={selectedSizes}
+        onSizesChange={setSizes}
+        priceRange={priceRange}
+        onPriceRangeChange={setPriceRange}
+      />}
 
       {/* Quick View Panel */}
       <QuickViewPanel

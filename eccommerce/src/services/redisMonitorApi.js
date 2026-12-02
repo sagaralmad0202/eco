@@ -1,7 +1,4 @@
-import api, { getAccessToken } from "./api";
-
-const BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+import api, { API_BASE_URL as BASE_URL, getAccessToken } from "./api";
 
 export const redisMonitorApi = {
   /**

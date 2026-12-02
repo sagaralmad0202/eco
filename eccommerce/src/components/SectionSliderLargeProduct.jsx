@@ -78,7 +78,6 @@ function LargeProductCard({ data }) {
   const productId = data.id || data.productId || data.slug || data.name.toLowerCase().replace(/\s+/g, "-");
   const productUrl = `/products/${productId}`;
   const displayImage = data.mainImage || data.image;
-  const displayThumbs = Array.isArray(data.thumbs) && data.thumbs.length >= 3 ? data.thumbs : [displayImage, displayImage, displayImage];
 
   return (
     <div className="relative pb-[20px]" style={{ fontFamily: fontBase }}>
@@ -91,7 +90,7 @@ function LargeProductCard({ data }) {
           src={displayImage}
           alt={data.name}
           loading="lazy"
-          className="absolute inset-[20px] h-[calc(100%-40px)] w-[calc(100%-40px)] object-contain object-bottom"
+          className="absolute inset-[20px] h-[calc(100%-40px)] w-[calc(100%-40px)] object-contain object-bottom motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105 motion-safe:group-focus-visible:scale-105"
         />
       </Link>
 
@@ -178,6 +177,17 @@ function MoreItemsCard() {
   );
 }
 
+const PREFERRED_SHOWCASE_ORDER = [
+  "denim-jacket",
+  "cashmere-sweater",
+  "linen-blazer",
+  "velvet-skirt",
+  "sunrise-on-the-red-sand-dunes",
+  "silk-midi-dress",
+  "leather-tote-bag",
+  "zara-lisboa-seoul",
+];
+
 export default function SectionSliderLargeProduct({ className = "" }) {
   const sliderRef = useRef(null);
   const dispatch = useAppDispatch();
@@ -188,17 +198,6 @@ export default function SectionSliderLargeProduct({ className = "" }) {
       dispatch(fetchShowcaseProducts({ limit: 8 }));
     }
   }, [dispatch, rail.status]);
-
-  const PREFERRED_SHOWCASE_ORDER = [
-    "denim-jacket",
-    "cashmere-sweater",
-    "linen-blazer",
-    "velvet-skirt",
-    "sunrise-on-the-red-sand-dunes",
-    "silk-midi-dress",
-    "leather-tote-bag",
-    "zara-lisboa-seoul",
-  ];
 
   const items = useMemo(() => {
     if (!rail.items || rail.items.length === 0) return [];
@@ -214,7 +213,6 @@ export default function SectionSliderLargeProduct({ className = "" }) {
 
   const [prevBtnDisabled, setPrevBtnDisabled] = useState(true);
   const [nextBtnDisabled, setNextBtnDisabled] = useState(false);
-  const [activeArrow, setActiveArrow] = useState("next");
 
   const updateButtons = useCallback(() => {
     const slider = sliderRef.current;
@@ -227,15 +225,13 @@ export default function SectionSliderLargeProduct({ className = "" }) {
   const scrollPrev = useCallback(() => {
     const slider = sliderRef.current;
     if (!slider) return;
-    setActiveArrow("prev");
-    slider.scrollBy({ left: -slider.clientWidth, behavior: "smooth" });
+    slider.scrollBy({ left: -slider.clientWidth });
   }, []);
 
   const scrollNext = useCallback(() => {
     const slider = sliderRef.current;
     if (!slider) return;
-    setActiveArrow("next");
-    slider.scrollBy({ left: slider.clientWidth, behavior: "smooth" });
+    slider.scrollBy({ left: slider.clientWidth });
   }, []);
 
   useEffect(() => {
@@ -374,7 +370,7 @@ export default function SectionSliderLargeProduct({ className = "" }) {
 
       {/* Slider */}
       <div
-        className="overflow-x-auto overflow-y-hidden scroll-smooth snap-x snap-mandatory"
+        className="overflow-x-auto overflow-y-hidden motion-safe:scroll-smooth snap-x snap-mandatory"
         ref={sliderRef}
         style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
       >

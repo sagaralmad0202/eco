@@ -172,7 +172,7 @@ export default function CacheManagementTab({
             value={singleKeyInput}
             onChange={(e) => setSingleKeyInput(e.target.value)}
             placeholder="e.g. cache:product:slug:leather-tote-bag"
-            className="flex-1 min-w-[280px] bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-2.5 text-xs font-mono text-white placeholder-neutral-500 focus:outline-none focus:border-emerald-500 transition"
+            className="flex-1 min-w-[min(100%,280px)] bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-2.5 text-xs font-mono text-white placeholder-neutral-500 focus:outline-none focus:border-emerald-500 transition"
           />
           <button
             type="submit"

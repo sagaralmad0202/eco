@@ -11,6 +11,9 @@ interface AuthContextType {
     email: string;
     password: string;
     confirmPassword?: string;
+    acceptPrivacy: true;
+    confirmAdult: true;
+    marketingOptIn?: boolean;
   }) => Promise<{ success: boolean; error?: string }>;
   loginWithGoogleIdToken: (idToken: string) => Promise<{ success: boolean; error?: string }>;
   loginWithOAuthCode: (code: string) => Promise<{ success: boolean; error?: string }>;
@@ -87,6 +90,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     email: string;
     password: string;
     confirmPassword?: string;
+    acceptPrivacy: true;
+    confirmAdult: true;
+    marketingOptIn?: boolean;
   }) => {
     setIsLoading(true);
     try {

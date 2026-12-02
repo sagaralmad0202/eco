@@ -22,6 +22,7 @@
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
     "db:seed": "node prisma/seed.js",
+    "db:seed:women-tops": "node scripts/seedWomenTops.js",
     "db:reset": "prisma migrate reset",
     "migrate-images": "node scripts/migrateImagesToStorage.js",
     "test:redis": "node scripts/testRedis.js",

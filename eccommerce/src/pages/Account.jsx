@@ -1368,7 +1368,7 @@ function SettingsPanel({ profile, setProfile }) {
               onChange={handleChange}
               fieldClassName="w-[512px] max-w-full"
               controlHeightClass="h-[43.6px]"
-              inputWidthClass="w-[512px] shrink-0"
+              inputWidthClass="w-full flex-1"
               inputHeightClass="h-[43.6px]"
               icon={<FieldIcon type="calendar" />}
             />
