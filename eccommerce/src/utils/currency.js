@@ -14,3 +14,9 @@ export function formatInr(value) {
 
   return INR_FORMATTER.format(Number.isFinite(amount) ? amount : 0);
 }
+
+/** Headline prices: "₹1,350" for whole rupees, but "₹1,350.50" keeps its paise. */
+export function formatInrShort(value) {
+  const formatted = formatInr(value);
+  return formatted.endsWith(".00") ? formatted.slice(0, -3) : formatted;
+}

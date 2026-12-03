@@ -1,31 +1,13 @@
-import { useState } from "react";
-
-export default function QuantitySelector({ onChange }) {
-  const [quantity, setQuantity] = useState(1);
-
-  const decrement = () => {
-    if (quantity > 1) {
-      const newQty = quantity - 1;
-      setQuantity(newQty);
-      onChange?.(newQty);
-    }
-  };
-
-  const increment = () => {
-    const newQty = quantity + 1;
-    setQuantity(newQty);
-    onChange?.(newQty);
-  };
-
+export default function QuantitySelector({ quantity, max, disabled, onChange }) {
   return (
-    <div className="flex items-center justify-center rounded-full bg-neutral-100/70 px-2 py-3 sm:p-3.5 dark:bg-neutral-800/70">
+    <div role="group" aria-label="Quantity" className="flex items-center justify-center rounded-full bg-neutral-100/70 px-2 py-3 sm:p-3.5 dark:bg-neutral-800/70">
       <div className="flex items-center justify-between gap-x-5 w-full">
         <div className="flex w-26 items-center justify-between sm:w-28">
           <button
-            className="flex size-8 items-center justify-center rounded-full border border-neutral-400 bg-white hover:border-neutral-700 focus:outline-hidden disabled:cursor-default disabled:opacity-50 disabled:hover:border-neutral-400 dark:border-neutral-500 dark:bg-neutral-900 dark:hover:border-neutral-400 dark:disabled:hover:border-neutral-500"
+            className="flex size-8 items-center justify-center rounded-full border border-neutral-400 bg-white hover:border-neutral-700 focus-visible:outline-2 focus-visible:outline-offset-4 disabled:cursor-default disabled:opacity-50 disabled:hover:border-neutral-400 dark:border-neutral-500 dark:bg-neutral-900 dark:hover:border-neutral-400 dark:disabled:hover:border-neutral-500"
             type="button"
-            disabled={quantity <= 1}
-            onClick={decrement}
+            disabled={disabled || quantity <= 1}
+            onClick={() => onChange(quantity - 1)}
             aria-label="Decrease quantity"
           >
             <svg
@@ -43,13 +25,14 @@ export default function QuantitySelector({ onChange }) {
             </svg>
           </button>
           <input type="hidden" name="quantity" value={quantity} />
-          <span className="block flex-1 text-center leading-none select-none">
+          <span aria-live="polite" className="block flex-1 text-center leading-none tabular-nums select-none">
             {quantity}
           </span>
           <button
-            className="flex size-8 items-center justify-center rounded-full border border-neutral-400 bg-white hover:border-neutral-700 focus:outline-hidden disabled:cursor-default disabled:opacity-50 disabled:hover:border-neutral-400 dark:border-neutral-500 dark:bg-neutral-900 dark:hover:border-neutral-400 dark:disabled:hover:border-neutral-500"
+            className="flex size-8 items-center justify-center rounded-full border border-neutral-400 bg-white hover:border-neutral-700 focus-visible:outline-2 focus-visible:outline-offset-4 disabled:cursor-default disabled:opacity-50 disabled:hover:border-neutral-400 dark:border-neutral-500 dark:bg-neutral-900 dark:hover:border-neutral-400 dark:disabled:hover:border-neutral-500"
             type="button"
-            onClick={increment}
+            disabled={disabled || quantity >= max}
+            onClick={() => onChange(quantity + 1)}
             aria-label="Increase quantity"
           >
             <svg

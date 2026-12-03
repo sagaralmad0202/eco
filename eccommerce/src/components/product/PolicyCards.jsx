@@ -1,8 +1,8 @@
 const POLICY_CARDS = [
   {
     bg: "bg-red-50 dark:bg-red-50/90",
-    title: "Free shipping",
-    subtitle: "On orders over ₹50.00",
+    title: "Shipping charges",
+    subtitle: "Shown before payment",
     icon: (
       <svg
         width="24"
@@ -72,8 +72,8 @@ const POLICY_CARDS = [
   },
   {
     bg: "bg-sky-50 dark:bg-sky-50/90",
-    title: "Very easy to return",
-    subtitle: "Just phone number.",
+    title: "Returns & exchanges",
+    subtitle: "Contact us about eligibility",
     icon: (
       <svg
         width="24"
@@ -143,8 +143,8 @@ const POLICY_CARDS = [
   },
   {
     bg: "bg-green-50 dark:bg-green-50/90",
-    title: "Nationwide Delivery",
-    subtitle: "Fast delivery nationwide.",
+    title: "Order status",
+    subtitle: "View updates in My Orders",
     icon: (
       <svg
         width="24"
@@ -193,8 +193,8 @@ const POLICY_CARDS = [
   },
   {
     bg: "bg-amber-50 dark:bg-amber-50/90",
-    title: "Refunds policy",
-    subtitle: "60 days return for any reason",
+    title: "Payment options",
+    subtitle: "Shown at checkout",
     icon: (
       <svg
         width="24"
@@ -256,8 +256,8 @@ export default function PolicyCards({ className = "" }) {
               {card.icon}
             </div>
             <div>
-              <p className="font-semibold text-sm text-neutral-900 dark:text-neutral-100">{card.title}</p>
-              <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+              <p className="font-semibold text-[length:var(--type-base)] text-neutral-900 dark:text-neutral-100">{card.title}</p>
+              <p className="mt-0.5 text-[length:var(--type-sm)] text-neutral-500 dark:text-neutral-400">
                 {card.subtitle}
               </p>
             </div>

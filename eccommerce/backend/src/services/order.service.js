@@ -14,6 +14,7 @@ const {
   toMoneyString,
 } = require("../utils/money");
 const { calculateTotals } = require("../utils/checkoutTotals");
+const { bestAutoOffer } = require("./offer.service");
 const publicMediaUrl = require("../utils/publicMediaUrl");
 
 const CANCELLABLE_STATUSES = ["PENDING", "CONFIRMED"];
@@ -265,16 +266,42 @@ async function createOrder(userId, { addressId, couponCode }) {
     let coupon = null;
     let discount = ZERO;
 
+    let typed = null;
     if (couponCode) {
-      coupon = await tx.coupon.findUnique({ where: { code: couponCode } });
-      validateCoupon(coupon, subtotal, now);
-      discount = calculateDiscount({
-        subtotal,
-        discountType: coupon.discountType,
-        value: coupon.value,
-        maxDiscount: coupon.maxDiscount,
-      });
-      await consumeCoupon(tx, coupon, now);
+      const typedCoupon = await tx.coupon.findUnique({ where: { code: couponCode } });
+      validateCoupon(typedCoupon, subtotal, now);
+      typed = {
+        coupon: typedCoupon,
+        discount: calculateDiscount({
+          subtotal,
+          discountType: typedCoupon.discountType,
+          value: typedCoupon.value,
+          maxDiscount: typedCoupon.maxDiscount,
+        }),
+      };
+    }
+
+    // The store's automatic offer is the floor the cart quote showed: a typed
+    // code is used only when it takes off more, so a shopper never pays more
+    // than the total they saw. Re-checked inside this transaction so an offer
+    // that has just run out is never charged as if it still applied.
+    const automatic = await bestAutoOffer(subtotal, { now, db: tx });
+    const chosen =
+      automatic && (!typed || automatic.discount.greaterThan(typed.discount))
+        ? automatic
+        : typed;
+
+    if (chosen) {
+      try {
+        await consumeCoupon(tx, chosen.coupon, now);
+      } catch (err) {
+        if (chosen !== automatic || !(err instanceof ApiError)) throw err;
+        throw ApiError.conflict(
+          "The automatic offer has just ended. Check your updated total and place the order again.",
+        );
+      }
+      coupon = chosen.coupon;
+      discount = chosen.discount;
     }
 
     // Atomically reserve inventory for each variant in the order.

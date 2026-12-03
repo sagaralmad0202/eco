@@ -4,6 +4,7 @@ const healthController = require("../controllers/health.controller");
 const authRoutes = require("./auth.routes");
 const userRoutes = require("./user.routes");
 const productRoutes = require("./product.routes");
+const offerRoutes = require("./offer.routes");
 const cartRoutes = require("./cart.routes");
 const wishlistRoutes = require("./wishlist.routes");
 const orderRoutes = require("./order.routes");
@@ -26,6 +27,7 @@ router.use("/account", userRoutes); // /api/account alias for REST convention
 router.use("/upload", uploadRoutes); // /api/upload dedicated file upload API
 router.use("/products", productRoutes);
 router.use("/products/:productId/reviews", productReviewRouter);
+router.use("/offers", offerRoutes);
 router.use("/cart", cartRoutes);
 router.use("/wishlist", wishlistRoutes);
 router.use("/orders", orderRoutes);

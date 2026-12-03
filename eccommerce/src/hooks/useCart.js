@@ -15,6 +15,8 @@ import {
   selectCartCount,
   selectCartSubtotal,
   selectCartSubtotalString,
+  selectCartDiscountString,
+  selectCartOffer,
   selectCartShippingFeeString,
   selectCartTaxString,
   selectCartTotalString,
@@ -75,6 +77,8 @@ export function useCart() {
   const shippingFeeString = useAppSelector(selectCartShippingFeeString);
   const taxString = useAppSelector(selectCartTaxString);
   const totalString = useAppSelector(selectCartTotalString);
+  const discountString = useAppSelector(selectCartDiscountString);
+  const offer = useAppSelector(selectCartOffer);
   const isCartOpen = useAppSelector(selectIsCartOpen);
   const status = useAppSelector(selectCartStatus);
   const isMutating = useAppSelector(selectCartIsMutating);
@@ -225,6 +229,8 @@ export function useCart() {
       shippingFeeString,
       taxString,
       totalString,
+      discountString,
+      offer,
       isCartOpen,
       openCart,
       closeCart,
@@ -251,6 +257,8 @@ export function useCart() {
       shippingFeeString,
       taxString,
       totalString,
+      discountString,
+      offer,
       isCartOpen,
       status,
       isMutating,

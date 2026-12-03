@@ -618,6 +618,9 @@ model Coupon {
   startsAt      DateTime?
   expiresAt     DateTime?
   isActive      Boolean      @default(true)
+  // Applied without a code ("₹250 off applied for you") when the shopper
+  // enters none. Codes handed to specific people stay false.
+  autoApply     Boolean      @default(false)
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
 

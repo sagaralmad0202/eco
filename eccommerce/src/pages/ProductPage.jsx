@@ -7,7 +7,6 @@ import Footer from "../components/layout/Footer";
 import ProductGallery from "../components/product/ProductGallery";
 import ProductInfo from "../components/product/ProductInfo";
 import PolicyCards from "../components/product/PolicyCards";
-import ProductDetails from "../components/product/ProductDetails";
 import ProductDetailsSkeleton from "../components/product/ProductDetailsSkeleton";
 import ReviewsSection from "../components/product/ReviewsSection";
 import RelatedProducts from "../components/product/RelatedProducts";
@@ -121,7 +120,7 @@ export default function ProductPage() {
           <ProductDetailsSkeleton />
         ) : error ? (
           <div className="text-center py-20">
-            <h2 className="text-2xl font-semibold mb-2">
+            <h2 className="text-[length:var(--type-2xl)] font-semibold mb-2">
               {error === "retired" ? "This item is no longer sold" : "Product not found"}
             </h2>
             <p className="text-neutral-500 mb-6 max-w-md mx-auto">
@@ -131,7 +130,7 @@ export default function ProductPage() {
             </p>
             <Link
               to="/shop"
-              className="inline-flex items-center justify-center rounded-full bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 px-6 py-3 text-sm font-medium hover:bg-neutral-800 transition-colors"
+              className="inline-flex items-center justify-center rounded-full bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 px-6 py-3 text-[length:var(--type-base)] font-medium hover:bg-neutral-800 transition-colors"
             >
               Shop clothing
             </Link>
@@ -165,9 +164,6 @@ export default function ProductPage() {
             <div className="mt-12 flex flex-col gap-y-10 sm:mt-16 sm:gap-y-16">
               {/* Policy Cards - visible only below xl */}
               <PolicyCards className="block xl:hidden" />
-
-              {/* Product Details */}
-              <ProductDetails product={product} />
 
               {/* Divider */}
               <hr

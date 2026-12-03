@@ -194,7 +194,7 @@ export function toCardProduct(product) {
         : colorOptions.length > 1
           ? `${colorOptions.length} colours`
           : "",
-    brand: product.brand ?? "Eco",
+    brand: product.brand ?? null,
 
     price,
     compareAtPrice: reduced ? String(mrp) : null,

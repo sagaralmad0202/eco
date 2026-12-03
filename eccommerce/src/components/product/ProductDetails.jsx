@@ -1,79 +1,66 @@
-// Garment attributes the merchant enters, in the order a shopper scans them.
-const ATTRIBUTE_LABELS = {
-  fit: "Fit",
-  neckline: "Neckline",
-  collar: "Collar",
-  sleeve: "Sleeve",
-  sleeveLength: "Sleeve length",
-  length: "Length",
-  rise: "Rise",
-  closure: "Closure",
-  waistband: "Waistband",
-  pockets: "Pockets",
-  lining: "Lining",
-  stretch: "Stretch",
-  sheer: "Sheer",
-  gsm: "Fabric weight",
-};
+import { useId } from "react";
+import { swatchColor, swatchStyle } from "../../utils/productAdapter";
 
-const capitalise = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-
-function attributeLabel(key) {
-  return ATTRIBUTE_LABELS[key] ?? capitalise(key.replace(/([A-Z])/g, " $1").toLowerCase());
-}
-
-function attributeValue(key, value) {
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (Array.isArray(value)) return value.map((v) => capitalise(String(v).replace(/-/g, " "))).join(", ");
-  if (key === "gsm") return `${value} GSM`;
-  return capitalise(String(value).replace(/-/g, " "));
-}
-
-function Spec({ label, value }) {
+/** Colour names, each with its swatch when the merchant has set the shade. */
+function ColourList({ names, options }) {
   return (
-    <div className="rounded-xl border border-neutral-200/80 bg-neutral-50/50 p-4 dark:border-neutral-800 dark:bg-neutral-800/30">
-      <dt className="text-xs font-medium uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-        {label}
-      </dt>
-      <dd className="mt-1 font-semibold text-neutral-900 dark:text-neutral-100">{value}</dd>
-    </div>
+    <ul className="flex flex-wrap gap-x-4 gap-y-1.5">
+      {names.map((name) => {
+        const option = options.find((o) => o.name === name);
+        const hasSwatch = Boolean(option?.hex || option?.family === "multicolour");
+        return (
+          <li key={name} className="inline-flex items-center gap-2">
+            {hasSwatch && (
+              <span
+                aria-hidden="true"
+                className="size-3 shrink-0 rounded-full ring-1 ring-neutral-900/15 dark:ring-white/25"
+                style={swatchStyle(swatchColor(option))}
+              />
+            )}
+            {name}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
-/** Description and specifications, from what the merchant actually entered. */
-export default function ProductDetails({ product }) {
-  const specs = [];
-  if (product?.fabric) specs.push({ label: "Fabric", value: capitalise(product.fabric) });
-  if (product?.fibreComposition) specs.push({ label: "Composition", value: product.fibreComposition });
-  for (const [key, value] of Object.entries(product?.attributes ?? {})) {
-    if (value === null || value === "" || (Array.isArray(value) && !value.length)) continue;
-    specs.push({ label: attributeLabel(key), value: attributeValue(key, value) });
-  }
-  if (product?.patterns?.length) specs.push({ label: "Pattern", value: attributeValue("pattern", product.patterns) });
-  if (product?.occasions?.length) specs.push({ label: "Occasion", value: attributeValue("occasion", product.occasions) });
-  if (product?.category) specs.push({ label: "Category", value: product.category });
-
-  const sku = product?.variants?.[0]?.sku;
-  if (sku) specs.push({ label: "Item reference", value: sku.replace(/-[^-]+$/, "") });
-
+/** Label/value rows ("Brand   Eco") with a hairline between each. */
+export function SpecList({ fields, colourOptions = [], labelledBy }) {
   return (
-    <div>
-      <h2 className="text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">
-        Product details
-      </h2>
-      {product?.description && (
-        <div className="mt-4 max-w-4xl text-base leading-relaxed text-neutral-600 dark:text-neutral-300">
-          <p>{product.description}</p>
+    <dl
+      aria-labelledby={labelledBy}
+      className="divide-y divide-neutral-200 border-t border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800"
+    >
+      {fields.map(({ label, value, colours }) => (
+        <div
+          key={label}
+          className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-4 py-2.5 sm:grid-cols-[10.5rem_minmax(0,1fr)] sm:gap-x-6"
+        >
+          <dt className="text-neutral-500 dark:text-neutral-400">{label}</dt>
+          <dd className="min-w-0 whitespace-pre-line break-words font-medium text-neutral-900 dark:text-neutral-100">
+            {colours?.length ? <ColourList names={colours} options={colourOptions} /> : value}
+          </dd>
         </div>
-      )}
+      ))}
+    </dl>
+  );
+}
 
-      {specs.length > 0 && (
-        <dl className="mt-8 grid max-w-4xl grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-4">
-          {specs.map((spec) => (
-            <Spec key={spec.label} label={spec.label} value={spec.value} />
-          ))}
-        </dl>
-      )}
+/** The "Product details" dropdown: the description, then each spec group. */
+export default function ProductDetails({ description, sections, colourOptions }) {
+  const id = useId();
+  return (
+    <div className="space-y-6">
+      {description && <p className="whitespace-pre-line text-pretty leading-relaxed">{description}</p>}
+      {sections.map(({ key, title, fields }) => (
+        <div key={key}>
+          <p id={`${id}-${key}`} className="mb-2 text-[length:var(--type-sm)] font-semibold text-neutral-900 dark:text-neutral-100">
+            {title}
+          </p>
+          <SpecList fields={fields} colourOptions={colourOptions} labelledBy={`${id}-${key}`} />
+        </div>
+      ))}
     </div>
   );
 }

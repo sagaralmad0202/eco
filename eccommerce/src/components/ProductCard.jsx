@@ -239,11 +239,10 @@ const ProductCard = ({ data, gridMode = false, onQuickView }) => {
                     e.stopPropagation();
                     setSelectedColor(opt.name);
                   }}
-                  className={`w-[15px] h-[15px] rounded-full cursor-pointer transition-all ${
-                    isActive
-                      ? "ring-1 ring-neutral-900 ring-offset-1 dark:ring-neutral-200 dark:ring-offset-neutral-900"
-                      : "border border-black/15 dark:border-white/15 hover:scale-110"
-                  }`}
+                  className={`w-[15px] h-[15px] rounded-full cursor-pointer transition-all ${isActive
+                    ? "ring-1 ring-neutral-900 ring-offset-1 dark:ring-neutral-200 dark:ring-offset-neutral-900"
+                    : "border border-black/15 dark:border-white/15 hover:scale-110"
+                    }`}
                   style={swatchStyle(swatchColor(opt))}
                 />
               );

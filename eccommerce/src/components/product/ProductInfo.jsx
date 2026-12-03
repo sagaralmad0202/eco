@@ -7,14 +7,15 @@ import ProductVariants from "./ProductVariants";
 import QuantitySelector from "./QuantitySelector";
 import ProductAccordion from "./ProductAccordion";
 import PolicyCards from "./PolicyCards";
-import { formatInr } from "../../utils/currency";
+import { PriceBlock, RatingChip, StockStatus } from "./PriceAndRating";
 import { defaultColorName } from "../../utils/productAdapter";
+import offerApi from "../../services/offerApi";
 
 function Breadcrumb({ productName, category, categorySlug }) {
   return (
     <nav
       aria-label="Breadcrumb"
-      className="text-xs font-medium text-neutral-900 sm:text-sm/6 dark:text-neutral-300"
+      className="text-[length:var(--type-sm)] font-medium text-neutral-900 sm:text-[length:var(--type-base)]/6 dark:text-neutral-300"
     >
       <ol role="list" className="flex flex-wrap items-center gap-3.5">
         <li>
@@ -60,73 +61,13 @@ function Breadcrumb({ productName, category, categorySlug }) {
   );
 }
 
-function PriceBadge({ price, oldPrice }) {
-  const currentNum = parseFloat(price);
-  const oldNum = oldPrice ? parseFloat(oldPrice) : null;
-  const hasDiscount = oldNum && oldNum > currentNum;
-  const discountPercent = hasDiscount ? Math.round(((oldNum - currentNum) / oldNum) * 100) : null;
-
-  return (
-    <div className="flex items-baseline gap-3">
-      <span className="text-3xl font-extrabold tracking-tight text-neutral-900 dark:text-neutral-50">
-        {formatInr(price)}
-      </span>
-      {hasDiscount && (
-        <>
-          <span className="text-lg text-neutral-400 line-through dark:text-neutral-500">
-            {formatInr(oldPrice)}
-          </span>
-          <span className="rounded-md bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 px-2 py-0.5 text-xs font-bold text-red-600 dark:text-red-400">
-            {discountPercent}% OFF
-          </span>
-        </>
-      )}
-    </div>
-  );
-}
-
-function RatingAndStock({ rating, reviews, stockLabel, stockTone }) {
-  const tones = {
-    ok: { dot: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-400" },
-    low: { dot: "bg-amber-500", text: "text-amber-700 dark:text-amber-400" },
-    out: { dot: "bg-red-500", text: "text-red-600 dark:text-red-400" },
-  };
-  const tone = tones[stockTone] ?? tones.ok;
-  const hasReviews = Number(reviews) > 0 && Number(rating) > 0;
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <a href="#reviews" className="flex items-center text-sm font-medium hover:opacity-80 transition-opacity">
-        {hasReviews ? (
-          <>
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="size-4 text-amber-400">
-              <path fillRule="evenodd" d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.006 5.404.434c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.434 2.082-5.005Z" clipRule="evenodd" />
-            </svg>
-            <span className="ms-1.5 font-bold text-neutral-900 dark:text-neutral-100">{Number(rating).toFixed(1)}</span>
-            <span className="ms-1 text-neutral-500 underline dark:text-neutral-400">
-              ({reviews} {Number(reviews) === 1 ? "review" : "reviews"})
-            </span>
-          </>
-        ) : (
-          <span className="text-neutral-500 underline dark:text-neutral-400">No reviews yet</span>
-        )}
-      </a>
-      <span className="text-neutral-300 dark:text-neutral-700">·</span>
-      <div className="flex items-center gap-1.5 text-xs font-semibold" role="status">
-        <span className={`inline-block size-2 rounded-full ${tone.dot}`} />
-        <span className={tone.text}>{stockLabel}</span>
-      </div>
-    </div>
-  );
-}
-
 function AddToCartButton({ loading, disabled, label = "Add to cart" }) {
   return (
     <button
       type="submit"
       disabled={loading || disabled}
-      className={`flex-1 relative isolate inline-flex items-center justify-center gap-x-2 rounded-full border text-base/6 font-medium focus:outline-hidden border-transparent bg-zinc-900 text-white before:absolute before:inset-0 before:-z-10 before:rounded-full before:bg-zinc-900 before:shadow-sm after:absolute after:inset-0 after:-z-10 after:rounded-full hover:brightness-110 disabled:opacity-75 disabled:cursor-not-allowed transition-all px-4 py-2.5 sm:px-6 sm:py-3 sm:text-sm/6 cursor-pointer dark:bg-white dark:text-zinc-950 dark:before:hidden dark:border-white/5 ${
-        loading ? "cursor-not-allowed opacity-80" : ""
-      }`}
+      className={`flex-1 relative isolate inline-flex items-center justify-center gap-x-2 rounded-full border text-[length:var(--type-md)]/6 font-medium focus-visible:outline-2 focus-visible:outline-offset-4 border-transparent bg-zinc-900 text-white before:absolute before:inset-0 before:-z-10 before:rounded-full before:bg-zinc-900 before:shadow-sm after:absolute after:inset-0 after:-z-10 after:rounded-full hover:brightness-110 disabled:opacity-75 disabled:cursor-not-allowed transition-all px-4 py-2.5 sm:px-6 sm:py-3 sm:text-[length:var(--type-base)]/6 cursor-pointer dark:bg-white dark:text-zinc-950 dark:before:hidden dark:border-white/5 ${loading ? "cursor-not-allowed opacity-80" : ""
+        }`}
     >
       {loading ? (
         <span className="inline-flex items-center justify-center gap-2">
@@ -151,7 +92,7 @@ function AddToCartButton({ loading, disabled, label = "Add to cart" }) {
               d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
             />
           </svg>
-          <span className="text-base/6 font-normal sm:ml-1">Adding to cart...</span>
+          <span className="font-medium sm:ml-1">Adding to cart…</span>
         </span>
       ) : (
         <>
@@ -189,7 +130,7 @@ function AddToCartButton({ loading, disabled, label = "Add to cart" }) {
               strokeWidth="1.5"
             />
           </svg>
-          <span className="text-base/6 font-normal sm:ml-2.5">{label}</span>
+          <span className="sm:ml-2.5">{label}</span>
         </>
       )}
     </button>
@@ -197,6 +138,10 @@ function AddToCartButton({ loading, disabled, label = "Add to cart" }) {
 }
 
 const buyable = (v) => v.isActive !== false && (v.inStock ?? v.stock > 0);
+const matchesColour = (v, colour) => !colour || v.colorName === colour;
+const sizeSystem = (v) => v.sizeSystem || "UNSPECIFIED";
+const sizeOf = (v) => v?.size ? { label: v.size, system: sizeSystem(v) } : null;
+const matchesSize = (v, size) => size ? v.size === size.label && sizeSystem(v) === size.system : !v.size;
 
 export default function ProductInfo({
   product,
@@ -221,7 +166,7 @@ export default function ProductInfo({
   const [internalColor, setInternalColor] = useState(initial?.colorName ?? null);
   const isControlledColor = controlledColor !== undefined;
   const selectedColor = isControlledColor ? controlledColor : internalColor;
-  const [selectedSize, setSelectedSize] = useState(initial?.size ?? null);
+  const [selectedSize, setSelectedSize] = useState(() => sizeOf(initial));
   const [quantity, setQuantity] = useState(1);
   const [isAdding, setIsAdding] = useState(false);
   const { addToCart } = useCart();
@@ -230,64 +175,99 @@ export default function ProductInfo({
     const nextColor = initial?.colorName ?? null;
     if (!isControlledColor) setInternalColor(nextColor);
     onColorChange?.(nextColor);
-    setSelectedSize(initial?.size ?? null);
+    setSelectedSize(sizeOf(initial));
+    setQuantity(1);
     // Only when a different product loads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product?.id]);
 
-  const matches = (v) =>
-    (!selectedColor || !v.colorName || v.colorName === selectedColor) &&
-    (!selectedSize || !v.size || v.size === selectedSize);
-  const selectedVariant = variants.find(matches) ?? null;
+  const colourVariants = variants.filter((v) => matchesColour(v, selectedColor));
+  const singleSize = colourVariants.length > 0 && colourVariants.every((v) => v.sizeSystem === "ONE_SIZE");
+  const selectedVariant = singleSize
+    ? colourVariants.find(buyable) ?? colourVariants[0]
+    : colourVariants.find((v) => matchesSize(v, selectedSize)) ?? null;
+  const needsSize = !selectedVariant && colourVariants.some((v) => v.size && buyable(v));
 
-  // Changing colour keeps the size when that colour has it in stock,
-  // otherwise moves to the colour's first buyable size.
+  // Keep the shopper's size only when it can be bought in the new colour.
   const chooseColour = (colour) => {
     if (!isControlledColor) setInternalColor(colour);
     onColorChange?.(colour);
-    const sameSize = variants.find((v) => v.colorName === colour && v.size === selectedSize && buyable(v));
-    if (!sameSize) {
-      const first = variants.find((v) => v.colorName === colour && buyable(v));
-      setSelectedSize(first?.size ?? null);
+    if (!variants.some((v) => matchesColour(v, colour) && matchesSize(v, selectedSize) && buyable(v))) {
+      setSelectedSize(null);
     }
+    setQuantity(1);
   };
 
-  const price = selectedVariant?.price ?? product?.price ?? "0";
-  const mrp = selectedVariant ? selectedVariant.compareAtPrice : product?.compareAtPrice;
+  const availablePrices = colourVariants.filter(buyable).map((v) => Number(v.price)).filter(Number.isFinite);
+  const lowestPrice = availablePrices.length ? Math.min(...availablePrices) : null;
+  const price = selectedVariant?.price ?? lowestPrice ?? product?.price ?? "0";
+  const startsAt = !selectedVariant && availablePrices.some((amount) => amount > lowestPrice);
+  const mrp = selectedVariant?.compareAtPrice;
   const stock = selectedVariant && buyable(selectedVariant) ? Number(selectedVariant.stock) || 0 : 0;
 
   let stockLabel = "In stock";
   let stockTone = "ok";
-  if (!selectedVariant) {
-    stockLabel = variants.length ? "Not available in this combination" : "Out of stock";
+  if (needsSize) {
+    stockLabel = "Select a size";
+    stockTone = "low";
+  } else if (!selectedVariant) {
+    stockLabel = "Sold out in this colour";
     stockTone = "out";
   } else if (stock <= 0) {
     stockLabel = "Out of stock";
     stockTone = "out";
-  } else if (stock <= 5) {
-    stockLabel = `Only ${stock} left`;
+  } else if (stock <= 3) {
+    stockLabel = `${stock} left${selectedVariant.size && !singleSize ? " in this size" : ""}`;
     stockTone = "low";
   }
+  // The automatic offer checkout gives one of the selected item. Keyed by
+  // amount, so an answer for another size or colour is never shown.
+  const offerAmount = selectedVariant ? String(price) : null;
+  const [offerState, setOfferState] = useState({ amount: null, offer: null });
+  useEffect(() => {
+    if (!offerAmount) return undefined;
+    let cancelled = false;
+    offerApi
+      .best(offerAmount)
+      .then((offer) => {
+        if (!cancelled) setOfferState({ amount: offerAmount, offer });
+      })
+      .catch(() => {
+        // No offer is the safe answer when the lookup fails.
+        if (!cancelled) setOfferState({ amount: offerAmount, offer: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [offerAmount]);
+  const offer = offerState.amount === offerAmount ? offerState.offer : null;
+
   const canAdd = Boolean(selectedVariant && stock > 0);
+  const orderQuantity = Math.min(quantity, Math.max(1, stock));
 
   const handleAddToCart = async (e) => {
     e.preventDefault();
-    if (!product || isAdding || !canAdd) return;
+    if (!product || isAdding) return;
+    if (needsSize) {
+      e.currentTarget.querySelector('input[data-size-option]:not(:disabled)')?.focus();
+      return;
+    }
+    if (!canAdd) return;
 
     setIsAdding(true);
     try {
       // Pass the chosen variant explicitly; the card-level variantId is only
       // the listing-price variant and would ignore the shopper's choice.
-      const result = await addToCart({ ...product, variantId: selectedVariant.id }, quantity, selectedColor, selectedSize, false);
+      const result = await addToCart({ ...product, variantId: selectedVariant.id }, orderQuantity, selectedColor, selectedVariant.size, false);
       if (!result?.ok) {
         toast.error(result?.error ?? "Could not add this to your cart.");
         return;
       }
       showAddedToCartToast({
         product: { ...product, price },
-        quantity: result.totalQuantity ?? quantity,
+        quantity: result.totalQuantity ?? orderQuantity,
         color: selectedColor || "",
-        size: selectedSize || "",
+        size: selectedVariant.size || "",
       });
     } finally {
       setIsAdding(false);
@@ -299,14 +279,14 @@ export default function ProductInfo({
       {/* Header: Breadcrumb, Title, Price, Rating */}
       <div>
         <Breadcrumb productName={name} category={category} categorySlug={product?.categorySlug} />
-        <h1 className="mt-4 text-2xl font-semibold sm:text-3xl">
+        <h1 className="mt-4 text-[length:var(--type-2xl)] font-semibold sm:text-[length:var(--type-3xl)]">
           {name}
         </h1>
-        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
-          <PriceBadge price={price} oldPrice={mrp} />
-          <div className="hidden h-6 border-l border-neutral-300 sm:block dark:border-neutral-700" />
-          <RatingAndStock rating={rating} reviews={reviews} stockLabel={stockLabel} stockTone={stockTone} />
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <RatingChip rating={rating} reviews={reviews} />
+          <StockStatus label={stockLabel} tone={stockTone} />
         </div>
+        <PriceBlock className="mt-5" price={price} mrp={mrp} startsAt={startsAt} offer={offer} />
       </div>
 
       {/* Form: Variants + Quantity + Add to Cart */}
@@ -319,11 +299,14 @@ export default function ProductInfo({
             selectedColor={selectedColor}
             onColorChange={chooseColour}
             selectedSize={selectedSize}
-            onSizeChange={setSelectedSize}
+              onSizeChange={(size) => {
+                setSelectedSize(size);
+                setQuantity(1);
+              }}
           />
           <div className="flex gap-x-3.5">
-            <QuantitySelector onChange={setQuantity} />
-            <AddToCartButton loading={isAdding} disabled={!canAdd} label={canAdd ? "Add to cart" : "Unavailable"} />
+            <QuantitySelector quantity={orderQuantity} max={stock} disabled={!canAdd || isAdding} onChange={setQuantity} />
+            <AddToCartButton loading={isAdding} disabled={!canAdd && !needsSize} label={needsSize ? "Select a size" : canAdd ? "Add to cart" : "Sold out"} />
           </div>
         </fieldset>
       </form>
@@ -335,7 +318,11 @@ export default function ProductInfo({
       />
 
       {/* Accordion sections */}
-      <ProductAccordion careInstructions={product?.careInstructions} fabric={product?.fibreComposition || product?.fabric} />
+      <ProductAccordion
+        product={product}
+        selectedColor={selectedColor}
+        selectedVariant={selectedVariant}
+      />
 
       {/* Policy Cards - visible only on xl+ */}
       <PolicyCards className="hidden xl:block" />

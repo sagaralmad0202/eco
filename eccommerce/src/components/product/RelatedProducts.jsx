@@ -125,8 +125,8 @@ export default function RelatedProducts({
     <div className="nc-SectionSliderProductCard">
       <div className="relative mb-12 flex w-full flex-col justify-between text-neutral-900 dark:text-neutral-50 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-3xl font-semibold">
-            Customers also purchased
+          <h2 className="text-[length:var(--type-3xl)] font-semibold">
+            Related products
           </h2>
         </div>
         <div className="mt-4 flex shrink-0 justify-end sm:ms-2 sm:mt-0">

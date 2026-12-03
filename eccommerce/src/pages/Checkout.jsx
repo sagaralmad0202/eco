@@ -111,6 +111,8 @@ export default function Checkout() {
     shippingFeeString,
     taxString,
     totalString,
+    discountString,
+    offer,
     issues,
     refreshCart,
   } = useCart();
@@ -381,6 +383,8 @@ export default function Checkout() {
           id: internalOrder.id,
           orderNumber: internalOrder.orderNumber,
           total: internalOrder.total,
+          discount: internalOrder.discount,
+          couponCode: internalOrder.couponCode,
           userId: user?.id,
           cartFingerprint,
         };
@@ -486,6 +490,16 @@ export default function Checkout() {
   const shippingEstimate = Number(shippingFeeString);
   const taxEstimate = Number(taxString);
   const orderTotal = Number(totalString);
+  // The placed order's discount, or the automatic offer the server applies
+  // (a typed code replaces it only when it takes off more).
+  const typedCode = couponCode.trim();
+  const discountLine = activePendingOrder
+    ? Number(activePendingOrder.discount) > 0
+      ? { code: activePendingOrder.couponCode, amount: activePendingOrder.discount }
+      : null
+    : offer && Number(discountString) > 0
+      ? { code: offer.code, amount: discountString }
+      : null;
   const recipientName =
     `${shippingForm.firstName} ${shippingForm.lastName}`.trim() ||
     user?.fullName ||
@@ -1918,6 +1932,11 @@ export default function Checkout() {
                         Apply
                       </button>
                     </div>
+                    {offer && typedCode && !activePendingOrder ? (
+                      <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
+                        You get the bigger discount: your code or the automatic {offer.code} offer.
+                      </p>
+                    ) : null}
                   </div>
 
                   {/* Totals */}
@@ -1930,6 +1949,16 @@ export default function Checkout() {
                         {formatInr(subtotal)}
                       </span>
                     </div>
+                    {discountLine ? (
+                      <div className="flex justify-between py-2.5">
+                        <span className="text-sm text-neutral-500 dark:text-neutral-400">
+                          Offer applied{discountLine.code ? ` (${discountLine.code})` : ""}
+                        </span>
+                        <span className="text-sm font-semibold text-green-700 dark:text-green-400">
+                          −{formatInr(discountLine.amount)}
+                        </span>
+                      </div>
+                    ) : null}
                     <div className="flex justify-between py-2.5 items-center">
                       <button
                         type="button"

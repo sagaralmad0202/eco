@@ -6,7 +6,7 @@ const mockTx = {
   address: { findFirst: jest.fn() },
   cart: { findUnique: jest.fn() },
   cartItem: { deleteMany: jest.fn() },
-  coupon: { findUnique: jest.fn(), updateMany: jest.fn() },
+  coupon: { findUnique: jest.fn(), findMany: jest.fn(), updateMany: jest.fn() },
   order: {
     create: jest.fn(),
     findFirst: jest.fn(),
@@ -146,6 +146,7 @@ beforeEach(() => {
   mockTx.cart.findUnique.mockResolvedValue(makeCart());
   mockTx.cartItem.deleteMany.mockResolvedValue({ count: 1 });
   mockTx.coupon.updateMany.mockResolvedValue({ count: 1 });
+  mockTx.coupon.findMany.mockResolvedValue([]);
   mockTx.order.create.mockResolvedValue(makeOrder());
   mockTx.order.findUnique.mockResolvedValue(makeOrder());
   mockTx.order.updateMany.mockResolvedValue({ count: 1 });
@@ -336,6 +337,113 @@ describe("createOrder", () => {
     expect(mockTx.coupon.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ data: { usedCount: { increment: 1 } } }),
     );
+  });
+
+  test("applies the best automatic offer when no code is typed", async () => {
+    mockTx.coupon.findMany.mockResolvedValue([
+      {
+        id: "0b0c7d0e-2f63-4c1e-9d55-7b51a3c2f001",
+        code: "EXTRA50",
+        discountType: "FIXED",
+        value: new Decimal("50.00"),
+        minOrderTotal: new Decimal("150.00"),
+        maxDiscount: null,
+        usageLimit: null,
+        usedCount: 0,
+        startsAt: null,
+        expiresAt: null,
+        isActive: true,
+        autoApply: true,
+      },
+    ]);
+
+    await orderService.createOrder(USER_ID, { addressId: ADDRESS_ID });
+
+    // Searched inside the checkout transaction, then consumed like a typed code.
+    expect(mockTx.coupon.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ autoApply: true, isActive: true }) }),
+    );
+    expect(mockTx.coupon.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { usedCount: { increment: 1 } } }),
+    );
+    const data = mockTx.order.create.mock.calls[0][0].data;
+    expect(data.discount.toFixed(2)).toBe("50.00");
+    expect(data.tax.toFixed(2)).toBe("27.00");
+    expect(data.total.toFixed(2)).toBe("182.00");
+    expect(data.couponCode).toBe("EXTRA50");
+  });
+
+  test("a typed code wins only when it takes off more than the automatic offer", async () => {
+    const automatic = {
+      id: "0b0c7d0e-2f63-4c1e-9d55-7b51a3c2f001",
+      code: "EXTRA50",
+      discountType: "FIXED",
+      value: new Decimal("50.00"),
+      minOrderTotal: null,
+      maxDiscount: null,
+      usageLimit: null,
+      usedCount: 0,
+      startsAt: null,
+      expiresAt: null,
+      isActive: true,
+      autoApply: true,
+    };
+    const typed = (code, percent) => ({
+      id: "ec1b0683-f423-43bd-8b0f-e84fbad10e16",
+      code,
+      discountType: "PERCENT",
+      value: new Decimal(percent),
+      minOrderTotal: null,
+      maxDiscount: null,
+      usageLimit: null,
+      usedCount: 0,
+      startsAt: null,
+      expiresAt: null,
+      isActive: true,
+    });
+    mockTx.coupon.findMany.mockResolvedValue([automatic]);
+
+    // 30% of 200 = 60 beats the automatic 50.
+    mockTx.coupon.findUnique.mockResolvedValue(typed("SAVE30", "30.00"));
+    await orderService.createOrder(USER_ID, { addressId: ADDRESS_ID, couponCode: "SAVE30" });
+    let data = mockTx.order.create.mock.calls[0][0].data;
+    expect(data.couponCode).toBe("SAVE30");
+    expect(data.discount.toFixed(2)).toBe("60.00");
+
+    // 10% of 200 = 20 loses to it, so the shopper still gets the 50 they were shown.
+    mockTx.coupon.findUnique.mockResolvedValue(typed("SAVE10", "10.00"));
+    await orderService.createOrder(USER_ID, { addressId: ADDRESS_ID, couponCode: "SAVE10" });
+    data = mockTx.order.create.mock.calls[1][0].data;
+    expect(data.couponCode).toBe("EXTRA50");
+    expect(data.discount.toFixed(2)).toBe("50.00");
+    expect(mockTx.coupon.updateMany).toHaveBeenCalledTimes(2);
+  });
+
+  test("explains when the automatic offer runs out mid-checkout", async () => {
+    mockTx.coupon.findMany.mockResolvedValue([
+      {
+        id: "0b0c7d0e-2f63-4c1e-9d55-7b51a3c2f001",
+        code: "EXTRA50",
+        discountType: "FIXED",
+        value: new Decimal("50.00"),
+        minOrderTotal: null,
+        maxDiscount: null,
+        usageLimit: 1,
+        usedCount: 0,
+        startsAt: null,
+        expiresAt: null,
+        isActive: true,
+        autoApply: true,
+      },
+    ]);
+    // Another checkout took the last use between the search and the update.
+    mockTx.coupon.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(orderService.createOrder(USER_ID, { addressId: ADDRESS_ID })).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringContaining("automatic offer has just ended"),
+    });
+    expect(mockTx.order.create).not.toHaveBeenCalled();
   });
 
   test("rejects an exhausted coupon", async () => {

@@ -64,6 +64,8 @@ describe("Inventory Reservation & Concurrency System", () => {
       },
       coupon: {
         findUnique: jest.fn(),
+        // No automatic offers unless a test sets one up.
+        findMany: jest.fn().mockResolvedValue([]),
         updateMany: jest.fn(),
       },
       order: {

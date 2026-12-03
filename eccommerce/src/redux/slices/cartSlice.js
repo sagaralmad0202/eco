@@ -59,6 +59,10 @@ function toUiItem(item) {
 }
 
 function recalculateTotals(state) {
+  // An estimate while a change is in flight; the server's next quote brings
+  // the automatic offer back with exact totals.
+  state.discount = "0.00";
+  state.offer = null;
   if (!state.items || state.items.length === 0) {
     state.totalQuantity = 0;
     state.subtotal = "0.00";
@@ -93,6 +97,8 @@ function snapshotPreviousCart(state) {
       shippingFee: state.shippingFee,
       tax: state.tax,
       total: state.total,
+      discount: state.discount,
+      offer: state.offer,
     };
   }
 }
@@ -105,6 +111,8 @@ function rollbackPreviousCart(state) {
     state.shippingFee = state.previousCart.shippingFee;
     state.tax = state.previousCart.tax;
     state.total = state.previousCart.total;
+    state.discount = state.previousCart.discount;
+    state.offer = state.previousCart.offer;
     state.previousCart = null;
   }
 }
@@ -137,6 +145,8 @@ function applyCart(state, cart) {
     state.shippingFee = "0.00";
     state.tax = "0.00";
     state.total = "0.00";
+    state.discount = "0.00";
+    state.offer = null;
   } else if (pendingIds.length > 0 || hasOptimisticUpdates) {
     recalculateTotals(state);
   } else {
@@ -145,6 +155,9 @@ function applyCart(state, cart) {
     state.shippingFee = cart?.shippingFee ?? "0.00";
     state.tax = cart?.tax ?? "0.00";
     state.total = cart?.total ?? "0.00";
+    // Present only when the store's automatic offer applies to this cart.
+    state.discount = cart?.discount ?? "0.00";
+    state.offer = cart?.offer ?? null;
   }
   state.error = null;
 }
@@ -235,6 +248,10 @@ const initialState = {
   shippingFee: "0.00",
   tax: "0.00",
   total: "0.00",
+  // The automatic offer ("₹250 off applied for you") checkout will apply when
+  // no code is typed, and how much it takes off.
+  discount: "0.00",
+  offer: null,
   isOpen: false,
   // Distinguishes "still loading" from "loaded and empty". Without it the
   // drawer flashes "Your cart is empty" on every page load before the first
@@ -476,6 +493,8 @@ export const selectCartSubtotalString = (state) => state.cart.subtotal;
 export const selectCartShippingFeeString = (state) => state.cart.shippingFee;
 export const selectCartTaxString = (state) => state.cart.tax;
 export const selectCartTotalString = (state) => state.cart.total;
+export const selectCartDiscountString = (state) => state.cart.discount;
+export const selectCartOffer = (state) => state.cart.offer;
 
 // Any line the server flagged. Checkout should refuse to proceed while this is
 // non-empty rather than let the order fail on submit.

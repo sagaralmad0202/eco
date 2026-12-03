@@ -2,7 +2,8 @@ const prisma = require("../lib/prisma");
 const ApiError = require("../utils/ApiError");
 const { calculateTotals } = require("../utils/checkoutTotals");
 const publicMediaUrl = require("../utils/publicMediaUrl");
-const { toMoneyString, multiply, sum } = require("../utils/money");
+const { toMoneyString, multiply, sum, round, toDecimal } = require("../utils/money");
+const { bestAutoOffer, serialiseOffer } = require("./offer.service");
 
 // A cart belongs to EITHER a signed-in user or an anonymous session, never
 // both — the schema enforces that with two separate unique columns. Every
@@ -111,8 +112,31 @@ function serialiseCart(cart) {
     // Added alongside subtotal rather than nested under a `totals` key, so
     // existing clients that only read `subtotal` keep working untouched.
     //
-    // Discount is deliberately absent: there is no coupon on the cart, and a
-    // field that is permanently "0.00" invites someone to start summing it.
+    // No discount here: quoteCart adds one only when an automatic offer
+    // applies, because a field that is permanently "0.00" invites someone to
+    // start summing it.
+    shippingFee: toMoneyString(shippingFee),
+    tax: toMoneyString(tax),
+    total: toMoneyString(total),
+  };
+}
+
+/**
+ * The cart as checkout will charge it: when the shopper types no code, the
+ * store's best automatic offer comes off the goods before shipping and tax,
+ * exactly as createOrder computes it.
+ */
+async function quoteCart(cart) {
+  const quote = serialiseCart(cart);
+  const offer = await bestAutoOffer(quote.subtotal);
+  if (!offer) return quote;
+
+  const goodsTotal = round(toDecimal(quote.subtotal).sub(offer.discount));
+  const { shippingFee, tax, total } = calculateTotals(goodsTotal);
+  return {
+    ...quote,
+    discount: toMoneyString(offer.discount),
+    offer: serialiseOffer(offer),
     shippingFee: toMoneyString(shippingFee),
     tax: toMoneyString(tax),
     total: toMoneyString(total),
@@ -128,7 +152,7 @@ async function getCart(owner) {
   // No row yet is the normal state for a first-time visitor. Returning an
   // empty cart rather than creating one keeps GET side-effect free — and
   // stops every crawler that hits the homepage from leaving a row behind.
-  return serialiseCart(cart);
+  return quoteCart(cart);
 }
 
 // Created lazily, on first add rather than on first look.
@@ -266,7 +290,7 @@ async function validateCart(owner) {
   });
 
   if (!cart || cart.items.length === 0) {
-    return { ...serialiseCart(cart), adjustments: [] };
+    return { ...(await quoteCart(cart)), adjustments: [] };
   }
 
   const adjustments = [];
@@ -319,7 +343,7 @@ async function validateCart(owner) {
   if (writes.length === 0) {
     // Nothing to change, and the cart is already loaded — re-reading it would
     // buy nothing but another round trip.
-    return { ...serialiseCart(cart), adjustments };
+    return { ...(await quoteCart(cart)), adjustments };
   }
 
   // Array form rather than the callback form, for the same reason as

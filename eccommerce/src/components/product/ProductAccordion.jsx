@@ -1,60 +1,66 @@
-import { useState } from "react";
+import { useId, useState } from "react";
+import { Link } from "react-router-dom";
+import { getProductDetails } from "../../utils/productDetails";
+import ProductDetails, { SpecList } from "./ProductDetails";
+
+const linkClass = "font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4";
 
 const ACCORDION_ITEMS = [
   {
-    title: "Shipping & Delivery",
-    defaultOpen: true,
+    title: "Shipping & delivery",
     content: (
-      <div className="space-y-2 text-sm text-neutral-600 dark:text-neutral-300">
-        <p>• <strong>Standard Shipping:</strong> 3–5 business days (₹4.99, or free on orders over ₹50).</p>
-        <p>• <strong>Express Delivery:</strong> 1–2 business days available at checkout.</p>
-        <p>• Orders are dispatched within 24 hours Monday through Friday with full tracking details sent via email.</p>
+      <div className="space-y-2 text-[length:var(--type-base)] text-neutral-600 dark:text-neutral-300">
+        <p>Shipping charges are shown at checkout before you pay.</p>
+        <p>Check your order status in <Link to="/orders" className={linkClass}>My Orders</Link>.</p>
       </div>
     ),
   },
   {
-    title: "Returns & Exchanges",
-    defaultOpen: false,
+    title: "Returns & exchanges",
     content: (
-      <div className="space-y-2 text-sm text-neutral-600 dark:text-neutral-300">
-        <p>• We accept returns and exchanges within 30 days of delivery.</p>
-        <p>• Items must be returned in their original condition, unworn, unwashed, and with all product tags attached.</p>
-        <p>• Free prepaid drop-off labels are generated instantly through your account portal.</p>
-      </div>
-    ),
-  },
-  {
-    title: "Authenticity & Warranty",
-    defaultOpen: false,
-    content: (
-      <div className="space-y-2 text-sm text-neutral-600 dark:text-neutral-300">
-        <p>• 100% genuine product sourced directly from verified manufacturer workshops.</p>
-        <p>• Covered by our 1-year limited craftsmanship guarantee against manufacturing defects.</p>
+      <div className="space-y-2 text-[length:var(--type-base)] text-neutral-600 dark:text-neutral-300">
+        <p><Link to="/contact" className={linkClass}>Contact us</Link> about returns or exchanges. Include your order number if you’ve already purchased the item.</p>
       </div>
     ),
   },
 ];
 
-/** Care for this garment: the merchant's instructions, or the care label. */
-function careItem(careInstructions, fabric) {
-  const lines = careInstructions
-    ? careInstructions.split(/\n+|(?<=\.)\s+(?=[A-Z])/).map((l) => l.trim()).filter(Boolean)
-    : ["Follow the care label sewn into the garment."];
-  return {
-    title: "Fabric & Care",
-    content: (
-      <div className="space-y-2 text-sm text-neutral-600 dark:text-neutral-300">
-        {fabric && <p>• <strong>Fabric:</strong> {fabric}</p>}
-        {lines.map((line) => <p key={line}>• {line}</p>)}
-      </div>
-    ),
-  };
-}
+const panelText = "text-[length:var(--type-base)] text-neutral-600 dark:text-neutral-300";
 
-export default function ProductAccordion({ careInstructions = null, fabric = null }) {
-  const items = [ACCORDION_ITEMS[0], ACCORDION_ITEMS[1], careItem(careInstructions, fabric), ...ACCORDION_ITEMS.slice(2)];
+export default function ProductAccordion({ product, selectedColor, selectedVariant }) {
+  const id = useId();
+  const { description, sections } = getProductDetails(product, selectedColor, selectedVariant);
+  const colourOptions = product.colorOptions ?? [];
+  const fabric = sections.find(({ key }) => key === "fabric");
+  const items = [
+    {
+      title: "Product details",
+      content: (
+        <div className={panelText}>
+          <ProductDetails
+            description={description}
+            sections={sections.filter(({ key }) => key !== "fabric")}
+            colourOptions={colourOptions}
+          />
+        </div>
+      ),
+    },
+    {
+      // The fabric facts, then the merchant's care instructions or the label.
+      title: "Fabric & care",
+      content: (
+        <div className={`space-y-3 ${panelText}`}>
+          {fabric && <SpecList fields={fabric.fields} colourOptions={colourOptions} />}
+          {!product.careInstructions?.trim() && <p>Follow the care instructions on the item’s label.</p>}
+        </div>
+      ),
+    },
+    ...ACCORDION_ITEMS,
+  ];
+  // Product details open first: it is what the old section below the photos
+  // showed without a click.
   const [openItems, setOpenItems] = useState({
-    "Shipping & Delivery": true,
+    "Product details": true,
   });
 
   const toggle = (title) => {
@@ -66,14 +72,19 @@ export default function ProductAccordion({ careInstructions = null, fabric = nul
 
   return (
     <div className="divide-y divide-neutral-200 dark:divide-neutral-800">
-      {items.map((item) => {
+      {items.map((item, index) => {
         const isOpen = !!openItems[item.title];
+        const triggerId = `${id}-trigger-${index}`;
+        const panelId = `${id}-panel-${index}`;
         return (
           <div key={item.title} className="py-4">
             <button
               type="button"
+              id={triggerId}
+              aria-expanded={isOpen}
+              aria-controls={panelId}
               onClick={() => toggle(item.title)}
-              className="flex w-full items-center justify-between text-left text-base font-semibold text-neutral-900 dark:text-neutral-100 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors"
+              className="flex min-h-8 w-full items-center justify-between text-left text-[length:var(--type-md)] font-semibold text-neutral-900 hover:text-neutral-600 focus-visible:outline-2 focus-visible:outline-offset-4 dark:text-neutral-100 dark:hover:text-neutral-300"
             >
               <span>{item.title}</span>
               <span className="ml-6 flex items-center">
@@ -93,7 +104,9 @@ export default function ProductAccordion({ careInstructions = null, fabric = nul
                 </svg>
               </span>
             </button>
-            {isOpen && <div className="mt-4 pr-12">{item.content}</div>}
+            <div id={panelId} role="region" aria-labelledby={triggerId} hidden={!isOpen} className="mt-3 pr-3 sm:pr-8">
+              {item.content}
+            </div>
           </div>
         );
       })}

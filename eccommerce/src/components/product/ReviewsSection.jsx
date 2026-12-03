@@ -73,7 +73,7 @@ function ReviewCard({ review, colorIndex, currentUserId, onEdit, onDelete }) {
     <div className="flex flex-col">
       <div className="flex gap-x-4">
         <div className="shrink-0 pt-0.5">
-          <div className="relative inline-flex shrink-0 items-center justify-center font-semibold text-neutral-100 uppercase shadow-inner rounded-full size-10 text-lg ring-1 ring-white dark:ring-neutral-900">
+          <div className="relative inline-flex shrink-0 items-center justify-center font-semibold text-neutral-100 uppercase shadow-inner rounded-full size-10 text-[length:var(--type-lg)] ring-1 ring-white dark:ring-neutral-900">
             {author?.avatarUrl ? (
               <img
                 alt={authorName}
@@ -85,7 +85,7 @@ function ReviewCard({ review, colorIndex, currentUserId, onEdit, onDelete }) {
               <div
                 className={`absolute inset-0 rounded-full ${
                   AVATAR_COLORS[colorIndex % AVATAR_COLORS.length]
-                } flex items-center justify-center text-white font-semibold text-lg`}
+                } flex items-center justify-center text-white font-semibold text-[length:var(--type-lg)]`}
               >
                 {initial}
               </div>
@@ -94,17 +94,17 @@ function ReviewCard({ review, colorIndex, currentUserId, onEdit, onDelete }) {
           </div>
         </div>
         <div className="flex flex-1 justify-between items-start">
-          <div className="text-sm sm:text-base">
+          <div className="text-[length:var(--type-base)] sm:text-[length:var(--type-md)]">
             <div className="flex items-center gap-2">
               <span className="block font-semibold">{authorName}</span>
               {isOwner && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[length:var(--type-sm)] font-medium bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
                   You
                 </span>
               )}
             </div>
             {formattedDate && (
-              <span className="mt-0.5 block text-sm text-neutral-500 dark:text-neutral-400">
+              <span className="mt-0.5 block text-[length:var(--type-base)] text-neutral-500 dark:text-neutral-400">
                 {formattedDate}
               </span>
             )}
@@ -393,7 +393,7 @@ function WriteReviewModal({
           </button>
 
           <form onSubmit={handleSubmit} className="p-6 sm:p-8 overflow-y-auto">
-            <h2 className="flex items-center gap-2 text-lg/6 font-semibold text-balance text-zinc-950 sm:text-base/6 dark:text-white">
+            <h2 className="flex items-center gap-2 text-[length:var(--type-lg)]/6 font-semibold text-balance text-zinc-950 sm:text-[length:var(--type-md)]/6 dark:text-white">
               {isEditMode ? (
                 <>
                   <svg
@@ -436,28 +436,28 @@ function WriteReviewModal({
             </h2>
 
             {!isAuthenticated ? (
-              <div className="mt-4 p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-amber-800 dark:text-amber-300 text-sm">
+              <div className="mt-4 p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-amber-800 dark:text-amber-300 text-[length:var(--type-base)]">
                 <p className="font-medium">
                   You need to sign in to {isEditMode ? "edit" : "review"} this product.
                 </p>
                 <div className="mt-3 flex gap-3">
                   <Link
                     to="/login"
-                    className="inline-flex items-center px-4 py-2 rounded-full bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 text-xs font-semibold hover:bg-neutral-800 transition-colors"
+                    className="inline-flex items-center px-4 py-2 rounded-full bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 text-[length:var(--type-sm)] font-semibold hover:bg-neutral-800 transition-colors"
                   >
                     Sign In
                   </Link>
                   <button
                     type="button"
                     onClick={handleCancel}
-                    className="px-4 py-2 rounded-full border border-neutral-300 dark:border-neutral-600 text-xs font-medium hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors"
+                    className="px-4 py-2 rounded-full border border-neutral-300 dark:border-neutral-600 text-[length:var(--type-sm)] font-medium hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors"
                   >
                     Cancel
                   </button>
                 </div>
               </div>
             ) : (
-              <p className="mt-2 text-pretty text-base/6 text-zinc-500 sm:text-sm/6 dark:text-zinc-400">
+              <p className="mt-2 text-pretty text-[length:var(--type-md)]/6 text-zinc-500 sm:text-[length:var(--type-base)]/6 dark:text-zinc-400">
                 Posting as{" "}
                 <span className="font-medium text-neutral-900 dark:text-white">
                   {user?.fullName || "User"}
@@ -467,7 +467,7 @@ function WriteReviewModal({
             )}
 
             {errorMessage && (
-              <div className="mt-4 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-sm flex items-start gap-2">
+              <div className="mt-4 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-[length:var(--type-base)] flex items-start gap-2">
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
                   className="size-5 shrink-0 text-red-500 mt-0.5"
@@ -486,7 +486,7 @@ function WriteReviewModal({
 
             {/* Star selection */}
             <div className="mt-6">
-              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-2">
+              <label className="block text-[length:var(--type-base)] font-medium text-neutral-700 dark:text-neutral-300 mb-2">
                 Overall rating <span className="text-red-500">*</span>
               </label>
               <div className="flex items-center gap-1.5">
@@ -520,7 +520,7 @@ function WriteReviewModal({
                   </button>
                 ))}
                 {selectedRating > 0 && (
-                  <span className="ml-2 text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+                  <span className="ml-2 text-[length:var(--type-sm)] font-semibold text-neutral-500 dark:text-neutral-400">
                     {selectedRating} / 5
                   </span>
                 )}
@@ -529,8 +529,8 @@ function WriteReviewModal({
 
             {/* Title Input */}
             <div className="mt-5">
-              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-2">
-                Review title <span className="text-neutral-400 text-xs">(optional)</span>
+              <label className="block text-[length:var(--type-base)] font-medium text-neutral-700 dark:text-neutral-300 mb-2">
+                Review title <span className="text-neutral-400 text-[length:var(--type-sm)]">(optional)</span>
               </label>
               <input
                 type="text"
@@ -539,24 +539,24 @@ function WriteReviewModal({
                 placeholder="E.g., Exceptional quality and fit!"
                 value={reviewTitle}
                 onChange={(e) => setReviewTitle(e.target.value)}
-                className="w-full rounded-xl border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 px-4 py-2.5 text-sm text-neutral-900 dark:text-white placeholder-neutral-400 focus:border-neutral-900 dark:focus:border-white focus:outline-none transition-colors disabled:opacity-50"
+                className="w-full rounded-xl border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 px-4 py-2.5 text-[length:var(--type-base)] text-neutral-900 dark:text-white placeholder-neutral-400 focus:border-neutral-900 dark:focus:border-white focus:outline-none transition-colors disabled:opacity-50"
               />
             </div>
 
             {/* Comment Textarea */}
             <div className="mt-5">
               <div className="flex justify-between items-center mb-2">
-                <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300">
+                <label className="block text-[length:var(--type-base)] font-medium text-neutral-700 dark:text-neutral-300">
                   Your review <span className="text-red-500">*</span>
                 </label>
-                <span className="text-xs text-neutral-400">
+                <span className="text-[length:var(--type-sm)] text-neutral-400">
                   {reviewText.length}/2000
                 </span>
               </div>
               <textarea
                 disabled={!isAuthenticated || submitting}
                 maxLength={2000}
-                className="w-full rounded-2xl border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 px-4 py-3 text-sm text-neutral-900 dark:text-white placeholder-neutral-400 focus:border-neutral-900 dark:focus:border-white focus:outline-none resize-y transition-colors disabled:opacity-50"
+                className="w-full rounded-2xl border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 px-4 py-3 text-[length:var(--type-base)] text-neutral-900 dark:text-white placeholder-neutral-400 focus:border-neutral-900 dark:focus:border-white focus:outline-none resize-y transition-colors disabled:opacity-50"
                 placeholder="Share your experience with this product..."
                 value={reviewText}
                 onChange={(e) => setReviewText(e.target.value)}
@@ -570,14 +570,14 @@ function WriteReviewModal({
                 type="button"
                 disabled={submitting}
                 onClick={handleCancel}
-                className="px-5 py-2.5 text-sm font-medium text-neutral-700 dark:text-neutral-300 rounded-full border border-transparent hover:bg-zinc-950/5 dark:hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-50"
+                className="px-5 py-2.5 text-[length:var(--type-base)] font-medium text-neutral-700 dark:text-neutral-300 rounded-full border border-transparent hover:bg-zinc-950/5 dark:hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={!isAuthenticated || submitting}
-                className="px-6 py-2.5 text-sm font-medium text-white bg-neutral-900 dark:bg-white dark:text-neutral-900 rounded-full hover:bg-neutral-800 dark:hover:bg-neutral-100 transition-colors cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                className="px-6 py-2.5 text-[length:var(--type-base)] font-medium text-white bg-neutral-900 dark:bg-white dark:text-neutral-900 rounded-full hover:bg-neutral-800 dark:hover:bg-neutral-100 transition-colors cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 {submitting ? (
                   <>
@@ -757,16 +757,16 @@ function DeleteReviewModal({
 
           <h3
             id="delete-review-title"
-            className="text-lg sm:text-xl font-semibold text-neutral-900 dark:text-white"
+            className="text-[length:var(--type-lg)] sm:text-[length:var(--type-xl)] font-semibold text-neutral-900 dark:text-white"
           >
             Delete your review?
           </h3>
-          <p className="mt-2 text-sm text-neutral-500 dark:text-neutral-400 max-w-sm mx-auto">
+          <p className="mt-2 text-[length:var(--type-base)] text-neutral-500 dark:text-neutral-400 max-w-sm mx-auto">
             Are you sure you want to permanently delete this review? This action cannot be undone.
           </p>
 
           {errorMessage && (
-            <div className="mt-4 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-xs text-left">
+            <div className="mt-4 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-[length:var(--type-sm)] text-left">
               {errorMessage}
             </div>
           )}
@@ -777,7 +777,7 @@ function DeleteReviewModal({
               type="button"
               disabled={deleting}
               onClick={handleCancel}
-              className="px-6 py-2.5 rounded-full text-sm font-medium border border-neutral-300 dark:border-neutral-600 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors cursor-pointer disabled:opacity-50"
+              className="px-6 py-2.5 rounded-full text-[length:var(--type-base)] font-medium border border-neutral-300 dark:border-neutral-600 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors cursor-pointer disabled:opacity-50"
             >
               Cancel
             </button>
@@ -785,7 +785,7 @@ function DeleteReviewModal({
               type="button"
               disabled={deleting}
               onClick={handleConfirmDelete}
-              className="px-6 py-2.5 rounded-full text-sm font-medium bg-red-600 hover:bg-red-700 text-white shadow-sm transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
+              className="px-6 py-2.5 rounded-full text-[length:var(--type-base)] font-medium bg-red-600 hover:bg-red-700 text-white shadow-sm transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {deleting ? (
                 <>
@@ -943,10 +943,9 @@ export default function ReviewsSection({
     fetchReviewsData();
   };
 
-  const averageRatingFormatted =
-    summary.averageRating > 0 ? Number(summary.averageRating).toFixed(1) : "0.0";
+  const averageRatingFormatted = Number(summary.averageRating || 0).toFixed(1);
   const totalReviewsCount = summary.totalReviews || 0;
-  const reviewLabel = totalReviewsCount === 1 ? "Review" : "Reviews";
+  const reviewLabel = totalReviewsCount === 1 ? "review" : "reviews";
 
   return (
     <div>
@@ -954,7 +953,7 @@ export default function ReviewsSection({
         {/* Section Header with Real Aggregate Rating */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <h2
-            className="flex scroll-mt-8 items-center text-2xl font-semibold"
+            className="flex scroll-mt-8 items-center text-[length:var(--type-2xl)] font-semibold"
             id="reviews"
           >
             <svg
@@ -971,7 +970,7 @@ export default function ReviewsSection({
               />
             </svg>
             <span className="ml-1.5">
-              {averageRatingFormatted} · {totalReviewsCount} {reviewLabel}
+              {totalReviewsCount > 0 ? `${averageRatingFormatted} · ${totalReviewsCount} ${reviewLabel}` : "Customer reviews"}
             </span>
           </h2>
 
@@ -980,15 +979,15 @@ export default function ReviewsSection({
             <div className="flex items-center gap-2">
               <label
                 htmlFor="review-sort"
-                className="text-xs font-medium text-neutral-500 dark:text-neutral-400"
+                className="text-[length:var(--type-sm)] font-medium text-neutral-500 dark:text-neutral-400"
               >
-                Sort by:
+                Sort by
               </label>
               <select
                 id="review-sort"
                 value={sort}
                 onChange={(e) => setSort(e.target.value)}
-                className="text-sm bg-transparent border border-neutral-200 dark:border-neutral-700 rounded-full px-3 py-1.5 text-neutral-900 dark:text-neutral-200 focus:outline-none focus:border-neutral-900 dark:focus:border-white transition-colors cursor-pointer"
+                className="text-[length:var(--type-base)] bg-transparent border border-neutral-200 dark:border-neutral-700 rounded-full px-3 py-1.5 text-neutral-900 dark:text-neutral-200 focus:outline-none focus:border-neutral-900 dark:focus:border-white transition-colors cursor-pointer"
               >
                 <option value="newest" className="bg-white dark:bg-neutral-800">
                   Newest first
@@ -1022,13 +1021,13 @@ export default function ReviewsSection({
             </div>
           ) : error ? (
             <div className="p-6 rounded-2xl bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-200 dark:border-neutral-700 text-center">
-              <p className="text-neutral-600 dark:text-neutral-300 mb-4 text-sm">
+              <p className="text-neutral-600 dark:text-neutral-300 mb-4 text-[length:var(--type-base)]">
                 {error}
               </p>
               <button
                 type="button"
                 onClick={fetchReviewsData}
-                className="px-4 py-2 text-xs font-semibold rounded-full bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 hover:bg-neutral-800 transition-colors cursor-pointer"
+                className="px-4 py-2 text-[length:var(--type-sm)] font-semibold rounded-full bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 hover:bg-neutral-800 transition-colors cursor-pointer"
               >
                 Retry
               </button>
@@ -1038,11 +1037,11 @@ export default function ReviewsSection({
               <div className="flex justify-center text-yellow-400 mb-3">
                 <StarRating rating={5} />
               </div>
-              <h3 className="text-base font-semibold text-neutral-900 dark:text-white">
+              <h3 className="text-[length:var(--type-md)] font-semibold text-neutral-900 dark:text-white">
                 No reviews yet
               </h3>
-              <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1 max-w-sm mx-auto">
-                Be the first to share your thoughts and help other shoppers!
+              <p className="text-[length:var(--type-base)] text-neutral-500 dark:text-neutral-400 mt-1 max-w-sm mx-auto">
+                Share your experience with this item.
               </p>
             </div>
           ) : (
@@ -1072,11 +1071,11 @@ export default function ReviewsSection({
                 const el = document.getElementById("reviews");
                 if (el) el.scrollIntoView({ behavior: "smooth" });
               }}
-              className="px-4 py-2 text-sm font-medium rounded-full border border-neutral-300 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="px-4 py-2 text-[length:var(--type-base)] font-medium rounded-full border border-neutral-300 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               Previous
             </button>
-            <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
+            <span className="text-[length:var(--type-sm)] font-medium text-neutral-500 dark:text-neutral-400">
               Page {pagination.page} of {pagination.totalPages} ({pagination.total} total)
             </span>
             <button
@@ -1087,7 +1086,7 @@ export default function ReviewsSection({
                 const el = document.getElementById("reviews");
                 if (el) el.scrollIntoView({ behavior: "smooth" });
               }}
-              className="px-4 py-2 text-sm font-medium rounded-full border border-neutral-300 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="px-4 py-2 text-[length:var(--type-base)] font-medium rounded-full border border-neutral-300 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               Next
             </button>
@@ -1096,7 +1095,7 @@ export default function ReviewsSection({
 
         {/* Write a review button */}
         <button
-          className="mt-10 relative isolate inline-flex items-center justify-center gap-x-2 rounded-full border text-base/6 font-medium focus:outline-hidden border-transparent bg-zinc-900 text-white px-4 py-2.5 sm:px-6 sm:py-3 sm:text-sm/6 cursor-pointer hover:bg-zinc-800 transition-colors before:absolute before:inset-0 before:-z-10 before:rounded-full before:bg-zinc-900 before:shadow-sm after:absolute after:inset-0 after:-z-10 after:rounded-full dark:bg-zinc-600 dark:text-white dark:before:bg-zinc-600"
+          className="mt-10 relative isolate inline-flex items-center justify-center gap-x-2 rounded-full border text-[length:var(--type-md)]/6 font-medium focus:outline-hidden border-transparent bg-zinc-900 text-white px-4 py-2.5 sm:px-6 sm:py-3 sm:text-[length:var(--type-base)]/6 cursor-pointer hover:bg-zinc-800 transition-colors before:absolute before:inset-0 before:-z-10 before:rounded-full before:bg-zinc-900 before:shadow-sm after:absolute after:inset-0 after:-z-10 after:rounded-full dark:bg-zinc-600 dark:text-white dark:before:bg-zinc-600"
           type="button"
           onClick={handleOpenCreateModal}
         >
