@@ -75,6 +75,37 @@ const ATTRIBUTE_LABELS: Record<string, string> = {
 };
 const sentenceCase = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).replace(/-/g, ' ');
 
+const GALLERY_STYLE_KEYS: Record<string, string> = {
+  'ivory-cotton-crew-neck-t-shirt': 'tee',
+  'navy-cotton-pique-polo': 'polo',
+  'sage-ribbed-tank-top': 'tank',
+  'terracotta-boxy-crop-top': 'crop',
+  'plum-tie-neck-blouse': 'blouse',
+  'sky-blue-cotton-shirt': 'shirt',
+  'mustard-cotton-tunic': 'tunic',
+};
+
+function galleryUrlForColour(product: BackendProduct, url: string, colour: string | null) {
+  const styleKey = GALLERY_STYLE_KEYS[product.slug];
+  if (!styleKey) return url;
+
+  let galleryUrl = url.replace(
+    new RegExp(`/${styleKey}-(back|side|detail)\\.jpg(?=[?#]|$)`, 'i'),
+    `/${styleKey}-$1-model.jpg`,
+  );
+  const colourImage = product.options?.colors?.find((option) => option.name === colour)?.image;
+  const colourKey = colourImage?.match(
+    new RegExp(`/${styleKey}-model-([a-z0-9-]+)\\.jpg(?=[?#]|$)`, 'i'),
+  )?.[1];
+
+  if (!colourKey) return galleryUrl;
+
+  return galleryUrl.replace(
+    new RegExp(`/${styleKey}-(back|side|detail)(?:-model)?\\.jpg(?=[?#]|$)`, 'i'),
+    `/${styleKey}-$1-model-${colourKey}.jpg`,
+  );
+}
+
 export default function ProductDetailScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
@@ -223,21 +254,25 @@ export default function ProductDetailScreen() {
 
   // Extract gallery images
   const galleryImages = useMemo(() => {
-    const list: string[] = [];
-    if (Array.isArray(product?.images) && product.images.length > 0) {
-      product.images.forEach((img) => {
-        const u = typeof img === 'string' ? img : img?.url;
-        if (u) list.push(u);
-      });
-    }
-    if (list.length === 0 && product?.image) {
-      list.push(product.image);
-    }
-    // The selected colourway's photos lead the gallery.
-    const colourPhotos = (product?.images ?? [])
-      .filter((img) => typeof img !== 'string' && img.colorName && img.colorName === selectedColor)
-      .map((img) => (typeof img === 'string' ? img : img.url));
-    return [...colourPhotos, ...list.filter((url) => !colourPhotos.includes(url))];
+    if (!product) return [];
+
+    const items = (product.images ?? [])
+      .map((image) => typeof image === 'string' ? { url: image, colorName: null } : image)
+      .filter((image) => Boolean(image.url));
+    const selectedColourImages = selectedColor
+      ? items.filter((image) => image.colorName === selectedColor).map((image) => image.url)
+      : [];
+    const selectedFront = product.options?.colors?.find((option) => option.name === selectedColor)?.image
+      ?? (!selectedColor ? product.image : null);
+    const sharedViews = items.filter((image) => !image.colorName).map((image) => image.url);
+    const ordered = [
+      ...selectedColourImages,
+      ...(selectedFront ? [selectedFront] : []),
+      ...sharedViews,
+      ...(selectedColourImages.length ? [] : [product.image ?? '']),
+    ];
+
+    return [...new Set(ordered.filter(Boolean).map((url) => galleryUrlForColour(product, url, selectedColor)))].slice(0, 4);
   }, [product, selectedColor]);
 
   const requireSignInForCart = () => {

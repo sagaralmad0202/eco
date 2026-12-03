@@ -65,28 +65,20 @@ function modelWornViewUrl(product, url, colorName) {
   }
 
   let galleryUrl = url.replace(
-    new RegExp(`/${styleKey}-(back|side)\\.jpg(?=[?#]|$)`, "i"),
+    new RegExp(`/${styleKey}-(back|side|detail)\\.jpg(?=[?#]|$)`, "i"),
     `/${styleKey}-$1-model.jpg`,
   );
 
-  if (styleKey !== "shirt") return galleryUrl;
+  const optionImage = product.colorOptions?.find((option) => option.name === colorName)?.image;
+  const colorKey = optionImage?.match(
+    new RegExp(`/${styleKey}-model-([a-z0-9-]+)\\.jpg(?=[?#]|$)`, "i"),
+  )?.[1];
 
-  galleryUrl = galleryUrl.replace(
-    /\/shirt-detail\.jpg(?=[?#]|$)/i,
-    "/shirt-detail-model.jpg",
-  );
-
-  const shirtColorKey = {
-    blush: "blush",
-    ivory: "ivory",
-    navy: "navy",
-  }[String(colorName ?? "").trim().toLowerCase()];
-
-  if (!shirtColorKey) return galleryUrl;
+  if (!colorKey) return galleryUrl;
 
   return galleryUrl.replace(
-    /\/shirt-(back|side|detail)-model\.jpg(?=[?#]|$)/i,
-    `/shirt-$1-model-${shirtColorKey}.jpg`,
+    new RegExp(`/${styleKey}-(back|side|detail)(?:-model)?\\.jpg(?=[?#]|$)`, "i"),
+    `/${styleKey}-$1-model-${colorKey}.jpg`,
   );
 }
 
@@ -101,7 +93,7 @@ export function imagesForColor(product, colorName) {
     : product.image
       ? [product.image]
       : [];
-  if (!colorName) return base.map((url) => modelWornViewUrl(product, url));
+  if (!colorName) return base.map((url) => modelWornViewUrl(product, url)).slice(0, 4);
 
   const optionImg =
     product.colorOptions?.find((c) => c.name === colorName)?.image ?? null;
@@ -121,7 +113,7 @@ export function imagesForColor(product, colorName) {
     const galleryUrl = modelWornViewUrl(product, url, colorName);
     if (galleryUrl && !ordered.includes(galleryUrl)) ordered.push(galleryUrl);
   }
-  return ordered.length > 0 ? ordered : base;
+  return (ordered.length > 0 ? ordered : base).slice(0, 4);
 }
 
 /**

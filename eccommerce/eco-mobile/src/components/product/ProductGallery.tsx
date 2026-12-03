@@ -77,6 +77,13 @@ export default function ProductGallery({
     slides.current?.scrollTo({ x: selectedIndex.current * width, animated: false });
   }, [width]);
 
+  useEffect(() => {
+    selectedIndex.current = 0;
+    setActiveIndex(0);
+    slides.current?.scrollTo({ x: 0, animated: false });
+    thumbnails.current?.scrollTo({ x: 0, animated: false });
+  }, [images]);
+
   function selectImage(index: number) {
     selectedIndex.current = index;
     setActiveIndex(index);
