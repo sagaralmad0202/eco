@@ -48,6 +48,28 @@ function normalizeImages(product) {
   return items;
 }
 
+const modelViewKeysByProduct = {
+  "ivory-cotton-crew-neck-t-shirt": "tee",
+  "navy-cotton-pique-polo": "polo",
+  "sage-ribbed-tank-top": "tank",
+  "terracotta-boxy-crop-top": "crop",
+  "plum-tie-neck-blouse": "blouse",
+  "sky-blue-cotton-shirt": "shirt",
+  "mustard-cotton-tunic": "tunic",
+};
+
+function modelWornViewUrl(product, url) {
+  const styleKey = modelViewKeysByProduct[product?.slug];
+  if (!styleKey || typeof url !== "string") {
+    return url;
+  }
+
+  return url.replace(
+    new RegExp(`/${styleKey}-(back|side)\\.jpg(?=[?#]|$)`, "i"),
+    `/${styleKey}-$1-model.jpg`,
+  );
+}
+
 /**
  * Returns gallery URLs ordered so the selected colourway's photo appears first,
  * followed by shared multi-angle views (back/side/detail).
@@ -59,7 +81,7 @@ export function imagesForColor(product, colorName) {
     : product.image
       ? [product.image]
       : [];
-  if (!colorName) return base;
+  if (!colorName) return base.map((url) => modelWornViewUrl(product, url));
 
   const optionImg =
     product.colorOptions?.find((c) => c.name === colorName)?.image ?? null;
@@ -76,7 +98,8 @@ export function imagesForColor(product, colorName) {
 
   const ordered = [];
   for (const url of [...matching, ...tail]) {
-    if (url && !ordered.includes(url)) ordered.push(url);
+    const galleryUrl = modelWornViewUrl(product, url);
+    if (galleryUrl && !ordered.includes(galleryUrl)) ordered.push(galleryUrl);
   }
   return ordered.length > 0 ? ordered : base;
 }
