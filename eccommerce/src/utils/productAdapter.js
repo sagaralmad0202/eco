@@ -58,15 +58,35 @@ const modelViewKeysByProduct = {
   "mustard-cotton-tunic": "tunic",
 };
 
-function modelWornViewUrl(product, url) {
+function modelWornViewUrl(product, url, colorName) {
   const styleKey = modelViewKeysByProduct[product?.slug];
   if (!styleKey || typeof url !== "string") {
     return url;
   }
 
-  return url.replace(
+  let galleryUrl = url.replace(
     new RegExp(`/${styleKey}-(back|side)\\.jpg(?=[?#]|$)`, "i"),
     `/${styleKey}-$1-model.jpg`,
+  );
+
+  if (styleKey !== "shirt") return galleryUrl;
+
+  galleryUrl = galleryUrl.replace(
+    /\/shirt-detail\.jpg(?=[?#]|$)/i,
+    "/shirt-detail-model.jpg",
+  );
+
+  const shirtColorKey = {
+    blush: "blush",
+    ivory: "ivory",
+    navy: "navy",
+  }[String(colorName ?? "").trim().toLowerCase()];
+
+  if (!shirtColorKey) return galleryUrl;
+
+  return galleryUrl.replace(
+    /\/shirt-(back|side|detail)-model\.jpg(?=[?#]|$)/i,
+    `/shirt-$1-model-${shirtColorKey}.jpg`,
   );
 }
 
@@ -98,7 +118,7 @@ export function imagesForColor(product, colorName) {
 
   const ordered = [];
   for (const url of [...matching, ...tail]) {
-    const galleryUrl = modelWornViewUrl(product, url);
+    const galleryUrl = modelWornViewUrl(product, url, colorName);
     if (galleryUrl && !ordered.includes(galleryUrl)) ordered.push(galleryUrl);
   }
   return ordered.length > 0 ? ordered : base;
