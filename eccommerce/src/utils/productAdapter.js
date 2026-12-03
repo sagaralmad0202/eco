@@ -27,14 +27,58 @@ export function swatchStyle(color) {
   return { backgroundColor: color };
 }
 
-function imageUrls(product) {
-  const urls = [];
+function normalizeImages(product) {
+  if (Array.isArray(product.imageItems) && product.imageItems.length > 0) {
+    return product.imageItems;
+  }
+  const items = [];
+  const seen = new Set();
   for (const img of Array.isArray(product.images) ? product.images : []) {
     const url = typeof img === "string" ? img : img?.url;
-    if (url && !urls.includes(url)) urls.push(url);
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    items.push({
+      url,
+      colorName: typeof img === "object" ? (img.colorName ?? null) : null,
+    });
   }
-  if (product.image && !urls.includes(product.image)) urls.unshift(product.image);
-  return urls;
+  if (product.image && !seen.has(product.image)) {
+    items.unshift({ url: product.image, colorName: null });
+  }
+  return items;
+}
+
+/**
+ * Returns gallery URLs ordered so the selected colourway's photo appears first,
+ * followed by shared multi-angle views (back/side/detail).
+ */
+export function imagesForColor(product, colorName) {
+  if (!product) return [];
+  const base = Array.isArray(product.images)
+    ? product.images
+    : product.image
+      ? [product.image]
+      : [];
+  if (!colorName) return base;
+
+  const optionImg =
+    product.colorOptions?.find((c) => c.name === colorName)?.image ?? null;
+  const items = Array.isArray(product.imageItems) ? product.imageItems : [];
+  const matching = items
+    .filter((item) => item.colorName === colorName)
+    .map((item) => item.url);
+  if (optionImg && !matching.includes(optionImg)) matching.unshift(optionImg);
+
+  const shared = items
+    .filter((item) => !item.colorName)
+    .map((item) => item.url);
+  const tail = matching.length > 0 ? shared : base;
+
+  const ordered = [];
+  for (const url of [...matching, ...tail]) {
+    if (url && !ordered.includes(url)) ordered.push(url);
+  }
+  return ordered.length > 0 ? ordered : base;
 }
 
 const buyable = (v) => v.isActive !== false && (v.inStock ?? v.stock > 0);
@@ -73,7 +117,8 @@ export function toCardProduct(product) {
 
   const variants = Array.isArray(product.variants) ? product.variants : [];
   const chosen = priceVariant(product, variants);
-  const images = imageUrls(product);
+  const imageItems = normalizeImages(product);
+  const images = imageItems.map((item) => item.url);
   const { average, count } = ratingOf(product);
 
   const price = product.priceFrom ?? chosen?.price ?? product.price ?? "0";
@@ -113,6 +158,7 @@ export function toCardProduct(product) {
     mainImage: images[0] || "",
     images,
     thumbs: images,
+    imageItems,
 
     colors: colorOptions.map(swatchColor).slice(0, 5),
     colorOptions,

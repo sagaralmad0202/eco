@@ -197,7 +197,11 @@ function AddToCartButton({ loading, disabled, label = "Add to cart" }) {
 
 const buyable = (v) => v.isActive !== false && (v.inStock ?? v.stock > 0);
 
-export default function ProductInfo({ product }) {
+export default function ProductInfo({
+  product,
+  selectedColor: controlledColor,
+  onColorChange,
+}) {
   const { name = "Product", rating = 0, reviews = 0, category = "" } = product || {};
 
   const variants = useMemo(
@@ -208,14 +212,18 @@ export default function ProductInfo({ product }) {
   // Start on the first buyable variant, so the page opens on something
   // the shopper can actually add.
   const initial = variants.find(buyable) ?? variants[0] ?? null;
-  const [selectedColor, setSelectedColor] = useState(initial?.colorName ?? null);
+  const [internalColor, setInternalColor] = useState(initial?.colorName ?? null);
+  const isControlledColor = controlledColor !== undefined;
+  const selectedColor = isControlledColor ? controlledColor : internalColor;
   const [selectedSize, setSelectedSize] = useState(initial?.size ?? null);
   const [quantity, setQuantity] = useState(1);
   const [isAdding, setIsAdding] = useState(false);
   const { addToCart } = useCart();
 
   useEffect(() => {
-    setSelectedColor(initial?.colorName ?? null);
+    const nextColor = initial?.colorName ?? null;
+    if (!isControlledColor) setInternalColor(nextColor);
+    onColorChange?.(nextColor);
     setSelectedSize(initial?.size ?? null);
     // Only when a different product loads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -229,7 +237,8 @@ export default function ProductInfo({ product }) {
   // Changing colour keeps the size when that colour has it in stock,
   // otherwise moves to the colour's first buyable size.
   const chooseColour = (colour) => {
-    setSelectedColor(colour);
+    if (!isControlledColor) setInternalColor(colour);
+    onColorChange?.(colour);
     const sameSize = variants.find((v) => v.colorName === colour && v.size === selectedSize && buyable(v));
     if (!sameSize) {
       const first = variants.find((v) => v.colorName === colour && buyable(v));

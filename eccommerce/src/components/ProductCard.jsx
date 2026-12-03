@@ -4,9 +4,17 @@ import { useCart } from "../hooks/useCart";
 import useWishlistToggle from "../hooks/useWishlistToggle";
 import { showAddedToCartToast } from "./cartToast";
 import { formatInr } from "../utils/currency";
+import { swatchStyle, swatchColor } from "../utils/productAdapter";
 
 const ProductCard = ({ data, gridMode = false, onQuickView }) => {
   const [isAdding, setIsAdding] = useState(false);
+  const [selectedColor, setSelectedColor] = useState(null);
+  const colorOptions = Array.isArray(data?.colorOptions) ? data.colorOptions : [];
+  const activeColor =
+    selectedColor ?? colorOptions[0]?.name ?? null;
+  const activeColorOption =
+    colorOptions.find((opt) => opt.name === activeColor) ?? null;
+  const displayImage = activeColorOption?.image || data?.image;
   const { addToCart } = useCart();
   const navigate = useNavigate();
   const {
@@ -84,7 +92,7 @@ const ProductCard = ({ data, gridMode = false, onQuickView }) => {
           className="block aspect-[11/12] w-full"
         >
           <img
-            src={data.image}
+            src={displayImage}
             className="object-cover object-top w-full h-full drop-shadow-xl"
             alt={data.name || "product"}
           />
@@ -216,7 +224,32 @@ const ProductCard = ({ data, gridMode = false, onQuickView }) => {
         </div>
       </div>
       <div className="flex flex-col flex-1 mt-[16px] text-start">
-        {data.colors && (
+        {colorOptions.length > 0 ? (
+          <div className="flex items-center gap-[6px] mb-[10px]">
+            {colorOptions.slice(0, 5).map((opt) => {
+              const isActive = opt.name === activeColor;
+              return (
+                <button
+                  key={opt.name}
+                  type="button"
+                  aria-label={`Select colour ${opt.name}`}
+                  aria-pressed={isActive}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setSelectedColor(opt.name);
+                  }}
+                  className={`w-[15px] h-[15px] rounded-full cursor-pointer transition-all ${
+                    isActive
+                      ? "ring-1 ring-neutral-900 ring-offset-1 dark:ring-neutral-200 dark:ring-offset-neutral-900"
+                      : "border border-black/15 dark:border-white/15 hover:scale-110"
+                  }`}
+                  style={swatchStyle(swatchColor(opt))}
+                />
+              );
+            })}
+          </div>
+        ) : data.colors ? (
           <div className="flex items-center gap-[6px] mb-[10px]">
             {data.colors.map((c, i) => (
               <span
@@ -226,7 +259,7 @@ const ProductCard = ({ data, gridMode = false, onQuickView }) => {
               />
             ))}
           </div>
-        )}
+        ) : null}
         <div className="flex justify-between items-start">
           <div className="flex-1 min-w-0 pr-[8px]">
             <h3 className="font-semibold text-[16px] text-neutral-900 dark:text-white truncate">

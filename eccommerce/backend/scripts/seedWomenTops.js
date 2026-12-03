@@ -6,6 +6,11 @@ const styles = [
     name: "Ivory Cotton Crew-Neck T-Shirt",
     slug: "ivory-cotton-crew-neck-t-shirt",
     colour: "Ivory",
+    extraColours: [
+      { name: "Blush", code: "BLS", file: "tee-model-blush.jpg" },
+      { name: "Sky Blue", code: "SKY", file: "tee-model-sky-blue.jpg" },
+      { name: "Charcoal", code: "CHR", file: "tee-model-charcoal.jpg" },
+    ],
     price: 499,
     description: "An ivory cotton T-shirt with short sleeves and a classic crew neckline.",
   },
@@ -16,6 +21,11 @@ const styles = [
     name: "Navy Cotton Piqué Polo",
     slug: "navy-cotton-pique-polo",
     colour: "Navy",
+    extraColours: [
+      { name: "Wine", code: "WIN", file: "polo-model-wine.jpg" },
+      { name: "Bottle Green", code: "BGN", file: "polo-model-bottle-green.jpg" },
+      { name: "Charcoal", code: "CHR", file: "polo-model-charcoal.jpg" },
+    ],
     price: 749,
     description: "A short-sleeve navy polo in textured cotton piqué with a button placket.",
   },
@@ -26,6 +36,11 @@ const styles = [
     name: "Sage Ribbed Tank Top",
     slug: "sage-ribbed-tank-top",
     colour: "Sage",
+    extraColours: [
+      { name: "Blush", code: "BLS", file: "tank-model-blush.jpg" },
+      { name: "Charcoal", code: "CHR", file: "tank-model-charcoal.jpg" },
+      { name: "Mustard", code: "MST", file: "tank-model-mustard.jpg" },
+    ],
     price: 399,
     description: "A sleeveless sage-green tank with fine vertical ribbing.",
   },
@@ -36,6 +51,11 @@ const styles = [
     name: "Terracotta Boxy Crop Top",
     slug: "terracotta-boxy-crop-top",
     colour: "Terracotta",
+    extraColours: [
+      { name: "Sage", code: "SGE", file: "crop-model-sage.jpg" },
+      { name: "Navy", code: "NVY", file: "crop-model-navy.jpg" },
+      { name: "Charcoal", code: "CHR", file: "crop-model-charcoal.jpg" },
+    ],
     price: 549,
     description: "A terracotta crew-neck top with short sleeves, a boxy fit and a cropped hem.",
   },
@@ -46,6 +66,11 @@ const styles = [
     name: "Plum Tie-Neck Blouse",
     slug: "plum-tie-neck-blouse",
     colour: "Plum",
+    extraColours: [
+      { name: "Emerald Green", code: "EMR", file: "blouse-model-emerald-green.jpg" },
+      { name: "Navy", code: "NVY", file: "blouse-model-navy.jpg" },
+      { name: "Black", code: "BLK", file: "blouse-model-black.jpg" },
+    ],
     price: 899,
     description: "A plum blouse with long sleeves and a soft tie at the neckline.",
   },
@@ -56,6 +81,11 @@ const styles = [
     name: "Sky Blue Cotton Shirt",
     slug: "sky-blue-cotton-shirt",
     colour: "Sky Blue",
+    extraColours: [
+      { name: "Ivory", code: "IVR", file: "shirt-model-ivory.jpg" },
+      { name: "Blush", code: "BLS", file: "shirt-model-blush.jpg" },
+      { name: "Navy", code: "NVY", file: "shirt-model-navy.jpg" },
+    ],
     price: 999,
     description: "A sky-blue cotton shirt with long sleeves, a collar and a button front.",
   },
@@ -66,6 +96,11 @@ const styles = [
     name: "Mustard Cotton Tunic",
     slug: "mustard-cotton-tunic",
     colour: "Mustard",
+    extraColours: [
+      { name: "Wine", code: "WIN", file: "tunic-model-wine.jpg" },
+      { name: "Teal", code: "TEL", file: "tunic-model-teal.jpg" },
+      { name: "Black", code: "BLK", file: "tunic-model-black.jpg" },
+    ],
     price: 949,
     description: "A longline mustard cotton tunic with three-quarter sleeves.",
   },
@@ -88,7 +123,42 @@ function upsertCategory(tx, slug, name, parentId) {
   });
 }
 
+async function upsertProductImage(tx, productId, matchUrls, imageData) {
+  const existingImage = await tx.productImage.findFirst({
+    where: {
+      productId,
+      OR: matchUrls.map((url) => ({ url })),
+    },
+    select: { id: true },
+  });
+  if (existingImage) {
+    await tx.productImage.update({ where: { id: existingImage.id }, data: imageData });
+  } else {
+    await tx.productImage.create({ data: { productId, ...imageData } });
+  }
+}
+
+function buildVariantRows(productId, style, colourName, skuPrefix) {
+  const mapped = colorFamilyForShade(colourName);
+  return sizes.map((size) => ({
+    productId,
+    sku: `${skuPrefix}-${size}`,
+    title: `${colourName} / ${size}`,
+    price: style.price,
+    stock: 5,
+    size,
+    sizeSystem: "ALPHA",
+    sizeSort: sizeSortKey({ size, sizeSystem: "ALPHA" }),
+    colorName: colourName,
+    // Unmapped shades stay null for the merchant to confirm.
+    colorFamily: mapped.family,
+    needsReview: !mapped.confident,
+  }));
+}
+
 async function seedWomenTops(prisma) {
+  let totalVariants = 0;
+
   await prisma.$transaction(async (tx) => {
     const women = await upsertCategory(tx, "women", "Women", null);
     const tops = await upsertCategory(tx, "women-tops-shirts", "Tops & Shirts", women.id);
@@ -120,43 +190,42 @@ async function seedWomenTops(prisma) {
           : `${style.key}${legacySuffix}.jpg`;
         const url = `/media/products/women-tops-shirts/${targetFile}`;
         const legacyUrl = `/media/products/women-tops-shirts/${style.key}${legacySuffix}.jpg`;
-        const existingImage = await tx.productImage.findFirst({
-          where: {
-            productId: product.id,
-            OR: [{ url }, { url: legacyUrl }],
-          },
-          select: { id: true },
+        await upsertProductImage(tx, product.id, [url, legacyUrl], {
+          url,
+          alt: `${style.name} — ${view} view`,
+          position,
+          colorName: view === "front" ? style.colour : null,
         });
-        const imageData = { url, alt: `${style.name} — ${view} view`, position };
-        if (existingImage) {
-          await tx.productImage.update({ where: { id: existingImage.id }, data: imageData });
-        } else {
-          await tx.productImage.create({ data: { productId: product.id, ...imageData } });
-        }
+      }
+
+      const extras = style.extraColours ?? [];
+      for (const [idx, extra] of extras.entries()) {
+        const url = `/media/products/women-tops-shirts/${extra.file}`;
+        await upsertProductImage(tx, product.id, [url], {
+          url,
+          alt: `${style.name} — ${extra.name}`,
+          position: views.length + idx,
+          colorName: extra.name,
+        });
       }
 
       // Repeated imports must retain each SKU's ID, current price and remaining stock.
+      const baseSkuPrefix = `ECO-WTS-${style.key.toUpperCase()}`;
+      const variantRows = [
+        ...buildVariantRows(product.id, style, style.colour, baseSkuPrefix),
+        ...extras.flatMap((extra) =>
+          buildVariantRows(product.id, style, extra.name, `${baseSkuPrefix}-${extra.code}`)
+        ),
+      ];
+      totalVariants += variantRows.length;
       await tx.productVariant.createMany({
-        data: sizes.map((size) => ({
-          productId: product.id,
-          sku: `ECO-WTS-${style.key.toUpperCase()}-${size}`,
-          title: `${style.colour} / ${size}`,
-          price: style.price,
-          stock: 5,
-          size,
-          sizeSystem: "ALPHA",
-          sizeSort: sizeSortKey({ size, sizeSystem: "ALPHA" }),
-          colorName: style.colour,
-          // Unmapped shades stay null for the merchant to confirm.
-          colorFamily: colorFamilyForShade(style.colour).family,
-          needsReview: !colorFamilyForShade(style.colour).confident,
-        })),
+        data: variantRows,
         skipDuplicates: true,
       });
     }
   }, { maxWait: 20000, timeout: 90000 });
 
-  console.log(`Women → Tops & Shirts: ${styles.length} styles and ${styles.length * sizes.length} size SKUs imported.`);
+  console.log(`Women → Tops & Shirts: ${styles.length} styles and ${totalVariants} size SKUs imported.`);
 }
 
 if (require.main === module) {
