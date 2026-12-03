@@ -51,11 +51,19 @@ export default function ProductGallery({
               href={img}
               target="_blank"
               rel="noopener noreferrer"
-              title="Open full-size model photo in a new tab"
+              title={
+                idx === 2
+                  ? "Open close-up photo of the model wearing this product"
+                  : "Open full-size model photo in a new tab"
+              }
               className="block relative aspect-[3/4] overflow-hidden rounded-2xl bg-[#F4F4F4] dark:bg-neutral-800 cursor-pointer"
             >
               <img
-                alt={`${product?.name || "Product"} — model view ${idx + 2}`}
+                alt={
+                  idx === 2
+                    ? `${product?.name || "Product"} — close-up worn by model`
+                    : `${product?.name || "Product"} — model view ${idx + 2}`
+                }
                 loading="lazy"
                 className="absolute inset-0 h-full w-full object-cover object-top"
                 src={img}
