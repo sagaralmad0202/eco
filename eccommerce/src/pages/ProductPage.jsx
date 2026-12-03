@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
 import productsApi from "../services/productsApi";
-import { toCardProduct } from "../utils/productAdapter";
+import { toCardProduct, imagesForColor, defaultColorName } from "../utils/productAdapter";
 import Header from "../components/layout/Header";
 import Footer from "../components/layout/Footer";
 import ProductGallery from "../components/product/ProductGallery";
@@ -18,33 +18,55 @@ export default function ProductPage() {
   const { slug, id } = useParams();
   const productParam = id || slug;
 
-  const [product, setProduct] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [fetchState, setFetchState] = useState({
+    param: null,
+    product: null,
+    error: null,
+  });
+  const [colorSelection, setColorSelection] = useState({
+    productId: null,
+    color: null,
+  });
+
+  const loading = Boolean(productParam) && fetchState.param !== productParam;
+  const product = fetchState.param === productParam ? fetchState.product : null;
+  const error = fetchState.param === productParam ? fetchState.error : null;
+
+  const activeColor =
+    colorSelection.productId === product?.id
+      ? colorSelection.color
+      : (defaultColorName(product) ??
+        product?.variants?.find(
+          (v) => v.isActive !== false && (v.inStock ?? v.stock > 0),
+        )?.colorName ??
+        product?.variants?.[0]?.colorName ??
+        null);
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     if (!productParam) return;
 
     let cancelled = false;
-    setLoading(true);
-    setError(null);
-    setProduct(null); // Clear previous product while loading the new one
 
     productsApi
       .getBySlug(productParam)
       .then((res) => {
-        if (!cancelled && res?.data) {
-          setProduct(toCardProduct(res.data));
-        }
+        if (cancelled) return;
+        const adapted = res?.data ? toCardProduct(res.data) : null;
+        setFetchState({
+          param: productParam,
+          product: adapted,
+          error: adapted ? null : "missing",
+        });
       })
       .catch((err) => {
         if (cancelled) return;
         // 410: the product belonged to a range the store no longer sells.
-        setError(err?.status === 410 ? "retired" : "missing");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        setFetchState({
+          param: productParam,
+          product: null,
+          error: err?.status === 410 ? "retired" : "missing",
+        });
       });
 
     return () => {
@@ -66,18 +88,21 @@ export default function ProductPage() {
 
   const handleSummaryUpdate = useCallback((summaryData) => {
     if (summaryData && typeof summaryData.totalReviews === "number") {
-      setProduct((prev) => {
-        if (!prev) return prev;
+      setFetchState((prev) => {
+        if (!prev.product) return prev;
         if (
-          prev.rating === summaryData.averageRating &&
-          prev.reviews === summaryData.totalReviews
+          prev.product.rating === summaryData.averageRating &&
+          prev.product.reviews === summaryData.totalReviews
         ) {
           return prev;
         }
         return {
           ...prev,
-          rating: summaryData.averageRating,
-          reviews: summaryData.totalReviews,
+          product: {
+            ...prev.product,
+            rating: summaryData.averageRating,
+            reviews: summaryData.totalReviews,
+          },
         };
       });
     }
@@ -118,14 +143,21 @@ export default function ProductPage() {
               {/* Gallery - Left side */}
               <div className="w-full lg:w-[55%]">
                 <ProductGallery
-                  images={product.images || product.thumbs || [product.image]}
+                  images={imagesForColor(product, activeColor)}
                   product={product}
+                  selectedColor={activeColor}
                 />
               </div>
 
               {/* Info - Right side */}
               <div className="w-full pt-10 lg:w-[45%] lg:pt-0 lg:pl-7 xl:pl-9 2xl:pl-10 lg:sticky lg:top-8 lg:self-start">
-                <ProductInfo product={product} />
+                <ProductInfo
+                  product={product}
+                  selectedColor={activeColor}
+                  onColorChange={(color) =>
+                    setColorSelection({ productId: product.id, color })
+                  }
+                />
               </div>
             </div>
 

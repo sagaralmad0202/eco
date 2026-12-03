@@ -8,7 +8,7 @@ import { useCart } from "../hooks/useCart";
 import useWishlistToggle from "../hooks/useWishlistToggle";
 import { showAddedToCartToast } from "./cartToast";
 import productsApi from "../services/productsApi";
-import { toCardProduct, swatchStyle, swatchColor } from "../utils/productAdapter";
+import { toCardProduct, swatchStyle, swatchColor, imagesForColor, defaultColorName } from "../utils/productAdapter";
 import { formatInr } from "../utils/currency";
 
 function parseVariant(variant) {
@@ -171,16 +171,27 @@ function QuickViewContent({ product, onClose }) {
       .getBySlug(lookupKey)
       .then((response) => {
         if (cancelled) return;
-        if (response?.data) {
-          const adapted = toCardProduct(response.data);
-          setDetail(adapted);
-        } else {
-          setDetail(toCardProduct(product));
-        }
+        const adapted = response?.data
+          ? toCardProduct(response.data)
+          : toCardProduct(product);
+        setDetail(adapted);
+        const firstVariant =
+          adapted?.variants?.find((v) => v.isActive !== false && (v.inStock ?? v.stock > 0)) ??
+          adapted?.variants?.[0] ??
+          null;
+        setSelectedColor(
+          defaultColorName(adapted) ??
+            firstVariant?.colorName ??
+            "",
+        );
       })
       .catch(() => {
         if (cancelled) return;
-        setDetail(toCardProduct(product));
+        const adapted = toCardProduct(product);
+        setDetail(adapted);
+        setSelectedColor(
+          defaultColorName(adapted) ?? "",
+        );
       });
 
     return () => {
@@ -293,9 +304,7 @@ function QuickViewContent({ product, onClose }) {
   const linkId = view?.id ?? view?.productId ?? view?.slug ?? lookupKey ?? null;
   const productUrl = linkId ? `/products/${linkId}` : null;
 
-  const galleryImages = (
-    view?.images?.length ? view.images : [view?.image]
-  ).filter(Boolean);
+  const galleryImages = imagesForColor(view, selectedColor).filter(Boolean);
 
   const price =
     selectedVariant?.price ?? view?.price ?? view?.priceFrom ?? "0.00";
@@ -410,7 +419,7 @@ function QuickViewContent({ product, onClose }) {
                   <div className="w-full lg:w-[50%]">
                     {/* Main image */}
                     <div className="relative">
-                      <div className="aspect-[3/4]">
+                      <div className="aspect-[3/4] rounded-xl bg-[#F4F4F4] dark:bg-neutral-700 overflow-hidden">
                         {galleryImages[0] ? (
                           <img
                             src={galleryImages[0]}
