@@ -4,14 +4,14 @@ import { useCart } from "../hooks/useCart";
 import useWishlistToggle from "../hooks/useWishlistToggle";
 import { showAddedToCartToast } from "./cartToast";
 import { formatInr } from "../utils/currency";
-import { swatchStyle, swatchColor } from "../utils/productAdapter";
+import { swatchStyle, swatchColor, defaultColorName } from "../utils/productAdapter";
 
 const ProductCard = ({ data, gridMode = false, onQuickView }) => {
   const [isAdding, setIsAdding] = useState(false);
   const [selectedColor, setSelectedColor] = useState(null);
   const colorOptions = Array.isArray(data?.colorOptions) ? data.colorOptions : [];
   const activeColor =
-    selectedColor ?? colorOptions[0]?.name ?? null;
+    selectedColor ?? defaultColorName(data) ?? colorOptions[0]?.name ?? null;
   const activeColorOption =
     colorOptions.find((opt) => opt.name === activeColor) ?? null;
   const displayImage = activeColorOption?.image || data?.image;

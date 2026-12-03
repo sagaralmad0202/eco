@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
 import productsApi from "../services/productsApi";
-import { toCardProduct, imagesForColor } from "../utils/productAdapter";
+import { toCardProduct, imagesForColor, defaultColorName } from "../utils/productAdapter";
 import Header from "../components/layout/Header";
 import Footer from "../components/layout/Footer";
 import ProductGallery from "../components/product/ProductGallery";
@@ -35,11 +35,11 @@ export default function ProductPage() {
   const activeColor =
     colorSelection.productId === product?.id
       ? colorSelection.color
-      : (product?.variants?.find(
+      : (defaultColorName(product) ??
+        product?.variants?.find(
           (v) => v.isActive !== false && (v.inStock ?? v.stock > 0),
         )?.colorName ??
         product?.variants?.[0]?.colorName ??
-        product?.colorOptions?.[0]?.name ??
         null);
 
   useEffect(() => {
@@ -145,6 +145,7 @@ export default function ProductPage() {
                 <ProductGallery
                   images={imagesForColor(product, activeColor)}
                   product={product}
+                  selectedColor={activeColor}
                 />
               </div>
 

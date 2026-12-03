@@ -8,6 +8,7 @@ import QuantitySelector from "./QuantitySelector";
 import ProductAccordion from "./ProductAccordion";
 import PolicyCards from "./PolicyCards";
 import { formatInr } from "../../utils/currency";
+import { defaultColorName } from "../../utils/productAdapter";
 
 function Breadcrumb({ productName, category, categorySlug }) {
   return (
@@ -209,9 +210,14 @@ export default function ProductInfo({
     [product?.variants],
   );
 
-  // Start on the first buyable variant, so the page opens on something
-  // the shopper can actually add.
-  const initial = variants.find(buyable) ?? variants[0] ?? null;
+  // Start on the product's signature colourway (first buyable size), so the
+  // page opens on the colour matching the listing title/hero photo.
+  const preferredColor = defaultColorName(product);
+  const initial =
+    variants.find((v) => (!preferredColor || v.colorName === preferredColor) && buyable(v)) ??
+    variants.find(buyable) ??
+    variants[0] ??
+    null;
   const [internalColor, setInternalColor] = useState(initial?.colorName ?? null);
   const isControlledColor = controlledColor !== undefined;
   const selectedColor = isControlledColor ? controlledColor : internalColor;

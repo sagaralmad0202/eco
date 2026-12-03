@@ -8,7 +8,7 @@ import { useCart } from "../hooks/useCart";
 import useWishlistToggle from "../hooks/useWishlistToggle";
 import { showAddedToCartToast } from "./cartToast";
 import productsApi from "../services/productsApi";
-import { toCardProduct, swatchStyle, swatchColor, imagesForColor } from "../utils/productAdapter";
+import { toCardProduct, swatchStyle, swatchColor, imagesForColor, defaultColorName } from "../utils/productAdapter";
 import { formatInr } from "../utils/currency";
 
 function parseVariant(variant) {
@@ -180,7 +180,9 @@ function QuickViewContent({ product, onClose }) {
           adapted?.variants?.[0] ??
           null;
         setSelectedColor(
-          firstVariant?.colorName ?? adapted?.colorOptions?.[0]?.name ?? "",
+          defaultColorName(adapted) ??
+            firstVariant?.colorName ??
+            "",
         );
       })
       .catch(() => {
@@ -188,7 +190,7 @@ function QuickViewContent({ product, onClose }) {
         const adapted = toCardProduct(product);
         setDetail(adapted);
         setSelectedColor(
-          adapted?.colorOptions?.[0]?.name ?? "",
+          defaultColorName(adapted) ?? "",
         );
       });
 

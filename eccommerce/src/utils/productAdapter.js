@@ -81,6 +81,18 @@ export function imagesForColor(product, colorName) {
   return ordered.length > 0 ? ordered : base;
 }
 
+/**
+ * Picks the signature colourway matching the product's primary hero photo first,
+ * falling back to the first colour option.
+ */
+export function defaultColorName(product) {
+  if (!product) return null;
+  const hero = product.image || product.mainImage || null;
+  const options = Array.isArray(product.colorOptions) ? product.colorOptions : [];
+  const heroMatch = hero ? options.find((opt) => opt.image === hero) : null;
+  return heroMatch?.name ?? options[0]?.name ?? null;
+}
+
 const buyable = (v) => v.isActive !== false && (v.inStock ?? v.stock > 0);
 
 /** The variant the listing price comes from: cheapest, preferring buyable. */
