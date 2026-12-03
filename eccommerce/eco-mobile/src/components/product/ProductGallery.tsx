@@ -20,6 +20,15 @@ import { darkColors, font, haptics, typography, useAppTheme } from '@/theme';
 /** The photo viewer is always dark, whatever the app's colour scheme. */
 const VIEWER = darkColors;
 
+const isFabricPhoto = (uri?: string) =>
+  Boolean(uri && /\/media\/products\/women-tops-shirts\/[^/?#]+-detail-model(?:-[a-z0-9-]+)?\.jpg(?=[?#]|$)/i.test(uri));
+
+function freshFabricPhotoUrl(uri: string) {
+  const [path, fragment] = uri.split('#', 2);
+  const separator = path.includes('?') ? '&' : '?';
+  return `${path}${separator}v=fabric-detail-2${fragment === undefined ? '' : `#${fragment}`}`;
+}
+
 function GalleryImage({
   uri,
   thumbnail = false,
@@ -37,6 +46,20 @@ function GalleryImage({
       <View style={styles.placeholder}>
         <Ionicons name="image-outline" size={thumbnail ? 18 : 32} color={expanded ? VIEWER.icon.secondary : ui.color_text_caption} />
         {!thumbnail && <Text variant="bodySmall" style={{ color: expanded ? VIEWER.text.secondary : ui.color_text_caption }}>Image unavailable</Text>}
+      </View>
+    );
+  }
+
+  if (isFabricPhoto(uri)) {
+    return (
+      <View style={[styles.fabricFrame, expanded && styles.fabricPreview]}>
+        <FadeImage
+          source={{ uri: freshFabricPhotoUrl(uri) }}
+          style={styles.fabricImage}
+          resizeMode="cover"
+          onError={() => setFailed(true)}
+          accessible={false}
+        />
       </View>
     );
   }
@@ -119,7 +142,9 @@ export default function ProductGallery({
                   activeOpacity={0.94}
                   scaleTo={1}
                   accessibilityRole={uri ? 'button' : undefined}
-                  accessibilityLabel={uri ? `Enlarge photo ${index + 1} of ${productName}` : undefined}
+                  accessibilityLabel={isFabricPhoto(uri)
+                    ? `Enlarge fabric detail of ${productName}`
+                    : uri ? `Enlarge photo ${index + 1} of ${productName}` : undefined}
                 >
                   <GalleryImage uri={uri} />
                 </Touchable>
@@ -186,6 +211,17 @@ const styles = StyleSheet.create({
   stage: { aspectRatio: 1.12 },
   slide: { height: '100%' },
   image: { width: '100%', height: '100%' },
+  fabricFrame: { width: '100%', height: '100%', overflow: 'hidden' },
+  fabricPreview: { height: undefined, maxHeight: '100%', aspectRatio: 3 / 4 },
+  // Frame the neckline and upper chest within the original 2:3 portrait.
+  fabricImage: {
+    position: 'absolute',
+    top: 0,
+    left: '-57.5%',
+    width: '215%',
+    aspectRatio: 2 / 3,
+    transform: [{ translateY: '-11%' }],
+  },
   placeholder: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 8 },
   overlays: {
     position: 'absolute',
@@ -214,7 +250,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   fullscreen: { flex: 1, backgroundColor: VIEWER.background.canvas },
-  previewFrame: { flex: 1, padding: 12 },
+  previewFrame: { flex: 1, justifyContent: 'center', padding: 12 },
   closePhoto: {
     alignSelf: 'flex-end',
     width: 44,

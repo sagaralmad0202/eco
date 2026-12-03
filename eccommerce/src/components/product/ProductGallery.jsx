@@ -4,6 +4,20 @@ import p1_2Asset from "../../assets/p1-2.webp";
 import p1_3DashAsset from "../../assets/p1-3.webp";
 import useWishlistToggle from "../../hooks/useWishlistToggle";
 
+// Build fresh URLs for catalogue detail photos. The media server caches their old URLs as immutable.
+const fabricPhotos = import.meta.glob(
+  "../../../backend/public/products/women-tops-shirts/*-detail-model*.jpg",
+  { eager: true, import: "default", query: "?url" },
+);
+const fabricPhotosByFilename = new Map(
+  Object.entries(fabricPhotos).map(([path, url]) => [path.split("/").pop(), url]),
+);
+
+function fabricPhotoUrl(url) {
+  const filename = url?.match(/\/media\/products\/women-tops-shirts\/([^/?#]+)(?=[?#]|$)/)?.[1];
+  return fabricPhotosByFilename.get(filename);
+}
+
 const defaultProductImages = [
   p1Asset,
   p1Asset,
@@ -43,33 +57,37 @@ export default function ProductGallery({
           </a>
         </div>
 
-        {/* 2×2 Grid of secondary images */}
         <div className="mt-3 grid grid-cols-2 gap-3 sm:mt-6 sm:gap-6">
-          {galleryImages.slice(1, 4).map((img, idx) => (
-            <a
-              key={idx}
-              href={img}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={
-                idx === 2
-                  ? "Open close-up photo of the model wearing this product"
-                  : "Open full-size model photo in a new tab"
-              }
-              className="block relative aspect-[3/4] overflow-hidden rounded-2xl bg-[#F4F4F4] dark:bg-neutral-800 cursor-pointer"
-            >
-              <img
-                alt={
-                  idx === 2
-                    ? `${product?.name || "Product"} — close-up worn by model`
-                    : `${product?.name || "Product"} — model view ${idx + 2}`
-                }
-                loading="lazy"
-                className="absolute inset-0 h-full w-full object-cover object-top"
-                src={img}
-              />
-            </a>
-          ))}
+          {galleryImages.slice(1, 4).map((img, idx) => {
+            const fabricPhoto = idx === 2 ? fabricPhotoUrl(img) : undefined;
+            const imageUrl = fabricPhoto || img;
+
+            return (
+              <a
+                key={idx}
+                href={imageUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={fabricPhoto ? "Open full-size fabric photo" : "Open full-size photo in a new tab"}
+                className="block relative aspect-[3/4] overflow-hidden rounded-2xl bg-[#F4F4F4] dark:bg-neutral-800 cursor-pointer"
+              >
+                <img
+                  alt={
+                    fabricPhoto
+                      ? `${product?.name || "Product"} — neckline and fabric detail on model`
+                      : `${product?.name || "Product"} — photo ${idx + 2}`
+                  }
+                  loading="lazy"
+                  className={
+                    fabricPhoto
+                      ? "absolute top-0 left-1/2 h-auto w-[215%] max-w-none -translate-x-1/2 -translate-y-[11%]"
+                      : "absolute inset-0 h-full w-full object-cover object-top"
+                  }
+                  src={imageUrl}
+                />
+              </a>
+            );
+          })}
         </div>
       </div>
 
