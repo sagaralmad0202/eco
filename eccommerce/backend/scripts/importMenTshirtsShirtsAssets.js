@@ -35,6 +35,7 @@ const STYLES = [
     name: "Men's Cotton Crew-Neck T-Shirt",
     categorySlug: "men-t-shirts",
     sourcePrefix: "Cotton Crew-Neck T-Shirt",
+    primaryImageView: 2,
     colors: ["Ivory", "Charcoal", "Navy", "Olive"],
     skuPrefix: "ECO-MEN-CTEE",
     price: 549,
@@ -221,8 +222,10 @@ async function importProducts(assets, categoryIds) {
       if (!categoryId) throw new Error(`Category not found: ${style.categorySlug}`);
 
       const styleAssets = assets.filter((asset) => asset.styleSlug === style.slug);
+      const primaryImageView = style.primaryImageView ?? 1;
       const hero =
-        styleAssets.find((asset) => asset.color === style.colors[0] && asset.view === 1) ??
+        styleAssets.find((asset) => asset.color === style.colors[0] && asset.view === primaryImageView) ??
+        styleAssets.find((asset) => asset.view === primaryImageView) ??
         styleAssets[0];
       const existing = await tx.product.findUnique({
         where: { slug: style.productSlug },
@@ -247,7 +250,10 @@ async function importProducts(assets, categoryIds) {
           });
 
       for (const asset of styleAssets) {
-        const position = style.colors.indexOf(asset.color) * 4 + asset.view - 1;
+        const viewOrder = [primaryImageView, 1, 2, 3, 4].filter(
+          (view, index, views) => views.indexOf(view) === index,
+        );
+        const position = style.colors.indexOf(asset.color) * 4 + viewOrder.indexOf(asset.view);
         const imageData = {
           url: asset.url,
           alt: `${style.name} — ${asset.color}`,
