@@ -3,6 +3,7 @@ import p1_3Asset from "../../assets/p1.3.webp";
 import p1_2Asset from "../../assets/p1-2.webp";
 import p1_3DashAsset from "../../assets/p1-3.webp";
 import useWishlistToggle from "../../hooks/useWishlistToggle";
+import { productImageSources } from "../../utils/productImageSources";
 
 // Build fresh URLs for catalogue detail photos. The media server caches their old URLs as immutable.
 const fabricPhotos = import.meta.glob(
@@ -35,6 +36,8 @@ export default function ProductGallery({
   // Ensure images array is not empty and has valid image
   const galleryImages =
     images && images.length > 0 ? images : defaultProductImages;
+  const heroImage = galleryImages[0];
+  const heroSources = productImageSources(heroImage);
 
   return (
     <div className="relative">
@@ -42,7 +45,7 @@ export default function ProductGallery({
         {/* Main/Hero Image */}
         <div className="relative">
           <a
-            href={galleryImages[0]}
+            href={heroImage}
             target="_blank"
             rel="noopener noreferrer"
             title="Open full-size image in a new tab"
@@ -54,7 +57,9 @@ export default function ProductGallery({
               fetchPriority="high"
               decoding="async"
               className="absolute inset-0 h-full w-full object-cover object-top"
-              src={galleryImages[0]}
+              src={heroSources?.retina || heroImage}
+              srcSet={heroSources?.cardSrcSet}
+              sizes="(min-width: 1024px) 55vw, 100vw"
             />
           </a>
         </div>
@@ -63,6 +68,7 @@ export default function ProductGallery({
           {galleryImages.slice(1, 4).map((img, idx) => {
             const fabricPhoto = idx === 2 ? fabricPhotoUrl(img) : undefined;
             const imageUrl = fabricPhoto || img;
+            const imageSources = fabricPhoto ? null : productImageSources(imageUrl);
 
             return (
               <a
@@ -74,7 +80,9 @@ export default function ProductGallery({
                 className="block relative aspect-[3/4] overflow-hidden rounded-2xl bg-[#F4F4F4] dark:bg-neutral-800 cursor-pointer"
               >
                 <img
-                  src={imageUrl}
+                  src={imageSources?.retina || imageUrl}
+                  srcSet={imageSources?.cardSrcSet}
+                  sizes="(min-width: 1024px) 27.5vw, 50vw"
                   alt={
                     fabricPhoto
                       ? `${product?.name || "Product"} — neckline and fabric detail on model`

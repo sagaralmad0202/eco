@@ -9,6 +9,7 @@ import useWishlistToggle from "../hooks/useWishlistToggle";
 import { showAddedToCartToast } from "./cartToast";
 import productsApi from "../services/productsApi";
 import { toCardProduct, swatchStyle, swatchColor, imagesForColor, defaultColorName } from "../utils/productAdapter";
+import { productImageSources } from "../utils/productImageSources";
 import { formatInr } from "../utils/currency";
 
 function parseVariant(variant) {
@@ -304,6 +305,7 @@ function QuickViewContent({ product, onClose }) {
   const linkId = view?.id ?? view?.productId ?? view?.slug ?? lookupKey ?? null;
   const productUrl = linkId ? `/products/${linkId}` : null;
 
+  const mainImageSources = productImageSources(galleryImages[0]);
   const galleryImages = imagesForColor(view, selectedColor).filter(Boolean);
 
   const price =
@@ -422,7 +424,9 @@ function QuickViewContent({ product, onClose }) {
                       <div className="aspect-[3/4] rounded-xl bg-[#F4F4F4] dark:bg-neutral-700 overflow-hidden">
                         {galleryImages[0] ? (
                           <img
-                            src={galleryImages[0]}
+                            src={mainImageSources?.retina || galleryImages[0]}
+                            srcSet={mainImageSources?.cardSrcSet}
+                            sizes="(min-width: 1024px) 36rem, 100vw"
                             loading="eager"
                             fetchPriority="high"
                             decoding="async"
@@ -463,17 +467,22 @@ function QuickViewContent({ product, onClose }) {
                     {/* Additional images */}
                     {galleryImages.length > 1 && (
                       <div className="mt-3 hidden grid-cols-2 gap-3 sm:mt-6 sm:gap-6 lg:grid xl:mt-5 xl:gap-5">
-                        {galleryImages.slice(1, 3).map((url, idx) => (
-                          <div key={`${url}-${idx}`} className="aspect-[3/4]">
-                            <img
-                              src={url}
-                              loading="lazy"
-                              decoding="async"
-                              alt={`${view.name} view ${idx + 2}`}
-                              className="h-full w-full rounded-xl object-cover object-top"
-                            />
-                          </div>
-                        ))}
+                        {galleryImages.slice(1, 3).map((url, idx) => {
+                          const imageSources = productImageSources(url);
+                          return (
+                            <div key={`${url}-${idx}`} className="aspect-[3/4]">
+                              <img
+                                src={imageSources?.retina || url}
+                                srcSet={imageSources?.cardSrcSet}
+                                sizes="(min-width: 1024px) 17rem, 50vw"
+                                loading="lazy"
+                                decoding="async"
+                                alt={`${view.name} view ${idx + 2}`}
+                                className="h-full w-full rounded-xl object-cover object-top"
+                              />
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
