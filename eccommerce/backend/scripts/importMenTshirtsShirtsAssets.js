@@ -221,7 +221,9 @@ async function importProducts(assets, categoryIds) {
       if (!categoryId) throw new Error(`Category not found: ${style.categorySlug}`);
 
       const styleAssets = assets.filter((asset) => asset.styleSlug === style.slug);
-      const hero = styleAssets.find((asset) => asset.color === style.colors[0] && asset.view === 1);
+      const hero =
+        styleAssets.find((asset) => asset.color === style.colors[0] && asset.view === 1) ??
+        styleAssets[0];
       const existing = await tx.product.findUnique({
         where: { slug: style.productSlug },
         select: { id: true, image: true, publishedAt: true },
@@ -271,6 +273,24 @@ async function importProducts(assets, categoryIds) {
   }, { maxWait: 20000, timeout: 120000 });
 
   return { insertedVariants, linkedImages };
+}
+
+async function clearCatalogueCaches(log) {
+  try {
+    const { delPattern, cacheKeys } = require("../src/lib/cache");
+    const results = await Promise.all([
+      delPattern(cacheKeys.allProductListsPattern()),
+      delPattern(cacheKeys.productWildcard()),
+      delPattern(cacheKeys.categoryWildcard()),
+    ]);
+    if (results.every(Boolean)) {
+      log("Catalogue caches cleared.");
+      return;
+    }
+  } catch {
+    // Cache invalidation is best-effort; the entries have bounded TTLs.
+  }
+  log("Redis unavailable; catalogue caches will refresh when their TTLs expire.");
 }
 
 async function importAssets({ apply = false, productsOnly = false, log = console.log } = {}) {
@@ -323,6 +343,7 @@ async function importAssets({ apply = false, productsOnly = false, log = console
 
   const categoryIds = await ensureCategories();
   const { insertedVariants, linkedImages } = await importProducts(assets, categoryIds);
+  await clearCatalogueCaches(log);
   log(`Complete: ${STYLES.length} products active, ${insertedVariants} new variants, ${linkedImages} image links.`);
   log(`Storage: ${uploaded} uploaded, ${reused} reused; ${missing.length} source image(s) missing.`);
   return { uploaded, reused, insertedVariants, linkedImages, missing: missing.length, unmatched: unmatched.length };
@@ -337,7 +358,10 @@ if (require.main === module) {
       console.error("Men T-shirts & Shirts import failed:", error.code || error.message);
       process.exitCode = 1;
     })
-    .finally(() => prisma.$disconnect());
+    .finally(async () => {
+      await prisma.$disconnect();
+      await require("../src/lib/redis").closeRedis();
+    });
 }
 
 module.exports = { importAssets, collectAssets, normalize, STYLES, SIZES, DEFAULT_STOCK, buildVariantRows };
