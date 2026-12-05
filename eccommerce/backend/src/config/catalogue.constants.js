@@ -90,7 +90,7 @@ const DEPARTMENTS = [
     categories: [
       {
         slug: "men-t-shirts-shirts",
-        name: "T-shirts & Shirts",
+        name: "T-shirts & Shirts Complete Lineup",
         sizeSystems: [ALPHA, "COLLAR", "CHEST"],
         filters: ["fit", "neckline", "sleeve", "length"],
         types: types("men", ["T-shirts", "Polos", "Casual Shirts", "Formal Shirts"]),
