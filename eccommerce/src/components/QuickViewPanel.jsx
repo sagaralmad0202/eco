@@ -423,6 +423,9 @@ function QuickViewContent({ product, onClose }) {
                         {galleryImages[0] ? (
                           <img
                             src={galleryImages[0]}
+                            loading="eager"
+                            fetchPriority="high"
+                            decoding="async"
                             alt={view.name}
                             className="h-full w-full rounded-xl object-cover object-top"
                           />
@@ -464,6 +467,8 @@ function QuickViewContent({ product, onClose }) {
                           <div key={`${url}-${idx}`} className="aspect-[3/4]">
                             <img
                               src={url}
+                              loading="lazy"
+                              decoding="async"
                               alt={`${view.name} view ${idx + 2}`}
                               className="h-full w-full rounded-xl object-cover object-top"
                             />

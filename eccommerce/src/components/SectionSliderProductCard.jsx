@@ -215,12 +215,16 @@ const SectionSliderProductCard = ({ className = "", data, onQuickView }) => {
         style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
       >
         <div className="flex gap-[16px] pl-[20px] pr-[20px] sm:-ml-[32px] sm:gap-0 sm:pr-0 sm:pl-0">
-          {items.map((item) => (
+          {items.map((item, index) => (
             <div
               key={item.id}
               className="min-w-0 shrink-0 snap-start pl-0 last:pr-0 sm:pl-[32px] sm:last:pr-0 basis-[min(85%,280px)] sm:basis-1/2 md:basis-1/3 lg:basis-1/4"
             >
-              <ProductCard data={item} onQuickView={onQuickView} />
+              <ProductCard
+                data={item}
+                onQuickView={onQuickView}
+                imagePriority={index === 0}
+              />
             </div>
           ))}
         </div>

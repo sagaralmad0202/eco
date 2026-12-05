@@ -8,11 +8,12 @@ export default function ProductGrid({ products = [], loading = false, onQuickVie
         ? Array.from({ length: 8 }).map((_, index) => (
             <ProductCardSkeleton key={`skeleton-${index}`} />
           ))
-        : products.map((product) => (
+        : products.map((product, index) => (
             <ProductCard
               key={product.id}
               data={product}
               gridMode={true}
+              imagePriority={index === 0}
               onQuickView={onQuickView}
             />
           ))}

@@ -25,6 +25,7 @@
     "db:seed:women-tops": "node scripts/seedWomenTops.js",
     "db:reset": "prisma migrate reset",
     "migrate-images": "node scripts/migrateImagesToStorage.js",
+    "optimize-product-images": "node scripts/optimizeProductImages.js",
     "test:redis": "node scripts/testRedis.js",
     "tunnel": "node scripts/tunnel.js"
   },
@@ -70,6 +71,7 @@
     "pino-pretty": "13.0.0",
     "prettier": "3.3.3",
     "prisma": "6.19.3",
+    "sharp": "^0.35.5",
     "supertest": "7.0.0"
   },
   "jest": {

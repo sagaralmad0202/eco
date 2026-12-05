@@ -51,6 +51,8 @@ export default function ProductGallery({
             <img
               alt={product?.name || "Product"}
               loading="eager"
+              fetchPriority="high"
+              decoding="async"
               className="absolute inset-0 h-full w-full object-cover object-top"
               src={galleryImages[0]}
             />
@@ -72,18 +74,19 @@ export default function ProductGallery({
                 className="block relative aspect-[3/4] overflow-hidden rounded-2xl bg-[#F4F4F4] dark:bg-neutral-800 cursor-pointer"
               >
                 <img
+                  src={imageUrl}
                   alt={
                     fabricPhoto
                       ? `${product?.name || "Product"} — neckline and fabric detail on model`
                       : `${product?.name || "Product"} — photo ${idx + 2}`
                   }
                   loading="lazy"
+                  decoding="async"
                   className={
                     fabricPhoto
                       ? "absolute top-0 left-1/2 h-auto w-[215%] max-w-none -translate-x-1/2 -translate-y-[11%]"
                       : "absolute inset-0 h-full w-full object-cover object-top"
                   }
-                  src={imageUrl}
                 />
               </a>
             );

@@ -1,6 +1,7 @@
 const {
   S3Client,
   PutObjectCommand,
+  GetObjectCommand,
   HeadObjectCommand,
   DeleteObjectCommand,
 } = require("@aws-sdk/client-s3");
@@ -57,6 +58,42 @@ function getPublicUrl(key) {
 }
 
 /**
+ * Returns the object key when a public URL belongs to this storage bucket.
+ * This intentionally rejects unrelated hosts so maintenance scripts cannot
+ * rewrite third-party image URLs by mistake.
+ */
+function getObjectKeyFromPublicUrl(value) {
+  if (!value) return null;
+  let imageUrl;
+  try {
+    imageUrl = new URL(value);
+  } catch {
+    return null;
+  }
+
+  const bases = [
+    env.STORAGE_PUBLIC_URL,
+    env.STORAGE_ENDPOINT && `${env.STORAGE_ENDPOINT.replace(/\/+$/, "")}/${env.STORAGE_BUCKET || "ecommerce"}`,
+  ].filter(Boolean);
+
+  for (const value of bases) {
+    let base;
+    try {
+      base = new URL(value);
+    } catch {
+      continue;
+    }
+    const prefix = `${base.pathname.replace(/\/+$/, "")}/`;
+    if (imageUrl.origin !== base.origin || !imageUrl.pathname.startsWith(prefix)) {
+      continue;
+    }
+    return decodeURIComponent(imageUrl.pathname.slice(prefix.length)).replace(/^\/+/, "");
+  }
+
+  return null;
+}
+
+/**
  * Checks if an object already exists in the bucket to prevent duplicate uploads (idempotency).
  *
  * @param {string} key
@@ -95,10 +132,11 @@ async function objectExists(key) {
  * @param {string} params.key - Bucket object key (e.g. "products/iphone.webp")
  * @param {Buffer|Uint8Array|Blob|string} params.body - Binary data
  * @param {string} params.contentType - MIME type (e.g. "image/webp")
+ * @param {string} [params.cacheControl] - Cache policy for immutable/versioned assets
  * @param {boolean} [params.isPublic=true]
  * @returns {Promise<{ key: string, url: string, size: number }>}
  */
-async function uploadObject({ key, body, contentType, isPublic = true }) {
+async function uploadObject({ key, body, contentType, cacheControl, isPublic = true }) {
   const cleanKey = key.replace(/^\/+/, "");
   const bucket = env.STORAGE_BUCKET || "ecommerce";
   const client = getS3Client();
@@ -109,6 +147,7 @@ async function uploadObject({ key, body, contentType, isPublic = true }) {
     Body: body,
     ContentType: contentType || "application/octet-stream",
   };
+  if (cacheControl) commandParams.CacheControl = cacheControl;
 
   await client.send(new PutObjectCommand(commandParams));
 
@@ -123,6 +162,19 @@ async function uploadObject({ key, body, contentType, isPublic = true }) {
     size,
     contentType,
   };
+}
+
+/** Downloads an object as a Buffer for image processing or migrations. */
+async function downloadObject(key) {
+  const client = getS3Client();
+  const result = await client.send(
+    new GetObjectCommand({
+      Bucket: env.STORAGE_BUCKET || "ecommerce",
+      Key: key.replace(/^\/+/, ""),
+    }),
+  );
+  if (!result.Body) throw new Error(`Object storage returned an empty body for ${key}`);
+  return Buffer.from(await result.Body.transformToByteArray());
 }
 
 /**
@@ -156,8 +208,10 @@ function _setStorageClientForTesting(client) {
 module.exports = {
   getS3Client,
   getPublicUrl,
+  getObjectKeyFromPublicUrl,
   objectExists,
   uploadObject,
+  downloadObject,
   deleteObject,
   _setStorageClientForTesting,
 };

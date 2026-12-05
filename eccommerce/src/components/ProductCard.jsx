@@ -5,8 +5,9 @@ import useWishlistToggle from "../hooks/useWishlistToggle";
 import { showAddedToCartToast } from "./cartToast";
 import { formatInr } from "../utils/currency";
 import { swatchStyle, swatchColor, defaultColorName } from "../utils/productAdapter";
+import { productImageSources } from "../utils/productImageSources";
 
-const ProductCard = ({ data, gridMode = false, onQuickView }) => {
+const ProductCard = ({ data, gridMode = false, onQuickView, imagePriority = false }) => {
   const [isAdding, setIsAdding] = useState(false);
   const [selectedColor, setSelectedColor] = useState(null);
   const colorOptions = Array.isArray(data?.colorOptions) ? data.colorOptions : [];
@@ -14,7 +15,9 @@ const ProductCard = ({ data, gridMode = false, onQuickView }) => {
     selectedColor ?? defaultColorName(data) ?? colorOptions[0]?.name ?? null;
   const activeColorOption =
     colorOptions.find((opt) => opt.name === activeColor) ?? null;
-  const displayImage = activeColorOption?.image || data?.image;
+  const originalImage = activeColorOption?.image || data?.image;
+  const imageSources = productImageSources(originalImage);
+  const displayImage = imageSources?.card || originalImage;
   const { addToCart } = useCart();
   const navigate = useNavigate();
   const {
@@ -93,6 +96,11 @@ const ProductCard = ({ data, gridMode = false, onQuickView }) => {
         >
           <img
             src={displayImage}
+            srcSet={imageSources?.cardSrcSet}
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+            loading={imagePriority ? "eager" : "lazy"}
+            fetchPriority={imagePriority ? "high" : "auto"}
+            decoding="async"
             className="object-cover object-top w-full h-full drop-shadow-xl"
             alt={data.name || "product"}
           />
