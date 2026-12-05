@@ -8,7 +8,7 @@
  * and updates corresponding PostgreSQL database records with the direct bucket URLs.
  *
  * Usage:
- *   node scripts/migrateImagesToStorage.js [--dry-run] [--force]
+ *   node scripts/migrateImagesToStorage.js [--dry-run] [--force] [--products-only]
  */
 
 const fs = require("fs");
@@ -23,6 +23,7 @@ const isDryRun =
 const isForce =
   process.argv.some((arg) => arg.includes("force")) ||
   process.env.FORCE === "true";
+const isProductsOnly = process.argv.includes("--products-only");
 
 const MIME_MAP = {
   ".webp": "image/webp",
@@ -40,10 +41,42 @@ const DIRS_TO_MIGRATE = [
   { dir: path.join(BASE_PUBLIC_DIR, "avatars"), prefix: "avatars", mediaRoute: "/media/avatars" },
 ];
 
+function listImageFilesRecursive(dir) {
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .flatMap((entry) => {
+      const entryPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) return listImageFilesRecursive(entryPath);
+      if (!entry.isFile()) return [];
+      const ext = path.extname(entry.name).toLowerCase();
+      return MIME_MAP[ext] ? [entryPath] : [];
+    })
+    .sort();
+}
+
+function matchesImagePath(value, { filename, relativePath, mediaRoute, prefix }) {
+  if (!value) return false;
+  const pathValue = String(value).split(/[?#]/, 1)[0].replace(/\\/g, "/");
+  const normalizedRelativePath = relativePath.replace(/\\/g, "/");
+  const normalizedMediaPath = `${mediaRoute}/${normalizedRelativePath}`;
+  const normalizedStoragePath = `/${prefix}/${normalizedRelativePath}`;
+
+  // Support both local media paths and existing absolute storage/CDN URLs.
+  // Match the full relative path so equal basenames in different folders do
+  // not cause one product image to overwrite another image's database URL.
+  return (
+    pathValue === filename ||
+    pathValue === normalizedMediaPath ||
+    pathValue.endsWith(normalizedMediaPath) ||
+    pathValue.endsWith(normalizedStoragePath)
+  );
+}
+
 async function runMigration() {
   console.log("\n==================================================");
   console.log("🚀 STARTING OBJECT STORAGE IMAGE MIGRATION");
   if (isDryRun) console.log("   [DRY RUN MODE — NO CHANGES WILL BE WRITTEN]");
+  if (isProductsOnly) console.log("   [PRODUCT IMAGES ONLY]");
   console.log("==================================================");
   console.log(`Storage Bucket:   ${env.STORAGE_BUCKET || "ecommerce"}`);
   console.log(`Storage Endpoint: ${env.STORAGE_ENDPOINT || "https://storage.neon.tech"}`);
@@ -58,55 +91,83 @@ async function runMigration() {
     failures: [],
   };
 
-  for (const { dir, prefix, mediaRoute } of DIRS_TO_MIGRATE) {
+  const dirsToMigrate = isProductsOnly
+    ? DIRS_TO_MIGRATE.filter(({ prefix }) => prefix === "products" || prefix === "uploads")
+    : DIRS_TO_MIGRATE;
+
+  for (const { dir, prefix, mediaRoute } of dirsToMigrate) {
     if (!fs.existsSync(dir)) continue;
 
-    const files = fs.readdirSync(dir).filter((f) => {
-      const ext = path.extname(f).toLowerCase();
-      return Boolean(MIME_MAP[ext]) && fs.statSync(path.join(dir, f)).isFile();
-    });
+    const files = listImageFilesRecursive(dir);
 
-    for (const filename of files) {
+    for (const filePath of files) {
+      const relativePath = path.relative(dir, filePath).split(path.sep).join("/");
+      const filename = path.basename(filePath);
       report.totalFound++;
-      const filePath = path.join(dir, filename);
       const ext = path.extname(filename).toLowerCase();
       const contentType = MIME_MAP[ext] || "application/octet-stream";
-      const objectKey = `${prefix}/${filename}`;
+      const objectKey = `${prefix}/${relativePath}`;
       const targetBucketUrl = getPublicUrl(objectKey);
 
       // Relative media path stored in DB (e.g. "/media/products/leather-tote-bag.webp")
-      const localMediaMatch = `${mediaRoute}/${filename}`;
+      const localMediaMatch = `${mediaRoute}/${relativePath}`;
 
       console.log(`\n📦 Processing: ${objectKey}`);
 
       try {
         // Step 1: Check database to see if already migrated to a bucket URL
-        const matchingProducts = await prisma.product.findMany({
+        const productCandidates = await prisma.product.findMany({
           where: {
             OR: [
               { image: { contains: filename } },
+              { image: { contains: relativePath } },
               { image: localMediaMatch },
             ],
           },
         });
+        const matchingProducts = productCandidates.filter((product) =>
+          matchesImagePath(product.image, { filename, relativePath, mediaRoute, prefix }),
+        );
 
-        const matchingImages = await prisma.productImage.findMany({
+        const imageCandidates = await prisma.productImage.findMany({
           where: {
             OR: [
               { url: { contains: filename } },
+              { url: { contains: relativePath } },
               { url: localMediaMatch },
             ],
           },
         });
+        const matchingImages = imageCandidates.filter((image) =>
+          matchesImagePath(image.url, { filename, relativePath, mediaRoute, prefix }),
+        );
 
-        const matchingUsers = await prisma.user.findMany({
-          where: {
-            OR: [
-              { avatarUrl: { contains: filename } },
-              { avatarUrl: localMediaMatch },
-            ],
-          },
-        });
+        const matchingUsers = isProductsOnly
+          ? []
+          : await prisma.user.findMany({
+              where: {
+                OR: [
+                  { avatarUrl: { contains: filename } },
+                  { avatarUrl: { contains: relativePath } },
+                  { avatarUrl: localMediaMatch },
+                ],
+              },
+            }).then((users) =>
+              users.filter((user) =>
+                matchesImagePath(user.avatarUrl, { filename, relativePath, mediaRoute, prefix }),
+              ),
+            );
+
+        // Uploaded files can contain avatars and other user uploads too. In
+        // products-only mode, copy those only when a product row references them.
+        if (
+          isProductsOnly &&
+          prefix === "uploads" &&
+          matchingProducts.length === 0 &&
+          matchingImages.length === 0
+        ) {
+          continue;
+        }
 
         const allRecords = [
           ...matchingProducts.map((p) => ({ type: "Product.image", id: p.id, current: p.image })),
