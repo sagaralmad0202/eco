@@ -1,77 +1,162 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import toast from "react-hot-toast";
 import addressApi from "../services/addressApi";
 
-export default function AddAddressModal({
-  isOpen,
-  onClose,
-  onSuccess,
-  defaultValues = null,
-}) {
-  const [form, setForm] = useState({
-    fullName: defaultValues?.fullName || "",
-    phone: defaultValues?.phone || "",
-    line1: defaultValues?.line1 || "",
-    line2: defaultValues?.line2 || "",
-    city: defaultValues?.city || "",
-    state: defaultValues?.state || "",
-    postalCode: defaultValues?.postalCode || "",
-    country: defaultValues?.country || "IN",
-    type: defaultValues?.type || "SHIPPING",
-    isDefault: defaultValues?.isDefault ?? false,
-  });
+// Field order matters: the first invalid field (in this order) gets focus.
+const FIELD_ORDER = ["fullName", "phone", "line1", "line2", "postalCode", "city", "state"];
 
+const INDIAN_STATES = [
+  "Andaman and Nicobar Islands",
+  "Andhra Pradesh",
+  "Arunachal Pradesh",
+  "Assam",
+  "Bihar",
+  "Chandigarh",
+  "Chhattisgarh",
+  "Dadra and Nagar Haveli and Daman and Diu",
+  "Delhi",
+  "Goa",
+  "Gujarat",
+  "Haryana",
+  "Himachal Pradesh",
+  "Jammu and Kashmir",
+  "Jharkhand",
+  "Karnataka",
+  "Kerala",
+  "Ladakh",
+  "Lakshadweep",
+  "Madhya Pradesh",
+  "Maharashtra",
+  "Manipur",
+  "Meghalaya",
+  "Mizoram",
+  "Nagaland",
+  "Odisha",
+  "Puducherry",
+  "Punjab",
+  "Rajasthan",
+  "Sikkim",
+  "Tamil Nadu",
+  "Telangana",
+  "Tripura",
+  "Uttar Pradesh",
+  "Uttarakhand",
+  "West Bengal",
+];
+
+const emptyForm = (d) => ({
+  fullName: d?.fullName || "",
+  phone: d?.phone || "",
+  line1: d?.line1 || "",
+  line2: d?.line2 || "",
+  city: d?.city || "",
+  state: d?.state || "",
+  postalCode: d?.postalCode || "",
+  country: d?.country || "IN",
+  type: d?.type || "SHIPPING",
+  isDefault: d?.isDefault ?? false,
+});
+
+const SPINNER = (
+  <span
+    aria-hidden="true"
+    className="h-4 w-4 animate-spin rounded-full border-2 border-white/35 border-t-white dark:border-neutral-900/30 dark:border-t-neutral-900"
+  />
+);
+
+const CHECK = (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="m5 12 5 5 9-10" />
+  </svg>
+);
+
+const CHEVRON = (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="pointer-events-none shrink-0 text-[#696764] dark:text-neutral-400">
+    <path d="m6 9 6 6 6-6" />
+  </svg>
+);
+
+function Field({ id, label, optional, error, children }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor={id} className="text-sm leading-5 font-medium text-[#111111] dark:text-white">
+        {label}
+        {optional ? (
+          <span className="font-normal text-[#585653] dark:text-neutral-400"> (optional)</span>
+        ) : null}
+      </label>
+      <div className="flex flex-col gap-1">
+        <div
+          className={[
+            "flex h-[52px] items-center gap-3 rounded-[14px] px-4 transition-colors",
+            "bg-white group-disabled:bg-[#F1EFEA] dark:bg-neutral-900 dark:group-disabled:bg-neutral-800",
+            error
+              ? "border-[1.5px] border-[#C01323] dark:border-red-400"
+              : "border border-[#D3D0CA] focus-within:border-[1.5px] focus-within:border-[#111111] dark:border-neutral-700 dark:focus-within:border-white",
+          ].join(" ")}
+        >
+          {children}
+        </div>
+        {error ? (
+          <span id={`${id}-error`} role="alert" className="text-xs leading-[17px] text-[#C01323] dark:text-red-400">
+            {error}
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+const inputCls =
+  "min-w-0 flex-1 border-0 bg-transparent p-0 text-base text-[#111111] shadow-none outline-none ring-0 placeholder:text-[#696764] focus:outline-none focus:ring-0 dark:text-white dark:placeholder:text-neutral-500";
+const selectCls = `${inputCls} h-full cursor-pointer appearance-none`;
+
+export default function AddAddressModal({ isOpen, onClose, onSuccess, defaultValues = null }) {
+  const [form, setForm] = useState(() => emptyForm(defaultValues));
   const [errors, setErrors] = useState({});
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [phase, setPhase] = useState("idle"); // idle | saving | saved
   const [serverError, setServerError] = useState(null);
+  const formRef = useRef(null);
+  const savedTimer = useRef(null);
 
-  // Close on Escape key and lock body scroll
+  const busy = phase !== "idle";
+
+  useEffect(() => () => clearTimeout(savedTimer.current), []);
+
+  // Close on Escape and lock body scroll
   useEffect(() => {
     if (!isOpen) return;
-
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-
     const handleKeyDown = (e) => {
-      if (e.key === "Escape" && !isSubmitting) {
-        onClose();
-      }
+      if (e.key === "Escape" && !busy) onClose();
     };
-
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.body.style.overflow = prevOverflow;
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isOpen, onClose, isSubmitting]);
+  }, [isOpen, onClose, busy]);
 
-  // Reset form when modal opens with fresh data if provided
-  useEffect(() => {
+  // Reset the form each time the modal opens (adjust state during render,
+  // not in an effect: https://react.dev/learn/you-might-not-need-an-effect).
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
     if (isOpen) {
-      setForm({
-        fullName: defaultValues?.fullName || "",
-        phone: defaultValues?.phone || "",
-        line1: defaultValues?.line1 || "",
-        line2: defaultValues?.line2 || "",
-        city: defaultValues?.city || "",
-        state: defaultValues?.state || "",
-        postalCode: defaultValues?.postalCode || "",
-        country: defaultValues?.country || "IN",
-        type: defaultValues?.type || "SHIPPING",
-        isDefault: defaultValues?.isDefault ?? false,
-      });
+      setForm(emptyForm(defaultValues));
       setErrors({});
       setServerError(null);
+      setPhase("idle");
     }
-  }, [isOpen, defaultValues]);
+  }
 
   if (!isOpen) return null;
 
   const handleChange = (e) => {
-    const { name, value, type: inputType, checked } = e.target;
-    const val = inputType === "checkbox" ? checked : value;
-    setForm((prev) => ({ ...prev, [name]: val }));
+    const { name, value, type, checked } = e.target;
+    setForm((prev) => ({ ...prev, [name]: type === "checkbox" ? checked : value }));
     if (errors[name]) {
       setErrors((prev) => {
         const next = { ...prev };
@@ -82,69 +167,55 @@ export default function AddAddressModal({
     if (serverError) setServerError(null);
   };
 
+  // Rules mirror backend/src/middleware/validators/address.validators.js
   const validate = () => {
-    const newErrors = {};
+    const e = {};
     const fullName = form.fullName.trim();
     const phone = form.phone.replace(/\D/g, "").slice(-10);
     const line1 = form.line1.trim();
     const city = form.city.trim();
-    const state = form.state.trim();
     const postalCode = form.postalCode.trim();
 
-    if (!fullName || fullName.length < 2) {
-      newErrors.fullName = "Enter the recipient's full name (at least 2 characters).";
-    } else if (fullName.length > 100) {
-      newErrors.fullName = "Full name cannot exceed 100 characters.";
-    }
+    if (fullName.length < 2) e.fullName = "Enter the name of the person receiving the order.";
+    else if (fullName.length > 100) e.fullName = "Name can be at most 100 characters.";
 
-    if (!phone) {
-      newErrors.phone = "Enter a phone number for delivery updates.";
-    } else if (!/^[6-9]\d{9}$/.test(phone)) {
-      newErrors.phone = "Enter a valid 10-digit Indian mobile number starting with 6-9.";
-    }
+    if (!/^[6-9]\d{9}$/.test(phone)) e.phone = "Enter a 10-digit mobile number.";
 
-    if (!line1 || line1.length < 5) {
-      newErrors.line1 = "Enter the street address (at least 5 characters).";
-    } else if (line1.length > 200) {
-      newErrors.line1 = "Address line 1 cannot exceed 200 characters.";
-    }
+    if (line1.length < 5) e.line1 = "Enter your house number and street.";
+    else if (line1.length > 200) e.line1 = "Address can be at most 200 characters.";
 
-    if (form.line2 && form.line2.length > 200) {
-      newErrors.line2 = "Address line 2 cannot exceed 200 characters.";
-    }
+    if (form.line2 && form.line2.length > 200) e.line2 = "Landmark can be at most 200 characters.";
 
-    if (!city || city.length < 2) {
-      newErrors.city = "Enter the city name (at least 2 characters).";
-    } else if (city.length > 100) {
-      newErrors.city = "City cannot exceed 100 characters.";
-    }
+    if (!/^[1-9]\d{5}$/.test(postalCode)) e.postalCode = "Enter a 6-digit PIN code.";
 
-    if (!state || state.length < 2) {
-      newErrors.state = "Enter the state/province name.";
-    } else if (state.length > 100) {
-      newErrors.state = "State cannot exceed 100 characters.";
-    }
+    if (city.length < 2) e.city = "Enter your city.";
+    else if (city.length > 100) e.city = "City can be at most 100 characters.";
 
-    if (!postalCode) {
-      newErrors.postalCode = "Enter the 6-digit PIN / postal code.";
-    } else if (!/^[1-9]\d{5}$/.test(postalCode)) {
-      newErrors.postalCode = "Enter a valid 6-digit Indian PIN code (cannot start with 0).";
-    }
+    if (!form.state.trim()) e.state = "Choose a state.";
 
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    return e;
+  };
+
+  const focusFirstError = (errs) => {
+    const first = FIELD_ORDER.find((k) => errs[k]);
+    const el = first && formRef.current?.elements[first];
+    if (el?.focus) el.focus();
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (busy) return;
 
-    if (!validate()) {
+    const errs = validate();
+    if (Object.keys(errs).length) {
+      setErrors(errs);
+      focusFirstError(errs);
       return;
     }
 
-    setIsSubmitting(true);
+    setErrors({});
     setServerError(null);
+    setPhase("saving");
 
     const payload = {
       type: form.type || "SHIPPING",
@@ -161,429 +232,265 @@ export default function AddAddressModal({
 
     try {
       const response = await addressApi.create(payload);
-      const createdAddress = response.data;
-      toast.success("Shipping address added successfully!");
-      if (onSuccess) {
-        onSuccess(createdAddress);
-      }
-      onClose();
+      setPhase("saved");
+      toast.success("Address saved");
+      savedTimer.current = setTimeout(() => {
+        onSuccess?.(response.data);
+        onClose();
+      }, 550);
     } catch (err) {
       console.error("Failed to add address:", err);
       const message =
         err?.message ||
         err?.response?.data?.message ||
-        "Could not add the shipping address. Please verify your details and try again.";
+        "We couldn’t save this address. Check the details and try again.";
       setServerError(message);
-      toast.error(message);
-
-      // Map backend validation field errors if any
+      setPhase("idle");
       if (Array.isArray(err?.fieldErrors)) {
         const fieldMap = {};
-        err.fieldErrors.forEach(({ field, message: errMsg }) => {
-          fieldMap[field] = errMsg;
+        err.fieldErrors.forEach(({ field, message: m }) => {
+          fieldMap[field] = m;
         });
         setErrors((prev) => ({ ...prev, ...fieldMap }));
+        focusFirstError(fieldMap);
       }
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
+  // Keep a prefilled state that isn't in our list selectable.
+  const stateOptions =
+    form.state && !INDIAN_STATES.includes(form.state) ? [form.state, ...INDIAN_STATES] : INDIAN_STATES;
+
+  const aria = (name) => ({
+    "aria-invalid": errors[name] ? "true" : "false",
+    ...(errors[name] ? { "aria-describedby": `addr-${name}-error` } : {}),
+  });
+
   return createPortal(
-    <div className="fixed inset-0 z-[9999] overflow-y-auto">
+    <div className="fixed inset-0 z-[9999]">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-neutral-950/45 backdrop-blur-xs dark:bg-black/65 transition-opacity"
+        className="fixed inset-0 bg-neutral-950/45 backdrop-blur-xs dark:bg-black/65"
         onClick={() => {
-          if (!isSubmitting) onClose();
+          if (!busy) onClose();
         }}
         aria-hidden="true"
       />
 
-      {/* Modal Dialog Container */}
-      <div className="fixed inset-0 z-[10000] w-screen overflow-y-auto p-3 sm:p-6 flex items-center justify-center">
+      <div className="pointer-events-none fixed inset-0 flex items-center justify-center p-4">
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-address-title"
-          className="relative w-full max-w-2xl rounded-3xl bg-white shadow-2xl ring-1 ring-neutral-950/10 dark:bg-neutral-900 dark:ring-white/10 transition-all text-left max-h-[92vh] flex flex-col overflow-hidden"
-          style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif' }}
-          onClick={(e) => e.stopPropagation()}
+          className="pointer-events-auto flex max-h-[calc(100dvh-32px)] w-full max-w-[640px] flex-col overflow-hidden rounded-3xl bg-white text-left text-[#111111] shadow-2xl dark:bg-neutral-900 dark:text-white dark:ring-1 dark:ring-white/10"
+          style={{ fontFamily: "'Poppins', system-ui, sans-serif" }}
         >
-          {/* Header - Fixed at top */}
-          <div className="px-6 sm:px-8 pt-6 pb-4 shrink-0 border-b border-neutral-100 dark:border-neutral-800 flex items-start justify-between gap-4">
-            <div className="pr-2">
-              <h2
-                id="add-address-title"
-                className="text-xl sm:text-2xl font-semibold text-neutral-900 dark:text-white"
-              >
-                Add New Shipping Address
+          {/* Header */}
+          <div className="flex flex-none items-start gap-4 border-b border-[#EFEDE8] px-6 pt-6 pb-5 dark:border-neutral-800">
+            <div className="min-w-0 flex-1">
+              <h2 id="add-address-title" className="m-0 text-[22px] leading-7 font-semibold">
+                Add a shipping address
               </h2>
-              <p className="mt-1 text-xs sm:text-sm text-neutral-500 dark:text-neutral-400">
-                Enter your delivery address details below. Fields marked with{" "}
-                <span className="text-red-500 font-semibold">*</span> are required.
+              <p className="mt-1 text-sm leading-5 text-[#585653] dark:text-neutral-400">
+                We’ll deliver your orders here. All fields are needed unless marked optional.
               </p>
             </div>
-
-            {/* Close button */}
             <button
               type="button"
               onClick={onClose}
-              disabled={isSubmitting}
-              aria-label="Close modal"
-              className="shrink-0 inline-flex h-9 w-9 items-center justify-center rounded-full text-neutral-500 hover:bg-neutral-100 hover:text-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 transition-colors cursor-pointer disabled:opacity-50"
+              disabled={busy}
+              aria-label="Close"
+              className="grid h-11 w-11 flex-none cursor-pointer place-items-center rounded-full border-0 bg-[#F1EFEA] text-[#111111] transition-colors hover:bg-[#E6E4DF] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-neutral-800 dark:text-white dark:hover:bg-neutral-700"
             >
-              <svg
-                className="h-5 w-5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6 6 18" />
               </svg>
             </button>
           </div>
 
-          {/* Body - Scrollable with hidden-scrollbar */}
-          <div className="px-6 sm:px-8 py-5 flex-1 overflow-y-auto hidden-scrollbar">
-            {/* Server Error Alert Banner */}
+          {/* Body */}
+          <form
+            id="add-address-form"
+            ref={formRef}
+            noValidate
+            onSubmit={handleSubmit}
+            className="min-h-0 flex-1 overflow-y-auto p-6"
+          >
             {serverError ? (
-              <div className="mb-4 rounded-2xl bg-red-50 p-3.5 border border-red-200 dark:bg-red-950/40 dark:border-red-800/60 text-xs sm:text-sm text-red-700 dark:text-red-300 flex items-start gap-2.5">
-                <svg
-                  className="w-4 h-4 shrink-0 mt-0.5 text-red-500"
-                  viewBox="0 0 20 20"
-                  fill="currentColor"
-                >
-                  <path
-                    fillRule="evenodd"
-                    d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.28 7.22a.75.75 0 00-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 101.06 1.06L10 11.06l1.72 1.72a.75.75 0 101.06-1.06L11.06 10l1.72-1.72a.75.75 0 00-1.06-1.06L10 8.94 8.28 7.22z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-                <span>{serverError}</span>
+              <div
+                role="alert"
+                className="mb-5 rounded-[14px] border border-[#C01323]/25 bg-[#FDF2F3] px-4 py-3 text-sm leading-5 text-[#C01323] dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-300"
+              >
+                {serverError}
               </div>
             ) : null}
 
-            {/* Address Form */}
-            <form id="add-address-form" onSubmit={handleSubmit} className="space-y-4" noValidate>
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                {/* Full Name */}
-                <div className="sm:col-span-1">
-                  <label
-                    htmlFor="modal-full-name"
-                    className="block text-xs sm:text-sm font-medium text-neutral-800 dark:text-neutral-200"
-                  >
-                    Full Name <span className="text-red-500">*</span>
-                  </label>
-                  <div className="mt-1">
-                    <input
-                      type="text"
-                      id="modal-full-name"
-                      name="fullName"
-                      value={form.fullName}
-                      onChange={handleChange}
-                      placeholder="Recipient's name"
-                      autoComplete="name"
-                      disabled={isSubmitting}
-                      aria-invalid={Boolean(errors.fullName)}
-                      className="block w-full rounded-full border border-neutral-200/80 bg-white px-4 py-2 text-sm text-neutral-900 shadow-xs focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500 disabled:opacity-60"
-                    />
-                    {errors.fullName ? (
-                      <p className="mt-1 text-xs text-red-600 dark:text-red-400">
-                        {errors.fullName}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
+            <fieldset disabled={busy} className="group m-0 min-w-0 border-0 p-0">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] items-start gap-x-4 gap-y-5">
+                <Field id="addr-fullName" label="Full name" error={errors.fullName}>
+                  <input
+                    id="addr-fullName"
+                    name="fullName"
+                    type="text"
+                    autoComplete="name"
+                    autoCapitalize="words"
+                    placeholder="Who should we deliver to?"
+                    value={form.fullName}
+                    onChange={handleChange}
+                    className={inputCls}
+                    {...aria("fullName")}
+                  />
+                </Field>
 
-                {/* Phone Number */}
-                <div className="sm:col-span-1">
-                  <label
-                    htmlFor="modal-phone"
-                    className="block text-xs sm:text-sm font-medium text-neutral-800 dark:text-neutral-200"
-                  >
-                    Phone Number <span className="text-red-500">*</span>
-                  </label>
-                  <div className="mt-1">
-                    <div className="relative flex items-center">
-                      <span className="absolute left-3.5 text-xs sm:text-sm font-medium text-neutral-400 dark:text-neutral-500 pointer-events-none select-none">
-                        +91
-                      </span>
-                      <input
-                        type="tel"
-                        id="modal-phone"
-                        name="phone"
-                        value={form.phone}
-                        onChange={handleChange}
-                        placeholder="9876543210"
-                        maxLength={10}
-                        inputMode="tel"
-                        autoComplete="tel"
-                        disabled={isSubmitting}
-                        aria-invalid={Boolean(errors.phone)}
-                        className="block w-full rounded-full border border-neutral-200/80 bg-white pl-12 pr-4 py-2 text-sm text-neutral-900 shadow-xs focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500 disabled:opacity-60"
-                      />
-                    </div>
-                    {errors.phone ? (
-                      <p className="mt-1 text-xs text-red-600 dark:text-red-400">
-                        {errors.phone}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
+                <Field id="addr-phone" label="Mobile number" error={errors.phone}>
+                  <span className="text-base text-[#585653] dark:text-neutral-400">+91</span>
+                  <input
+                    id="addr-phone"
+                    name="phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel-national"
+                    maxLength={10}
+                    placeholder="10-digit mobile number"
+                    value={form.phone}
+                    onChange={handleChange}
+                    className={inputCls}
+                    {...aria("phone")}
+                  />
+                </Field>
 
-                {/* Address Line 1 */}
-                <div className="sm:col-span-2">
-                  <label
-                    htmlFor="modal-line1"
-                    className="block text-xs sm:text-sm font-medium text-neutral-800 dark:text-neutral-200"
-                  >
-                    Street Address / House No. / Road <span className="text-red-500">*</span>
-                  </label>
-                  <div className="mt-1">
-                    <input
-                      type="text"
-                      id="modal-line1"
-                      name="line1"
-                      value={form.line1}
-                      onChange={handleChange}
-                      placeholder="House / Flat / Block No., Street, Area"
-                      autoComplete="street-address"
-                      disabled={isSubmitting}
-                      aria-invalid={Boolean(errors.line1)}
-                      className="block w-full rounded-full border border-neutral-200/80 bg-white px-4 py-2 text-sm text-neutral-900 shadow-xs focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500 disabled:opacity-60"
-                    />
-                    {errors.line1 ? (
-                      <p className="mt-1 text-xs text-red-600 dark:text-red-400">
-                        {errors.line1}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
+                <Field id="addr-line1" label="House no., street and area" error={errors.line1}>
+                  <input
+                    id="addr-line1"
+                    name="line1"
+                    type="text"
+                    autoComplete="address-line1"
+                    placeholder="e.g. Plot no. 27, GDA Colony, Gokul Nagar"
+                    value={form.line1}
+                    onChange={handleChange}
+                    className={inputCls}
+                    {...aria("line1")}
+                  />
+                </Field>
 
-                {/* Address Line 2 */}
-                <div className="sm:col-span-2">
-                  <label
-                    htmlFor="modal-line2"
-                    className="block text-xs sm:text-sm font-medium text-neutral-800 dark:text-neutral-200"
-                  >
-                    Apartment, Suite, Unit, Landmark (optional)
-                  </label>
-                  <div className="mt-1">
-                    <input
-                      type="text"
-                      id="modal-line2"
-                      name="line2"
-                      value={form.line2}
-                      onChange={handleChange}
-                      placeholder="e.g. Near City Park, Apt 4B"
-                      disabled={isSubmitting}
-                      aria-invalid={Boolean(errors.line2)}
-                      className="block w-full rounded-full border border-neutral-200/80 bg-white px-4 py-2 text-sm text-neutral-900 shadow-xs focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500 disabled:opacity-60"
-                    />
-                    {errors.line2 ? (
-                      <p className="mt-1 text-xs text-red-600 dark:text-red-400">
-                        {errors.line2}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
+                <Field id="addr-line2" label="Landmark" optional error={errors.line2}>
+                  <input
+                    id="addr-line2"
+                    name="line2"
+                    type="text"
+                    autoComplete="address-line2"
+                    placeholder="e.g. Near Lal Hanuman Temple"
+                    value={form.line2}
+                    onChange={handleChange}
+                    className={inputCls}
+                    {...aria("line2")}
+                  />
+                </Field>
 
-                {/* City */}
-                <div>
-                  <label
-                    htmlFor="modal-city"
-                    className="block text-xs sm:text-sm font-medium text-neutral-800 dark:text-neutral-200"
-                  >
-                    City <span className="text-red-500">*</span>
-                  </label>
-                  <div className="mt-1">
-                    <input
-                      type="text"
-                      id="modal-city"
-                      name="city"
-                      value={form.city}
-                      onChange={handleChange}
-                      placeholder="e.g. Kalaburagi"
-                      autoComplete="address-level2"
-                      disabled={isSubmitting}
-                      aria-invalid={Boolean(errors.city)}
-                      className="block w-full rounded-full border border-neutral-200/80 bg-white px-4 py-2 text-sm text-neutral-900 shadow-xs focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500 disabled:opacity-60"
-                    />
-                    {errors.city ? (
-                      <p className="mt-1 text-xs text-red-600 dark:text-red-400">
-                        {errors.city}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
+                <Field id="addr-postalCode" label="PIN code" error={errors.postalCode}>
+                  <input
+                    id="addr-postalCode"
+                    name="postalCode"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="postal-code"
+                    maxLength={6}
+                    placeholder="6 digits"
+                    value={form.postalCode}
+                    onChange={handleChange}
+                    className={inputCls}
+                    {...aria("postalCode")}
+                  />
+                </Field>
 
-                {/* State / Province */}
-                <div>
-                  <label
-                    htmlFor="modal-state"
-                    className="block text-xs sm:text-sm font-medium text-neutral-800 dark:text-neutral-200"
-                  >
-                    State / Province <span className="text-red-500">*</span>
-                  </label>
-                  <div className="mt-1">
-                    <input
-                      type="text"
-                      id="modal-state"
-                      name="state"
-                      value={form.state}
-                      onChange={handleChange}
-                      placeholder="e.g. Karnataka"
-                      autoComplete="address-level1"
-                      disabled={isSubmitting}
-                      aria-invalid={Boolean(errors.state)}
-                      className="block w-full rounded-full border border-neutral-200/80 bg-white px-4 py-2 text-sm text-neutral-900 shadow-xs focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500 disabled:opacity-60"
-                    />
-                    {errors.state ? (
-                      <p className="mt-1 text-xs text-red-600 dark:text-red-400">
-                        {errors.state}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
+                <Field id="addr-city" label="City" error={errors.city}>
+                  <input
+                    id="addr-city"
+                    name="city"
+                    type="text"
+                    autoComplete="address-level2"
+                    placeholder="e.g. Kalaburagi"
+                    value={form.city}
+                    onChange={handleChange}
+                    className={inputCls}
+                    {...aria("city")}
+                  />
+                </Field>
 
-                {/* PIN Code */}
-                <div>
-                  <label
-                    htmlFor="modal-postal-code"
-                    className="block text-xs sm:text-sm font-medium text-neutral-800 dark:text-neutral-200"
+                <Field id="addr-state" label="State" error={errors.state}>
+                  <select
+                    id="addr-state"
+                    name="state"
+                    autoComplete="address-level1"
+                    value={form.state}
+                    onChange={handleChange}
+                    className={selectCls}
+                    {...aria("state")}
                   >
-                    PIN Code / Postal Code <span className="text-red-500">*</span>
-                  </label>
-                  <div className="mt-1">
-                    <input
-                      type="text"
-                      id="modal-postal-code"
-                      name="postalCode"
-                      value={form.postalCode}
-                      onChange={handleChange}
-                      placeholder="e.g. 585101"
-                      maxLength={6}
-                      inputMode="numeric"
-                      autoComplete="postal-code"
-                      disabled={isSubmitting}
-                      aria-invalid={Boolean(errors.postalCode)}
-                      className="block w-full rounded-full border border-neutral-200/80 bg-white px-4 py-2 text-sm text-neutral-900 shadow-xs focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500 disabled:opacity-60"
-                    />
-                    {errors.postalCode ? (
-                      <p className="mt-1 text-xs text-red-600 dark:text-red-400">
-                        {errors.postalCode}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
+                    <option value="">Choose a state</option>
+                    {stateOptions.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                  {CHEVRON}
+                </Field>
 
-                {/* Country */}
-                <div>
-                  <label
-                    htmlFor="modal-country"
-                    className="block text-xs sm:text-sm font-medium text-neutral-800 dark:text-neutral-200"
+                <Field id="addr-country" label="Country">
+                  <select
+                    id="addr-country"
+                    name="country"
+                    autoComplete="country"
+                    value={form.country}
+                    onChange={handleChange}
+                    className={selectCls}
                   >
-                    Country <span className="text-red-500">*</span>
-                  </label>
-                  <div className="mt-1 relative">
-                    <select
-                      id="modal-country"
-                      name="country"
-                      value={form.country}
-                      onChange={handleChange}
-                      disabled={isSubmitting}
-                      className="block w-full rounded-full border border-neutral-200/80 bg-white px-4 py-2 text-sm text-neutral-900 shadow-xs focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500 appearance-none pr-10 disabled:opacity-60"
-                    >
-                      <option value="IN">India</option>
-                    </select>
-                    <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
-                      <svg
-                        className="h-4 w-4 text-neutral-400"
-                        viewBox="0 0 20 20"
-                        fill="currentColor"
-                        aria-hidden="true"
-                      >
-                        <path
-                          fillRule="evenodd"
-                          d="M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                    </div>
-                  </div>
-                </div>
+                    <option value="IN">India</option>
+                  </select>
+                  {CHEVRON}
+                </Field>
               </div>
+            </fieldset>
+          </form>
 
-              {/* Set as default address checkbox */}
-              <div className="pt-1.5 flex items-center gap-x-2.5">
-                <input
-                  id="modal-is-default"
-                  name="isDefault"
-                  type="checkbox"
-                  checked={form.isDefault}
-                  onChange={handleChange}
-                  disabled={isSubmitting}
-                  className="h-4 w-4 rounded border border-neutral-300 bg-white text-neutral-900 focus:ring-neutral-900 accent-neutral-900 cursor-pointer dark:border-neutral-700 dark:bg-neutral-900"
-                />
-                <label
-                  htmlFor="modal-is-default"
-                  className="text-xs sm:text-sm font-medium text-neutral-700 dark:text-neutral-300 cursor-pointer select-none"
-                >
-                  Set as default shipping address
-                </label>
-              </div>
-            </form>
-          </div>
-
-          {/* Footer - Fixed at bottom, always fully visible */}
-          <div className="px-6 sm:px-8 py-4 shrink-0 border-t border-neutral-100 dark:border-neutral-800 bg-neutral-50/70 dark:bg-neutral-900/70 flex flex-col-reverse sm:flex-row items-center justify-end gap-3">
+          {/* Footer */}
+          <div className="flex flex-none flex-wrap items-center gap-3 border-t border-[#EFEDE8] bg-white px-6 py-4 dark:border-neutral-800 dark:bg-neutral-900">
+            <label className="flex min-h-11 flex-[1_1_200px] cursor-pointer items-center gap-2.5 text-sm text-[#111111] select-none dark:text-white">
+              <input
+                type="checkbox"
+                name="isDefault"
+                form="add-address-form"
+                checked={form.isDefault}
+                onChange={handleChange}
+                disabled={busy}
+                className="m-0 h-5 w-5 cursor-pointer accent-[#111111] dark:accent-white"
+              />
+              Make this my default address
+            </label>
             <button
               type="button"
               onClick={onClose}
-              disabled={isSubmitting}
-              className="w-full sm:w-auto inline-flex items-center justify-center rounded-full border border-neutral-200 dark:border-neutral-700 bg-transparent px-6 py-2.5 text-sm font-medium text-neutral-900 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer disabled:opacity-50"
+              disabled={busy}
+              className="h-[52px] cursor-pointer rounded-[14px] border border-[#E6E4DF] bg-white px-6 text-[15px] font-semibold tracking-[0.1px] text-[#111111] transition-colors hover:bg-[#F7F6F3] disabled:cursor-not-allowed disabled:opacity-60 dark:border-neutral-700 dark:bg-transparent dark:text-white dark:hover:bg-neutral-800"
             >
               Cancel
             </button>
-
             <button
               type="submit"
               form="add-address-form"
-              disabled={isSubmitting}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-neutral-900 dark:bg-white px-7 py-2.5 text-sm font-medium text-white dark:text-neutral-900 hover:bg-neutral-800 dark:hover:bg-neutral-100 transition-colors cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed shadow-xs"
+              aria-busy={phase === "saving"}
+              disabled={busy}
+              className={[
+                "flex h-[52px] min-w-[172px] cursor-pointer items-center justify-center gap-2.5 rounded-[14px] border-0 px-6 text-[15px] font-semibold tracking-[0.1px] text-white transition-colors disabled:cursor-default dark:text-neutral-900",
+                phase === "saving"
+                  ? "bg-[#2C2B29] dark:bg-neutral-200"
+                  : "bg-[#111111] hover:bg-[#2C2B29] dark:bg-white dark:hover:bg-neutral-200",
+              ].join(" ")}
             >
-              {isSubmitting ? (
-                <>
-                  <svg
-                    className="animate-spin -ml-1 mr-2 h-4 w-4 text-white dark:text-neutral-900"
-                    xmlns="http://www.w3.org/2000/svg"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
-                    <circle
-                      className="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                    />
-                    <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                    />
-                  </svg>
-                  <span>Saving address…</span>
-                </>
-              ) : (
-                <span>Save Address</span>
-              )}
+              {phase === "saving" ? SPINNER : null}
+              {phase === "saved" ? CHECK : null}
+              {phase === "saving" ? "Saving…" : phase === "saved" ? "Saved" : "Save address"}
             </button>
           </div>
         </div>

@@ -23,7 +23,7 @@ export const AntdField = forwardRef<InputRef, InputProps>(function AntdField(
   const [focused, setFocused] = useState(false);
   const hasError = status === 'error';
 
-  const borderColor = hasError ? colors.status.danger.solid : focused ? colors.border.focus : colors.border.default;
+  const borderColor = hasError ? colors.status.danger.solid : focused ? colors.border.focus : colors.border.control;
 
   const parts = useMemo(
     () => ({

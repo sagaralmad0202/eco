@@ -352,7 +352,10 @@ model ProductVariant {
   sku            String   @unique
   title          String // "Blue / UK 9"
   price          Decimal  @db.Decimal(10, 2)
-  compareAtPrice Decimal? @db.Decimal(10, 2) // for "₹2999 ~~₹3999~~"
+  // Original price: the MRP on the label, or the genuine price before a
+  // markdown. Must be above `price` (a database CHECK). The discount shown to
+  // shoppers is worked out from the two and never stored.
+  compareAtPrice Decimal? @db.Decimal(10, 2)
   stock          Int      @default(0)
   isActive       Boolean  @default(true)
 
@@ -374,13 +377,31 @@ model ProductVariant {
   updatedAt DateTime @updatedAt
 
   product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
-  cartItems  CartItem[]
-  orderItems OrderItem[]
+  cartItems    CartItem[]
+  orderItems   OrderItem[]
+  priceHistory VariantPriceHistory[]
 
   @@index([productId])
   @@index([colorFamily])
   @@index([sizeSystem, size])
   @@map("product_variants")
+}
+
+// Every price a variant has had. Written only by a database trigger whenever
+// price or compareAtPrice changes (migration 20261204183000), so no code path
+// can skip it. The evidence behind discount claims, and the source for the
+// lowest price in the last 30 days (requirement.md §13). Read-only for the app.
+model VariantPriceHistory {
+  id             BigInt   @id @default(autoincrement())
+  variantId      String   @db.Uuid
+  price          Decimal  @db.Decimal(10, 2)
+  compareAtPrice Decimal? @db.Decimal(10, 2)
+  recordedAt     DateTime @default(now())
+
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@index([variantId, recordedAt])
+  @@map("variant_price_history")
 }
 
 model ProductImage {

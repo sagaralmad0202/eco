@@ -489,7 +489,7 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
                 {
                   color: colors.text.primary,
                   backgroundColor: colors.surface.muted,
-                  borderColor: colors.border.default,
+                  borderColor: colors.border.control,
                 },
               ]}
               placeholder="e.g. Beautiful leather craftsmanship"
@@ -511,7 +511,7 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
                 {
                   color: colors.text.primary,
                   backgroundColor: colors.surface.muted,
-                  borderColor: colors.border.default,
+                  borderColor: colors.border.control,
                 },
               ]}
               placeholder="Share what you liked or how it fits..."

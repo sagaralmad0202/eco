@@ -22,6 +22,7 @@ const PRODUCTS_DATA = [
     categorySlug: "women",
     categoryName: "Women",
     price: "120.00",
+    originalPrice: "240.00", // demo MRP: use the label MRP before launch
     isFeatured: true,
     mainImage:
       "https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p2.webp",
@@ -77,6 +78,7 @@ const PRODUCTS_DATA = [
     categorySlug: "jackets",
     categoryName: "Jackets",
     price: "65.00",
+    originalPrice: "129.00", // demo MRP: use the label MRP before launch
     isFeatured: true,
     mainImage:
       "https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p3.webp",
@@ -117,6 +119,7 @@ const PRODUCTS_DATA = [
     categorySlug: "men",
     categoryName: "Men",
     price: "150.00",
+    originalPrice: "199.00", // demo MRP: use the label MRP before launch
     isFeatured: true,
     mainImage:
       "https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p4.webp",
@@ -158,6 +161,7 @@ const PRODUCTS_DATA = [
     categorySlug: "men",
     categoryName: "Men",
     price: "95.00",
+    originalPrice: "149.00", // demo MRP: use the label MRP before launch
     isFeatured: true,
     mainImage:
       "https://br-muddy-band-ayomzhrn.storage.c-5.us-east-2.aws.neon.tech/images/products/p5.webp",
@@ -314,6 +318,7 @@ async function main() {
         where: { sku: v.sku },
         update: {
           price: v.price,
+          compareAtPrice: p.originalPrice ?? null,
           stock: v.stock,
           title: v.title,
         },
@@ -322,6 +327,7 @@ async function main() {
           sku: v.sku,
           title: v.title,
           price: v.price,
+          compareAtPrice: p.originalPrice ?? null,
           stock: v.stock,
         },
       });

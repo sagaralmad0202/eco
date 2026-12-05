@@ -102,7 +102,7 @@ export default function SectionSpecialOffer() {
               id="special-offer-email"
               type="email"
               placeholder="Enter your email"
-              className="w-full rounded-full border border-neutral-200 outline-none transition placeholder:text-neutral-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+              className="w-full rounded-full border border-line-control outline-none transition placeholder:text-neutral-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
               style={{
                 fontFamily: fontBase,
                 fontSize: "14px",

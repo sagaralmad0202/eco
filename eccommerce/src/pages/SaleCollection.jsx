@@ -18,7 +18,7 @@ import ChosenByExperts from "../components/collection/ChosenByExperts";
 import QuickViewPanel from "../components/QuickViewPanel";
 import PromoBanner from "../components/search/PromoBanner";
 import RailNotice from "../components/RailNotice";
-import { ShopFilterBar, ShopFilterDrawer } from "../components/shop/ShopFilters";
+import { ShopCategoryDropdown, ShopFilterBar, ShopFilterDrawer } from "../components/shop/ShopFilters";
 import {
   COLLECTION_LABELS,
   EMPTY_SELECTION,
@@ -37,31 +37,33 @@ const font = { fontFamily: "Poppins, 'Poppins Fallback', sans-serif" };
 /** A row of department / category / type pills. */
 function PillRow({ label, items, activeSlug, onSelect }) {
   return (
-    <div role="tablist" aria-label={label} className="hidden-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
-      {items.map((item) => {
-        const active = item.slug === activeSlug;
-        return (
-          <button
-            key={item.slug ?? "all"}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            onClick={() => onSelect(item.slug)}
-            className={`flex shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors ${
-              active
-                ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
-                : "bg-white text-neutral-700 ring-1 ring-inset ring-neutral-300 hover:bg-neutral-50 dark:bg-neutral-900 dark:text-neutral-200 dark:ring-neutral-700 dark:hover:bg-neutral-800"
-            }`}
-            style={font}
-          >
-            {item.name}
-            {item.productCount != null && (
-              <span className={`text-xs tabular-nums ${active ? "opacity-70" : "text-neutral-400"}`}>{item.productCount}</span>
-            )}
-          </button>
-        );
-      })}
-    </div>
+    <nav aria-label={label} className="hidden-scrollbar -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+      <ul className="flex w-max min-w-full list-none gap-2 p-0 sm:w-auto sm:min-w-0 sm:flex-wrap">
+        {items.map((item) => {
+          const active = item.slug === activeSlug;
+          return (
+            <li key={item.slug ?? "all"} className="shrink-0">
+              <button
+                type="button"
+                aria-current={active ? "page" : undefined}
+                onClick={() => onSelect(item.slug)}
+                className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 dark:focus-visible:outline-white ${
+                  active
+                    ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                    : "bg-white text-neutral-700 ring-1 ring-inset ring-neutral-300 hover:bg-neutral-50 dark:bg-neutral-900 dark:text-neutral-200 dark:ring-neutral-700 dark:hover:bg-neutral-800"
+                }`}
+                style={font}
+              >
+                {item.name}
+                {item.productCount != null && (
+                  <span className={`text-xs tabular-nums ${active ? "opacity-70" : "text-fg-tertiary"}`}>{item.productCount}</span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }
 
@@ -83,6 +85,13 @@ export default function SaleCollection() {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState(null);
   const [quickViewOpen, setQuickViewOpen] = useState(false);
+
+  useEffect(() => {
+    if (!params.has("inStock")) return;
+    const next = new URLSearchParams(params);
+    next.delete("inStock");
+    setParams(next, { replace: true });
+  }, [params, setParams]);
 
   useEffect(() => {
     if (categoriesRail.status === "idle") dispatch(fetchCategories());
@@ -120,8 +129,32 @@ export default function SaleCollection() {
   const tree = useMemo(() => categoriesRail.items ?? [], [categoriesRail.items]);
   const path = useMemo(() => (category ? findCategoryPath(tree, category) : []), [tree, category]);
   const [department, cat, type] = path;
-  const categoryNodes = department?.children ?? [];
-  const typeNodes = cat && cat.children?.length > 1 ? cat.children : [];
+  const departmentNavigation = {
+    label: "Departments",
+    items: [{ name: "All", slug: null }, ...tree.map(({ name, slug }) => ({ name, slug }))],
+    activeSlug: department?.slug ?? null,
+  };
+  const categoryItems = useMemo(() => {
+    const optionTree = facets?.categories?.length ? facets.categories : tree;
+    const selectedPath = category ? findCategoryPath(optionTree, category) : [];
+    const selectedNode = selectedPath[selectedPath.length - 1];
+    const nodes = selectedNode
+      ? selectedNode.children ?? []
+      : optionTree.flatMap((node) => node.children ?? []);
+    const options = new Map();
+    for (const node of nodes) {
+      const key = node.name;
+      const option = options.get(key) ?? {
+        key: `${node.slug}:${key}`,
+        name: node.name,
+        slug: node.slug,
+        slugs: [],
+      };
+      option.slugs.push(node.slug);
+      options.set(key, option);
+    }
+    return [...options.values()];
+  }, [tree, facets, category]);
 
   const update = (mutate) => {
     const next = new URLSearchParams(params);
@@ -132,7 +165,7 @@ export default function SaleCollection() {
     update((next) => {
       // A different part of the tree has different sizes and colours, so
       // filters are cleared along with the page.
-      for (const key of ["category", "page", "sizes", "colors", "price", "discount", "inStock"]) next.delete(key);
+      for (const key of ["category", "categories", "page", "sizes", "colors", "minPrice", "maxPrice", "price", "discount"]) next.delete(key);
       if (slug) next.set("category", slug);
     });
   const setSelection = (nextSelection) => setParams(writeSelection(params, nextSelection));
@@ -162,7 +195,7 @@ export default function SaleCollection() {
   const notice = catalogue.status === "succeeded" ? catalogue.notice : null;
   if (notice) title = notice.name;
   const total = notice ? null : pagination?.total ?? facets?.total ?? null;
-  const chips = appliedChips(selection, facets);
+  const chips = appliedChips(selection, facets, categoryItems);
   const sortOptions = (search ? [RELEVANCE, ...SORTS] : SORTS).map((s) => s.label);
   const sortLabel = [...SORTS, RELEVANCE].find((s) => s.id === sort)?.label ?? "Newest";
   const loading = catalogue.status === "loading" || catalogue.status === "idle";
@@ -179,7 +212,7 @@ export default function SaleCollection() {
         <Header />
       </div>
 
-      <div className="container mx-auto flex flex-col gap-y-14 px-4 py-12 sm:px-8 lg:gap-y-20 lg:py-20">
+      <div className="container mx-auto flex flex-col gap-y-14 px-4 pt-8 pb-12 sm:px-8 sm:pt-10 lg:gap-y-20 lg:pt-10 lg:pb-20">
         <div>
           {/* Breadcrumb + heading */}
           <nav aria-label="Breadcrumb" className="text-sm text-neutral-500 dark:text-neutral-400" style={font}>
@@ -228,58 +261,48 @@ export default function SaleCollection() {
             </div>
           )}
 
-          {/* Department -> category -> type */}
-          <div className="mt-10 flex flex-col gap-3">
-            <PillRow
-              label="Department"
-              items={[{ name: "All", slug: null }, ...tree.map(({ name, slug }) => ({ name, slug }))]}
-              activeSlug={department?.slug ?? null}
-              onSelect={goToCategory}
-            />
-            {department && categoryNodes.length > 0 && (
-              <PillRow
-                label={`${department.name} categories`}
-                items={[
-                  { name: `All ${department.name}`, slug: department.slug, productCount: department.productCount },
-                  ...categoryNodes,
-                ]}
-                activeSlug={cat?.slug ?? department.slug}
-                onSelect={goToCategory}
-              />
-            )}
-            {typeNodes.length > 0 && (
-              <PillRow
-                label={`${cat.name} types`}
-                items={[{ name: `All ${cat.name}`, slug: cat.slug, productCount: cat.productCount }, ...typeNodes]}
-                activeSlug={type?.slug ?? cat.slug}
-                onSelect={goToCategory}
-              />
-            )}
-          </div>
+          {/* Department tabs stay visible; the next category level is a dropdown below. */}
+          {tree.length > 0 && (
+            <div className="mt-7">
+              <PillRow {...departmentNavigation} onSelect={goToCategory} />
+            </div>
+          )}
 
           {/* Filters + sort */}
           <div className={`mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-neutral-200 pt-8 dark:border-neutral-800 ${notice ? "hidden" : ""}`}>
             <div className="hidden lg:block">
-              <ShopFilterBar facets={facets} selection={selection} onChange={setSelection} />
+              <ShopFilterBar
+                facets={facets}
+                selection={selection}
+                onChange={setSelection}
+                categoryItems={categoryItems}
+              />
             </div>
-            <button
-              type="button"
-              onClick={() => setMobileFiltersOpen(true)}
-              className="relative flex cursor-pointer items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium ring-2 ring-inset ring-black lg:hidden dark:ring-white"
-              style={font}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-[18px]" aria-hidden="true">
-                <path d="M4 7h10M18 7h2M4 17h2M10 17h10" strokeLinecap="round" />
-                <circle cx="16" cy="7" r="2" />
-                <circle cx="8" cy="17" r="2" />
-              </svg>
-              Filters
-              {selectionCount(selection) > 0 && (
-                <span className="absolute top-0 -right-0.5 flex size-[18px] items-center justify-center rounded-full bg-black text-[10px] font-semibold text-white ring-2 ring-white">
-                  {selectionCount(selection)}
-                </span>
-              )}
-            </button>
+            <div className="flex items-center gap-2 lg:hidden">
+              <ShopCategoryDropdown
+                categoryItems={categoryItems}
+                selection={selection}
+                onChange={setSelection}
+              />
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen(true)}
+                className="relative flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium ring-2 ring-inset ring-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 dark:ring-white dark:focus-visible:outline-white"
+                style={font}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-[18px]" aria-hidden="true">
+                  <path d="M4 7h10M18 7h2M4 17h2M10 17h10" strokeLinecap="round" />
+                  <circle cx="16" cy="7" r="2" />
+                  <circle cx="8" cy="17" r="2" />
+                </svg>
+                Filters
+                {selectionCount(selection, categoryItems) > 0 && (
+                  <span className="absolute top-0 -right-0.5 flex size-[18px] items-center justify-center rounded-full bg-black text-[10px] font-semibold text-white ring-2 ring-white">
+                    {selectionCount(selection, categoryItems)}
+                  </span>
+                )}
+              </button>
+            </div>
             <SortDropdown selected={sortLabel} onChange={setSort} options={sortOptions} />
           </div>
 
@@ -320,9 +343,9 @@ export default function SaleCollection() {
             ) : !loading && catalogue.items.length === 0 ? (
               <EmptyState
                 title="No styles match"
-                body={selectionCount(selection) ? "Try removing a filter to see more." : search ? "Try a different word, or browse by category." : "Nothing here yet. Check back soon."}
+                body={selectionCount(selection, categoryItems) ? "Try removing a filter to see more." : search ? "Try a different word, or browse by category." : "Nothing here yet. Check back soon."}
                 action={
-                  selectionCount(selection) ? (
+                  selectionCount(selection, categoryItems) ? (
                     <button type="button" onClick={() => setSelection(EMPTY_SELECTION)} className="cursor-pointer rounded-full bg-neutral-900 px-6 py-3 text-sm font-medium text-white dark:bg-white dark:text-neutral-900">
                       Clear filters
                     </button>
@@ -353,7 +376,7 @@ export default function SaleCollection() {
         facets={facets}
         selection={selection}
         onChange={setSelection}
-        onClear={() => setSelection(EMPTY_SELECTION)}
+        categoryItems={categoryItems}
       />
 
       <QuickViewPanel isOpen={quickViewOpen} onClose={handleCloseQuickView} product={quickViewProduct} />

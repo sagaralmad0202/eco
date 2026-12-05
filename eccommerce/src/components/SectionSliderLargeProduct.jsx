@@ -7,7 +7,7 @@ import {
   fetchShowcaseProducts,
   selectShowcaseRail,
 } from "../redux/slices/productsSlice";
-import { formatInr } from "../utils/currency";
+import PriceTag from "./product/PriceTag";
 
 const fontBase = 'Poppins, "Poppins Fallback", sans-serif';
 
@@ -43,9 +43,7 @@ function LargeProductCard({ data }) {
             {data.name}
           </Link>
         </h2>
-        <span className="text-base font-semibold text-neutral-900 dark:text-neutral-100 flex-shrink-0">
-          {formatInr(data.price)}
-        </span>
+        <PriceTag className="shrink-0" align="end" price={data.price} originalPrice={data.compareAtPrice} />
       </div>
 
       <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
@@ -64,7 +62,7 @@ function LargeProductCard({ data }) {
           <span className="ml-1 font-medium text-neutral-800 dark:text-neutral-200">
             {data.rating}
           </span>
-          <span className="text-neutral-400 dark:text-neutral-500 ml-1">
+          <span className="text-fg-tertiary ml-1">
             ({data.reviews} {data.reviews === 1 ? "review" : "reviews"})
           </span>
         </div>
@@ -256,7 +254,7 @@ export default function SectionSliderLargeProduct({ className = "" }) {
             }}
           >
             Chosen by experts.{" "}
-            <span className="text-neutral-400">Featured of the week</span>
+            <span className="text-fg-tertiary">Featured of the week</span>
           </h2>
         </div>
         <div className="mt-[16px] flex shrink-0 justify-end sm:ms-2 sm:mt-0">

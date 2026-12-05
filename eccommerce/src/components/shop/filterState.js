@@ -2,7 +2,7 @@
 // bookmarked and survives a reload. These helpers translate between the URL,
 // the API query and the labels shown on screen.
 
-/** Price shortcuts, matching the backend's PRICE_BUCKETS. `max` is exclusive. */
+/** Legacy price shortcuts accepted during the move to an editable price range. */
 export const PRICE_BUCKETS = [
   { id: "under-500", label: "Under ₹500", min: 0, max: 500 },
   { id: "500-1000", label: "₹500 – ₹999", min: 500, max: 1000 },
@@ -32,50 +32,60 @@ const list = (value) => (value ? value.split(",").filter(Boolean) : []);
 /** Filter selection from the URL's search params. */
 export function readSelection(params) {
   const discount = Number(params.get("discount"));
+  const legacyPrice = PRICE_BUCKETS.find((bucket) => bucket.id === params.get("price"));
+  const numberParam = (key) => {
+    const value = params.get(key);
+    return value != null && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+  };
   return {
+    categories: list(params.get("categories")),
     sizes: list(params.get("sizes")),
     colors: list(params.get("colors")),
-    price: PRICE_BUCKETS.some((b) => b.id === params.get("price")) ? params.get("price") : null,
+    minPrice: numberParam("minPrice") ?? (legacyPrice ? legacyPrice.min : null),
+    maxPrice: numberParam("maxPrice") ?? (legacyPrice?.max != null ? legacyPrice.max - 0.01 : null),
     minDiscount: DISCOUNT_STEPS.includes(discount) ? discount : null,
-    inStock: params.get("inStock") === "1",
   };
 }
 
 /** Writes a selection back into search params; page resets to 1. */
 export function writeSelection(params, selection) {
   const next = new URLSearchParams(params);
-  const set = (key, value) => (value ? next.set(key, value) : next.delete(key));
+  const set = (key, value) => (value != null && value !== "" ? next.set(key, value) : next.delete(key));
+  set("categories", selection.categories.join(","));
   set("sizes", selection.sizes.join(","));
   set("colors", selection.colors.join(","));
-  set("price", selection.price);
+  set("minPrice", selection.minPrice);
+  set("maxPrice", selection.maxPrice);
+  next.delete("price");
   set("discount", selection.minDiscount ? String(selection.minDiscount) : "");
-  set("inStock", selection.inStock ? "1" : "");
+  next.delete("inStock");
   next.delete("page");
   return next;
 }
 
-export function selectionCount(s) {
-  return s.sizes.length + s.colors.length + (s.price ? 1 : 0) + (s.minDiscount ? 1 : 0) + (s.inStock ? 1 : 0);
+export function selectionCount(s, categoryItems) {
+  const categories = categoryItems
+    ? categoryItems.filter((item) => (item.slugs ?? [item.slug]).some((slug) => s.categories.includes(slug))).length
+    : s.categories.length;
+  return categories + s.sizes.length + s.colors.length + (s.minPrice != null || s.maxPrice != null ? 1 : 0) + (s.minDiscount ? 1 : 0);
 }
 
-export const EMPTY_SELECTION = { sizes: [], colors: [], price: null, minDiscount: null, inStock: false };
+export const EMPTY_SELECTION = { categories: [], sizes: [], colors: [], minPrice: null, maxPrice: null, minDiscount: null };
 
 /** API query parameters for a selection. */
 export function selectionQuery(s) {
-  const bucket = PRICE_BUCKETS.find((b) => b.id === s.price);
   return {
+    categories: s.categories.length ? s.categories.join(",") : undefined,
     sizes: s.sizes.length ? s.sizes.join(",") : undefined,
     colors: s.colors.length ? s.colors.join(",") : undefined,
-    minPrice: bucket && bucket.min > 0 ? bucket.min : undefined,
-    // The API's maxPrice is inclusive; the bucket's upper bound is not.
-    maxPrice: bucket?.max != null ? bucket.max - 0.01 : undefined,
+    minPrice: s.minPrice ?? undefined,
+    maxPrice: s.maxPrice ?? undefined,
     minDiscount: s.minDiscount ?? undefined,
-    inStock: s.inStock || undefined,
   };
 }
 
 /** One removable chip per applied value, labelled the way the filters show it. */
-export function appliedChips(s, facets) {
+export function appliedChips(s, facets, categoryItems = []) {
   const chips = [];
   const sizeLabel = (key) => {
     for (const group of facets?.sizes ?? []) {
@@ -84,6 +94,22 @@ export function appliedChips(s, facets) {
     }
     return key.split(":").pop();
   };
+  const categorized = new Set();
+  for (const item of categoryItems) {
+    const slugs = item.slugs ?? [item.slug];
+    const selected = slugs.filter((slug) => s.categories.includes(slug));
+    if (!selected.length) continue;
+    selected.forEach((slug) => categorized.add(slug));
+    chips.push({
+      key: `category:${item.key ?? item.slug ?? item.name}`,
+      label: item.name,
+      remove: (x) => ({ ...x, categories: x.categories.filter((slug) => !slugs.includes(slug)) }),
+    });
+  }
+  for (const category of s.categories) {
+    if (categorized.has(category)) continue;
+    chips.push({ key: `category:${category}`, label: category, remove: (x) => ({ ...x, categories: x.categories.filter((v) => v !== category) }) });
+  }
   for (const size of s.sizes) {
     chips.push({ key: `size:${size}`, label: sizeLabel(size), remove: (x) => ({ ...x, sizes: x.sizes.filter((v) => v !== size) }) });
   }
@@ -91,15 +117,14 @@ export function appliedChips(s, facets) {
     const label = facets?.colors?.find((c) => c.id === color)?.label ?? color;
     chips.push({ key: `color:${color}`, label, remove: (x) => ({ ...x, colors: x.colors.filter((v) => v !== color) }) });
   }
-  if (s.price) {
-    const label = PRICE_BUCKETS.find((b) => b.id === s.price)?.label ?? s.price;
-    chips.push({ key: "price", label, remove: (x) => ({ ...x, price: null }) });
+  if (s.minPrice != null || s.maxPrice != null) {
+    const min = s.minPrice ?? 0;
+    const max = s.maxPrice ?? facets?.price?.max;
+    const label = max == null ? `From ₹${min}` : `₹${min.toLocaleString("en-IN")} – ₹${max.toLocaleString("en-IN")}`;
+    chips.push({ key: "price", label, remove: (x) => ({ ...x, minPrice: null, maxPrice: null }) });
   }
   if (s.minDiscount) {
     chips.push({ key: "discount", label: `${s.minDiscount}% off or more`, remove: (x) => ({ ...x, minDiscount: null }) });
-  }
-  if (s.inStock) {
-    chips.push({ key: "stock", label: "In stock", remove: (x) => ({ ...x, inStock: false }) });
   }
   return chips;
 }

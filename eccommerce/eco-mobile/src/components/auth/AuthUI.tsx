@@ -169,7 +169,7 @@ export function AuthField({ label, right, helper, password, outlined, dense, ref
           dense && styles.denseInputShell,
           {
             backgroundColor: outlined ? colors.surface.default : field,
-            borderColor: focused ? colors.border.focus : line,
+            borderColor: focused ? colors.border.focus : colors.border.control,
             borderWidth: focused ? 1.5 : 1,
           },
         ]}
@@ -261,7 +261,7 @@ export function AuthCheckbox({
           styles.checkbox,
           {
             backgroundColor: checked ? action : 'transparent',
-            borderColor: checked ? action : line,
+            borderColor: checked ? action : colors.border.control,
           },
         ]}
       >

@@ -81,7 +81,7 @@ export function AuthInput({
     );
   }, [shakeKey, shakeX]);
 
-  const idleBorder = colors.border.default;
+  const idleBorder = colors.border.control;
   const focusBorder = colors.border.focus;
   const errorBorder = colors.status.danger.text;
 

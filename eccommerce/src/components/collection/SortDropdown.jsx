@@ -86,7 +86,7 @@ export default function SortDropdown({
         <span>{currentSelected}</span>
         {/* Chevron */}
         <svg
-          className={`h-4 w-4 text-neutral-400 transition-transform ${
+          className={`h-4 w-4 text-fg-tertiary transition-transform ${
             isOpen ? "rotate-180" : ""
           }`}
           fill="none"

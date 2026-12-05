@@ -7,6 +7,7 @@ import {
   exchangeOAuthCode,
   clearLoginState,
 } from "../redux/slices/authSlice";
+import { consumeReturnPath, loginPathFor } from "../utils/authRedirect";
 
 /**
  * Seamless OAuth callback handler.
@@ -27,13 +28,13 @@ export default function OAuthCallback() {
 
     if (errorParam) {
       toast.error(errorParam);
-      navigate("/login", { replace: true });
+      navigate(loginPathFor(consumeReturnPath()), { replace: true });
       return;
     }
 
     if (!code) {
       toast.error("Social login did not complete. Please try again.");
-      navigate("/login", { replace: true });
+      navigate(loginPathFor(consumeReturnPath()), { replace: true });
       return;
     }
 
@@ -42,7 +43,7 @@ export default function OAuthCallback() {
       .then(() => {
         toast.success("Logged in successfully! Welcome back.");
         dispatch(clearLoginState());
-        navigate("/", { replace: true });
+        navigate(consumeReturnPath() || "/", { replace: true });
       })
       .catch((err) => {
         console.error("OAuth exchange failed:", err);
@@ -52,7 +53,7 @@ export default function OAuthCallback() {
             : err?.message || "Social login failed. Please try again.";
         toast.error(msg);
         dispatch(clearLoginState());
-        navigate("/login", { replace: true });
+        navigate(loginPathFor(consumeReturnPath()), { replace: true });
       });
   }, [dispatch, searchParams, navigate]);
 

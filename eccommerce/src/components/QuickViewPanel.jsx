@@ -1,16 +1,18 @@
 import { useState, useEffect, useRef, useMemo } from "react";
+import { RETURNS_NOTE, SHIPPING_NOTE } from "../utils/storePolicy";
 import { Transition, TransitionChild } from "@headlessui/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import SizeChartModal from "./product/SizeChartModal";
+import { DEFAULT_APPAREL_SIZE_CHART } from "../utils/defaultSizeChart";
 import { useCart } from "../hooks/useCart";
 import useWishlistToggle from "../hooks/useWishlistToggle";
 import { showAddedToCartToast } from "./cartToast";
 import productsApi from "../services/productsApi";
 import { toCardProduct, swatchStyle, swatchColor, imagesForColor, defaultColorName } from "../utils/productAdapter";
+import PriceTag from "./product/PriceTag";
 import { productImageSources } from "../utils/productImageSources";
-import { formatInr } from "../utils/currency";
 
 function parseVariant(variant) {
   const parts = String(variant.title ?? "").split("/");
@@ -21,6 +23,7 @@ function parseVariant(variant) {
     color: variant.colorName || parts[0]?.trim() || "",
     size: variant.size || (parts.length > 1 ? parts[parts.length - 1].trim() : ""),
     price: variant.price,
+    compareAtPrice: variant.compareAtPrice ?? null,
     stock: variant.stock ?? 0,
     inStock: variant.inStock ?? (variant.stock ?? 0) > 0,
   };
@@ -305,11 +308,15 @@ function QuickViewContent({ product, onClose }) {
   const linkId = view?.id ?? view?.productId ?? view?.slug ?? lookupKey ?? null;
   const productUrl = linkId ? `/products/${linkId}` : null;
 
-  const mainImageSources = productImageSources(galleryImages[0]);
   const galleryImages = imagesForColor(view, selectedColor).filter(Boolean);
+  const mainImageSources = productImageSources(galleryImages[0]);
 
   const price =
     selectedVariant?.price ?? view?.price ?? view?.priceFrom ?? "0.00";
+  // The original price of the size being priced; the card's until sizes load.
+  const originalPrice = selectedVariant
+    ? selectedVariant.compareAtPrice
+    : view?.compareAtPrice;
   const showColors = colorNames.length > 0;
   const showSizes = sizesForColor.length > 0;
 
@@ -502,20 +509,8 @@ function QuickViewContent({ product, onClose }) {
                       </h2>
 
                       {/* Price + Rating + Stock */}
-                      <div className="mt-5 flex flex-wrap items-center justify-start gap-x-4 gap-y-1.5 sm:gap-x-5 rtl:justify-end">
-                        <div
-                          className="flex items-center rounded-lg border-2 border-green-500 py-1 px-2 md:py-1.5 md:px-3 text-lg font-semibold"
-                          style={{
-                            fontFamily:
-                              'Poppins, "Poppins Fallback", sans-serif',
-                          }}
-                        >
-                          <span className="leading-none text-green-500">
-                            {formatInr(price)}
-                          </span>
-                        </div>
-
-                        <div className="h-6 border-s border-neutral-300 dark:border-neutral-700"></div>
+                      <div className="mt-5 space-y-3">
+                        <PriceTag size="md" showDeal price={price} originalPrice={originalPrice} />
 
                         <div className="flex items-center">
                           <div className="flex items-center text-sm font-medium">
@@ -644,14 +639,13 @@ function QuickViewContent({ product, onClose }) {
                                   }}
                                 >
                                   <label>Size</label>
-                                  {view?.sizeChart && <button
+                                  <button
                                     type="button"
                                     onClick={() => setSizeChartOpen(true)}
-                                    className="cursor-pointer text-primary-600 hover:text-primary-500 font-medium focus:outline-none"
-                                    style={{ color: "#0284c7", margin: 0 }}
+                                    className="cursor-pointer font-medium text-neutral-700 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 dark:text-neutral-300 dark:hover:text-white dark:focus-visible:outline-white"
                                   >
-                                    See sizing chart
-                                  </button>}
+                                    Size chart
+                                  </button>
                                 </div>
                                 <div className="mt-2.5 grid grid-cols-5 gap-2 sm:grid-cols-7">
                                   {sizesForColor.map((size) => {
@@ -927,9 +921,7 @@ function QuickViewContent({ product, onClose }) {
                               }}
                             >
                               <p className="m-0">
-                        We offer free shipping on all orders over ₹50.
-                                If you are not satisfied with your purchase, you
-                                can return it within 30 days for a full refund.
+                        {SHIPPING_NOTE} {RETURNS_NOTE}
                               </p>
                             </div>
                           </div>
@@ -1025,11 +1017,13 @@ function QuickViewContent({ product, onClose }) {
       </div>
 
       {/* Size Chart Modal */}
-      {showSizes && view?.sizeChart && (
+      {showSizes && (
         <SizeChartModal
           isOpen={sizeChartOpen}
           onClose={() => setSizeChartOpen(false)}
-          chart={view.sizeChart}
+          chart={view?.sizeChart ?? DEFAULT_APPAREL_SIZE_CHART}
+          productName={view?.name}
+          isGeneric={!view?.sizeChart}
         />
       )}
     </>

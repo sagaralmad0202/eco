@@ -32,7 +32,7 @@ export default function Pagination({ page = 1, totalPages = 1, onChange }) {
 
       {pageList(page, totalPages).map((p) =>
         typeof p === "string" ? (
-          <span key={p} className="px-1 text-neutral-400" aria-hidden="true">…</span>
+          <span key={p} className="px-1 text-fg-tertiary" aria-hidden="true">…</span>
         ) : (
           <button
             key={p}

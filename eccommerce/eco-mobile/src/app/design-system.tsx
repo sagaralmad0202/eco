@@ -36,7 +36,7 @@ const SAMPLES: Record<TypographyVariant, string> = {
   title: 'New arrivals',
   titleSmall: 'Order summary',
   bodyLarge: 'Thoughtfully made pieces, designed to last.',
-  body: 'Free delivery on orders over ₹999 and easy 30-day returns.',
+  body: 'Shipping charges are shown at checkout before you pay.',
   bodySmall: 'Choose your size, then add it to your bag.',
   labelLarge: 'Add to bag',
   label: 'Size guide',
@@ -98,6 +98,7 @@ function colorGroups({ colors: c }: AppTheme): { title: string; swatches: Swatch
         { name: 'border.subtle', value: c.border.subtle },
         { name: 'border.default', value: c.border.default },
         { name: 'border.strong', value: c.border.strong },
+        { name: 'border.control', value: c.border.control },
         { name: 'border.focus', value: c.border.focus },
       ],
     },
@@ -259,7 +260,7 @@ export default function DesignSystemScreen() {
           <View
             style={[
               styles.input,
-              { borderColor: focused ? colors.border.focus : colors.border.default, borderWidth: focused ? 1.5 : 1 },
+              { borderColor: focused ? colors.border.focus : colors.border.control, borderWidth: focused ? 1.5 : 1 },
             ]}>
             <TextInput
               value={email}

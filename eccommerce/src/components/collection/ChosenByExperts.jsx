@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import productsApi from "../../services/productsApi";
 import { toCardProducts } from "../../utils/productAdapter";
 import RailNotice from "../RailNotice";
-import { formatInr } from "../../utils/currency";
+import PriceTag from "../product/PriceTag";
 
 export default function ChosenByExperts() {
   const scrollRef = useRef(null);
@@ -77,7 +77,7 @@ export default function ChosenByExperts() {
           style={{ fontFamily: "Poppins, 'Poppins Fallback', sans-serif" }}
         >
           Chosen by experts.{" "}
-          <span className="font-normal text-neutral-400 dark:text-neutral-500">
+          <span className="font-normal text-fg-tertiary">
             Featured of the week
           </span>
         </h2>
@@ -281,10 +281,10 @@ export default function ChosenByExperts() {
                     </div>
                     <Link
                       to={productUrl}
-                      className="flex items-center justify-center rounded-lg border-2 border-green-500 px-2.5 py-1.5 text-sm font-medium leading-none text-green-500 hover:bg-green-50 dark:hover:bg-green-950/30 transition-colors"
+                      className="ms-3 shrink-0 rounded-md transition-opacity hover:opacity-80"
                       style={{ textDecoration: "none" }}
                     >
-                      {formatInr(product.price)}
+                      <PriceTag align="end" price={product.price} originalPrice={product.compareAtPrice} />
                     </Link>
                   </div>
                 </div>

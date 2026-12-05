@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
 import {
@@ -11,6 +11,7 @@ import {
 import { useSearchParams } from "react-router-dom";
 // The Google button is a full-page navigation: the backend owns the OAuth flow.
 import { oauthStartUrl } from "../services/authApi";
+import { rememberReturnPath, resolveReturnPath } from "../utils/authRedirect";
 
 const POPPINS = { fontFamily: '"Poppins", "Poppins Fallback", sans-serif' };
 
@@ -18,6 +19,9 @@ export default function Login() {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const [searchParams] = useSearchParams();
+  const location = useLocation();
+  // Where the shopper was (checkout, a product, their orders…) before signing in.
+  const returnTo = resolveReturnPath(location, searchParams);
   const { loading, error, success } = useAppSelector(selectLoginState);
 
   const [email, setEmail] = useState("");
@@ -43,9 +47,9 @@ export default function Login() {
     if (success) {
       toast.success("Logged in successfully! Welcome back.");
       dispatch(clearLoginState());
-      navigate("/", { replace: true });
+      navigate(returnTo || "/", { replace: true });
     }
-  }, [success, navigate, dispatch]);
+  }, [success, navigate, dispatch, returnTo]);
 
   // Handle auto-redirect to signup if user is new / login rejected
   useEffect(() => {
@@ -53,11 +57,11 @@ export default function Login() {
       toast.error("Account not found or invalid credentials. Redirecting to Sign Up...");
       const timer = setTimeout(() => {
         dispatch(clearLoginState());
-        navigate("/signup", { state: { email } });
+        navigate("/signup", { state: { email, from: returnTo } });
       }, 1500);
       return () => clearTimeout(timer);
     }
-  }, [error, navigate, dispatch, email]);
+  }, [error, navigate, dispatch, email, returnTo]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -95,7 +99,7 @@ export default function Login() {
                   type="button"
                   onClick={() => {
                     dispatch(clearLoginState());
-                    navigate("/signup", { state: { email } });
+                    navigate("/signup", { state: { email, from: returnTo } });
                   }}
                   className="self-start text-xs font-semibold px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg transition"
                 >
@@ -107,7 +111,7 @@ export default function Login() {
             {/* Social Login Buttons */}
             <div className="signup-social-grid">
               {/* Google */}
-              <a href={oauthStartUrl("google")} className="signup-social-btn" id="login-google-btn">
+              <a href={oauthStartUrl("google")} onClick={() => rememberReturnPath(returnTo)} className="signup-social-btn" id="login-google-btn">
                 <svg
                   className="signup-social-icon"
                   viewBox="0 0 24 24"
@@ -163,7 +167,7 @@ export default function Login() {
                 <input
                   id="login-email"
                   type="email"
-                  className="relative block w-full appearance-none rounded-full px-[calc(--spacing(3.5)-1px)] py-[calc(--spacing(2.5)-1px)] text-base/6 text-zinc-950 placeholder:text-zinc-500 sm:text-sm/6 dark:text-white border border-zinc-950/10 data-hover:border-zinc-950/20 dark:border-white/10 dark:data-hover:border-white/20 bg-transparent dark:bg-white/5 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 data-invalid:border-red-500 data-invalid:data-hover:border-red-500 dark:data-invalid:border-red-500 dark:data-invalid:data-hover:border-red-500 data-disabled:border-zinc-950/20 dark:data-disabled:border-white/15 dark:data-disabled:bg-white/[2.5%] dark:data-hover:data-disabled:border-white/15 dark:[color-scheme:dark] shadow-sm"
+                  className="relative block w-full appearance-none rounded-full px-[calc(--spacing(3.5)-1px)] py-[calc(--spacing(2.5)-1px)] text-base/6 text-zinc-950 placeholder:text-zinc-500 sm:text-sm/6 dark:text-white border border-line-control data-hover:border-neutral-500 dark:data-hover:border-neutral-400 bg-transparent dark:bg-white/5 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 data-invalid:border-red-500 data-invalid:data-hover:border-red-500 dark:data-invalid:border-red-500 dark:data-invalid:data-hover:border-red-500 data-disabled:border-zinc-950/20 dark:data-disabled:border-white/15 dark:data-disabled:bg-white/[2.5%] dark:data-hover:data-disabled:border-white/15 dark:[color-scheme:dark] shadow-sm"
                   placeholder="example@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -184,7 +188,7 @@ export default function Login() {
                   <input
                     id="login-password"
                     type={showPassword ? "text" : "password"}
-                    className="relative block w-full appearance-none rounded-full px-[calc(--spacing(3.5)-1px)] py-[calc(--spacing(2.5)-1px)] text-base/6 text-zinc-950 placeholder:text-zinc-500 sm:text-sm/6 dark:text-white border border-zinc-950/10 data-hover:border-zinc-950/20 dark:border-white/10 dark:data-hover:border-white/20 bg-transparent dark:bg-white/5 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 data-invalid:border-red-500 data-invalid:data-hover:border-red-500 dark:data-invalid:border-red-500 dark:data-invalid:data-hover:border-red-500 data-disabled:border-zinc-950/20 dark:data-disabled:border-white/15 dark:data-disabled:bg-white/[2.5%] dark:data-hover:data-disabled:border-white/15 dark:[color-scheme:dark] shadow-sm"
+                    className="relative block w-full appearance-none rounded-full px-[calc(--spacing(3.5)-1px)] py-[calc(--spacing(2.5)-1px)] text-base/6 text-zinc-950 placeholder:text-zinc-500 sm:text-sm/6 dark:text-white border border-line-control data-hover:border-neutral-500 dark:data-hover:border-neutral-400 bg-transparent dark:bg-white/5 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 data-invalid:border-red-500 data-invalid:data-hover:border-red-500 dark:data-invalid:border-red-500 dark:data-invalid:data-hover:border-red-500 data-disabled:border-zinc-950/20 dark:data-disabled:border-white/15 dark:data-disabled:bg-white/[2.5%] dark:data-hover:data-disabled:border-white/15 dark:[color-scheme:dark] shadow-sm"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
@@ -224,7 +228,7 @@ export default function Login() {
             {/* Sign Up Link */}
             <p className="signup-signin-text">
               New user?{" "}
-              <Link to="/signup" className="signup-signin-link" id="login-signup-link">
+              <Link to="/signup" state={returnTo ? { from: returnTo } : undefined} className="signup-signin-link" id="login-signup-link">
                 Create an account
               </Link>
             </p>

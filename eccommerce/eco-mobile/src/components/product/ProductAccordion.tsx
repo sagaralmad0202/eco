@@ -5,6 +5,7 @@ import { Touchable } from '@/components/ui/touchable';
 import { font, typography } from '@/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemeContext } from '@ant-design/react-native/lib/style';
+import { ORDER_STATUS_NOTE, RETURNS_DETAIL, RETURNS_NOTE, SHIPPING_NOTE } from '@/constants/store-policy';
 
 interface ProductAccordionProps {
   /** The supplier's care instructions, when given. */
@@ -28,22 +29,14 @@ export default function ProductAccordion({ careInstructions }: ProductAccordionP
 
   const sections = [
     {
-      title: 'Shipping & Delivery',
+      title: 'Shipping & delivery',
       icon: 'airplane-outline' as const,
-      content: [
-        '• Standard delivery: 3–5 business days (Free on orders over ₹50)',
-        '• Express delivery: 1–2 business days available at checkout',
-        '• Fully trackable shipping with realtime email and SMS notifications',
-      ],
+      content: [`• ${SHIPPING_NOTE}`, `• ${ORDER_STATUS_NOTE}`],
     },
     {
-      title: 'Returns & Exchanges',
+      title: 'Returns & exchanges',
       icon: 'swap-horizontal-outline' as const,
-      content: [
-        '• 30-day complimentary return policy on all eligible items',
-        '• Items must be unworn, undamaged, and with original tags attached',
-        '• Instant prepaid return label generated directly through your account',
-      ],
+      content: [`• ${RETURNS_NOTE} ${RETURNS_DETAIL}`],
     },
     {
       title: 'Care & Maintenance',

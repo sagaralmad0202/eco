@@ -304,7 +304,7 @@ export default function ShopScreen() {
         </View>
 
         <View style={styles.searchArea}>
-          <View style={[styles.searchFrame, { borderColor: searchFocused ? colors.border.focus : colors.border.default, backgroundColor: colors.surface.default }]}>
+          <View style={[styles.searchFrame, { borderColor: searchFocused ? colors.border.focus : colors.border.control, backgroundColor: colors.surface.default }]}>
             <InputItem
               last clear labelNumber={1.4}
               accessibilityLabel="Search clothing"

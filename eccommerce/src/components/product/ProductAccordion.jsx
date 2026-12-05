@@ -57,11 +57,8 @@ export default function ProductAccordion({ product, selectedColor, selectedVaria
     },
     ...ACCORDION_ITEMS,
   ];
-  // Product details open first: it is what the old section below the photos
-  // showed without a click.
-  const [openItems, setOpenItems] = useState({
-    "Product details": true,
-  });
+  // Start every product page with its detail accordions collapsed.
+  const [openItems, setOpenItems] = useState({});
 
   const toggle = (title) => {
     setOpenItems((prev) => ({

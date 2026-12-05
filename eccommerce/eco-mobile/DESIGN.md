@@ -248,7 +248,7 @@ direct child of `Form.Item`. It reads the item's validation state with `Form.Ite
 
 | State | Border | Background |
 |---|---|---|
-| Rest | 1 pt `border.default` | `surface.default` |
+| Rest | 1 pt `border.control` | `surface.default` |
 | Focused | 1.5 pt `border.focus` | `surface.default` |
 | Error | 1.5 pt `status.danger.solid` | `surface.default` |
 | Disabled | 1 pt `border.default` | `surface.disabled` |

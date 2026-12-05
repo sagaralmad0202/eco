@@ -5,26 +5,29 @@ import { font, typography } from '@/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemeContext } from '@ant-design/react-native/lib/style';
 
+// The same four cards as the web product page (eccommerce/src/components/product/PolicyCards.jsx).
+// Only promises the store actually keeps: amounts come from the cart quote, and there is no
+// returns-policy setting yet (constants/store-policy.ts).
 const TRUST_PERKS = [
   {
     icon: 'cube-outline' as const,
-    title: 'Free Shipping',
-    desc: 'Complimentary delivery on orders over ₹50',
+    title: 'Shipping charges',
+    desc: 'Shown before payment',
   },
   {
     icon: 'refresh-outline' as const,
-    title: '30-Day Free Returns',
-    desc: 'Hassle-free exchanges & returns guaranteed',
+    title: 'Returns & exchanges',
+    desc: 'Contact us about eligibility',
   },
   {
-    icon: 'shield-checkmark-outline' as const,
-    title: 'Authenticity Guarantee',
-    desc: '100% verified genuine brand product',
+    icon: 'receipt-outline' as const,
+    title: 'Order status',
+    desc: 'View updates in My Orders',
   },
   {
-    icon: 'lock-closed-outline' as const,
-    title: 'Secure Checkout',
-    desc: 'Encrypted end-to-end payment protection',
+    icon: 'card-outline' as const,
+    title: 'Payment options',
+    desc: 'Shown at checkout',
   },
 ];
 

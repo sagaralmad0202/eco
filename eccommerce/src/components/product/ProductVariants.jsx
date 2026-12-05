@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
-import { Link } from "react-router-dom";
 import SizeChartModal from "./SizeChartModal";
+import { DEFAULT_APPAREL_SIZE_CHART } from "../../utils/defaultSizeChart";
 import { swatchColor, swatchStyle } from "../../utils/productAdapter";
 
 /**
@@ -82,19 +82,13 @@ export default function ProductVariants({
             <div key={group.system} role="radiogroup" aria-labelledby={labelId}>
               <div className="flex justify-between text-[length:var(--type-base)] font-medium">
                 <p id={labelId}>{group.system === "ALPHA" ? "Size" : group.label}</p>
-                {product?.sizeChart ? (
-                  <button
-                    type="button"
-                    onClick={() => setSizeChartOpen(true)}
-                    className="cursor-pointer font-medium underline underline-offset-4 hover:text-neutral-600 focus-visible:outline-2 focus-visible:outline-offset-4 dark:hover:text-neutral-300"
-                  >
-                    Size chart
-                  </button>
-                ) : (
-                  <Link to="/contact" className="font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4">
-                    Size help
-                  </Link>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setSizeChartOpen(true)}
+                  className="cursor-pointer font-medium underline underline-offset-4 hover:text-neutral-600 focus-visible:outline-2 focus-visible:outline-offset-4 dark:hover:text-neutral-300"
+                >
+                  Size chart
+                </button>
               </div>
               <div className="mt-2.5 grid grid-cols-4 gap-2 sm:grid-cols-6">
                 {values.map(({ label }) => {
@@ -133,13 +127,13 @@ export default function ProductVariants({
           );
         })}
 
-      {product?.sizeChart && (
-        <SizeChartModal
-          isOpen={sizeChartOpen}
-          onClose={() => setSizeChartOpen(false)}
-          chart={product.sizeChart}
-        />
-      )}
+      <SizeChartModal
+        isOpen={sizeChartOpen}
+        onClose={() => setSizeChartOpen(false)}
+        chart={product?.sizeChart ?? DEFAULT_APPAREL_SIZE_CHART}
+        productName={product?.name}
+        isGeneric={!product?.sizeChart}
+      />
     </div>
   );
 }

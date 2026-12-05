@@ -8,6 +8,7 @@ import { palette as p } from './palette';
  * - text.primary / secondary / tertiary: ≥ 4.5:1 on background, canvas, surface and muted.
  * - status.*.text, accent.default, commerce.salePrice: ≥ 4.5:1 on surface and their own tint.
  * - icon.tertiary, commerce.rating, commerce.wishlist: ≥ 3:1 (non-text graphics).
+ * - border.control: ≥ 3:1 on background, canvas, surface and raised (form field outlines).
  *
  * Tokens consumed by Ant Design with alpha suffixes (see `antd.ts`) must stay 6-digit hex.
  */
@@ -69,9 +70,11 @@ export type ColorTokens = {
   border: {
     /** Hairline dividers. */
     subtle: string;
-    /** Cards and inputs at rest. */
+    /** Card outlines at rest. Decorative: never the only visible edge of a control. */
     default: string;
     strong: string;
+    /** Form field outlines, checkbox and radio boxes (WCAG 1.4.11: 3:1 or more). */
+    control: string;
     /** Focused inputs and keyboard focus rings. */
     focus: string;
     inverse: string;
@@ -170,6 +173,7 @@ export const lightColors: ColorTokens = {
     subtle: '#EFEDE8',
     default: p.stone[200],
     strong: p.stone[300],
+    control: p.stone[500], // 3.6:1 on white, 3.4:1 on canvas
     focus: p.stone[950],
     inverse: p.stone[800],
   },
@@ -260,6 +264,7 @@ export const darkColors: ColorTokens = {
     subtle: '#242320',
     default: '#2F2D2B',
     strong: '#464542',
+    control: '#85827D', // 4.6:1 on surface, 4.2:1 on raised
     focus: '#F5F2EE',
     inverse: p.stone[200],
   },

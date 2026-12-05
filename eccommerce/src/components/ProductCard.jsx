@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useCart } from "../hooks/useCart";
 import useWishlistToggle from "../hooks/useWishlistToggle";
 import { showAddedToCartToast } from "./cartToast";
-import { formatInr } from "../utils/currency";
+import PriceTag, { HotDealBadge } from "./product/PriceTag";
 import { swatchStyle, swatchColor, defaultColorName } from "../utils/productAdapter";
 import { productImageSources } from "../utils/productImageSources";
 
@@ -105,7 +105,9 @@ const ProductCard = ({ data, gridMode = false, onQuickView, imagePriority = fals
             alt={data.name || "product"}
           />
         </Link>
-        {data.badge !== false && data.badge !== null && (
+        {data.hotDeal ? (
+          <HotDealBadge className="nc-shadow-lg absolute top-[12px] start-[12px]" />
+        ) : data.badge !== false && data.badge !== null && (
           <div className="nc-shadow-lg rounded-full flex items-center justify-center absolute top-[12px] start-[12px] px-[10px] py-[6px] text-[12px] bg-white dark:bg-neutral-900 text-neutral-700 dark:text-white">
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -284,12 +286,7 @@ const ProductCard = ({ data, gridMode = false, onQuickView, imagePriority = fals
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-1.5 mt-[12px]">
-          <div
-            className="flex items-center justify-center rounded-lg border-2 border-green-500 px-2.5 py-1 text-sm font-semibold text-green-500"
-            style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif' }}
-          >
-            <span className="leading-none">{formatInr(data.price)}</span>
-          </div>
+          <PriceTag price={data.price} originalPrice={data.compareAtPrice} />
           {Number(reviews) > 0 && Number(rating) > 0 ? (
             <div className="flex items-center gap-[4px] text-[13px] text-neutral-500 dark:text-neutral-400">
               <svg

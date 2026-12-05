@@ -6,7 +6,7 @@ import Footer from "../components/layout/Footer";
 import defaultAvatar from "../assets/avatar1.webp";
 import useWishlistToggle from "../hooks/useWishlistToggle";
 import { useCart } from "../hooks/useCart";
-import { formatInr } from "../utils/currency";
+import PriceTag, { HotDealBadge } from "../components/product/PriceTag";
 import { useAppSelector, useAppDispatch } from "../redux/hooks";
 import {
   selectWishlistItems,
@@ -54,12 +54,6 @@ const orderDateFormatter = new Intl.DateTimeFormat("en-IN", {
   day: "2-digit",
   month: "long",
   year: "numeric",
-});
-
-const moneyFormatter = new Intl.NumberFormat("en-IN", {
-  style: "currency",
-  currency: "INR",
-  minimumFractionDigits: 2,
 });
 
 const formatOrderDate = (value) =>
@@ -506,7 +500,7 @@ function GenderDropdown({ value, onChange }) {
           name="gender"
           value={value || ""}
           onChange={onChange}
-          className="block h-11 w-full appearance-none rounded-full border border-neutral-950/10 bg-white px-4 py-2 pr-10 text-left text-neutral-950 shadow-sm outline-none transition hover:border-neutral-950/20 focus:border-transparent focus:ring-2 focus:ring-inset focus:ring-[#3b82f6] dark:border-white/10 dark:bg-neutral-900 dark:text-white cursor-pointer"
+          className="block h-11 w-full appearance-none rounded-full border border-line-control bg-white px-4 py-2 pr-10 text-left text-neutral-950 shadow-sm outline-none transition hover:border-neutral-500 focus:border-transparent focus:ring-2 focus:ring-inset focus:ring-[#3b82f6] dark:bg-neutral-900 dark:text-white cursor-pointer"
           style={fieldTextStyle}
         >
           <option value="" className="dark:bg-neutral-900 text-neutral-500 dark:text-neutral-400 py-1">
@@ -635,11 +629,7 @@ function WishlistProductCard({ product }) {
                     {product.variant || product.desc}
                   </p>
                 </div>
-                <div className="mt-0.5">
-                  <div className="flex items-center justify-center rounded-lg border-2 border-green-500 px-2.5 py-1.5 text-sm font-medium leading-none text-green-500">
-                    {formatInr(totalPrice)}
-                  </div>
-                </div>
+                <PriceTag size="xs" align="end" className="mt-0.5 shrink-0" price={totalPrice} />
               </div>
               <div className="flex flex-1 items-end justify-between text-sm">
                 <p className="text-gray-500 dark:text-neutral-400">
@@ -687,7 +677,9 @@ function WishlistProductCard({ product }) {
         </a>
 
         {/* "New in" badge — top left */}
-        {product.badge !== false && product.badge !== null && (
+        {product.hotDeal ? (
+          <HotDealBadge className="nc-shadow-lg absolute top-[12px] start-[12px]" />
+        ) : product.badge !== false && product.badge !== null && (
           <div className="nc-shadow-lg rounded-full flex items-center justify-center absolute top-[12px] start-[12px] px-[10px] py-[6px] text-[12px] bg-white dark:bg-neutral-900 text-neutral-700 dark:text-white">
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -840,15 +832,10 @@ function WishlistProductCard({ product }) {
         </div>
 
         <div
-          className="flex items-end justify-between"
+          className="flex flex-wrap items-end justify-between gap-x-2 gap-y-1"
           style={{ marginTop: "16px" }}
         >
-          <div
-            className="flex items-center justify-center rounded-lg border-2 border-green-500 px-[8px] py-[4px] text-[14px] font-medium text-green-500"
-            style={{ fontFamily: "Poppins, sans-serif" }}
-          >
-            <span className="leading-none">{formatInr(product.price)}</span>
-          </div>
+          <PriceTag price={product.price} originalPrice={product.compareAtPrice} />
           {Number(product.reviews) > 0 ? (
             <div
               className="flex items-center text-neutral-500 dark:text-neutral-400 text-[14px] leading-none whitespace-nowrap"
@@ -1039,13 +1026,7 @@ function OrdersHistoryPanel() {
                             {item.variantTitle}
                           </p>
                         </div>
-                        <div className="mt-0.5">
-                          <div className="flex items-center rounded-lg border-2 border-green-500 py-1 px-2 md:py-1.5 md:px-2.5 text-sm font-medium text-green-500">
-                            <span className="leading-none">
-                              {moneyFormatter.format(Number(item.lineTotal))}
-                            </span>
-                          </div>
-                        </div>
+                        <PriceTag size="sm" align="end" className="mt-0.5 shrink-0" price={item.lineTotal} />
                       </div>
                     </div>
 
@@ -1357,7 +1338,7 @@ function SettingsPanel({ profile, setProfile }) {
               style={{ color: "#6b7280" }}
               icon={<FieldIcon type="mail" />}
             />
-            <p className="mt-1 text-xs text-neutral-400 dark:text-neutral-500">Email cannot be changed here.</p>
+            <p className="mt-1 text-xs text-fg-tertiary">Email cannot be changed here.</p>
           </div>
           <div>
             <TextInput
@@ -1414,7 +1395,7 @@ function SettingsPanel({ profile, setProfile }) {
               name="aboutYou"
               value={form.aboutYou}
               onChange={handleChange}
-              className="mt-2 w-full resize-none rounded-3xl border border-neutral-950/10 bg-white px-[13px] py-[9px] text-base/6 text-neutral-950 shadow-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-inset focus:ring-[#3b82f6] sm:text-sm/6 dark:border-white/10 dark:bg-white/5 dark:text-white"
+              className="mt-2 w-full resize-none rounded-3xl border border-line-control bg-white px-[13px] py-[9px] text-base/6 text-neutral-950 shadow-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-inset focus:ring-[#3b82f6] sm:text-sm/6 dark:bg-white/5 dark:text-white"
               style={fieldTextStyle}
             />
             {fieldErrors.aboutYou ? <p className="mt-1 text-sm text-red-500">{fieldErrors.aboutYou}</p> : null}

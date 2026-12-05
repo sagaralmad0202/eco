@@ -1,5 +1,6 @@
 import { Navigate, useLocation } from "react-router-dom";
 import { useAppSelector } from "../redux/hooks";
+import { loginPathFor, toPath } from "../utils/authRedirect";
 import {
   selectIsAuthenticated,
   selectIsAuthInitialized,
@@ -56,7 +57,7 @@ export default function ProtectedRoute({ children, fallback }) {
 
   // Once initialization is complete, check if the user is authenticated
   if (!isAuthenticated) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    return <Navigate to={loginPathFor(toPath(location))} state={{ from: location }} replace />;
   }
 
   return children;

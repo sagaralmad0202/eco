@@ -144,6 +144,7 @@ export default function CheckoutScreen() {
     page: tokens.background.canvas,
     card: tokens.surface.default,
     border: tokens.border.default,
+    control: tokens.border.control,
     text: tokens.text.primary,
     muted: tokens.text.secondary,
     field: tokens.surface.muted,
@@ -368,7 +369,7 @@ export default function CheckoutScreen() {
         keyboardType={keyboardType}
         autoCapitalize={key === 'postalCode' || key === 'phone' ? 'none' : 'words'}
         maxLength={key === 'phone' ? 10 : key === 'postalCode' ? 6 : undefined}
-        style={[styles.textInput, { color: colors.text, backgroundColor: colors.field, borderColor: colors.border }]}
+        style={[styles.textInput, { color: colors.text, backgroundColor: colors.field, borderColor: colors.control }]}
       />
     </View>
   );
@@ -430,7 +431,7 @@ export default function CheckoutScreen() {
                     }
                     setSelectedAddressId(address.id);
                   }} activeOpacity={0.82} style={[styles.addressCard, { backgroundColor: colors.card, borderColor: selected ? colors.text : colors.border }]}>
-                    <View style={[styles.radio, { borderColor: selected ? colors.text : colors.border }]}>{selected && <Animated.View entering={RADIO_DOT_ENTERING} style={[styles.radioDot, { backgroundColor: colors.text }]} />}</View>
+                    <View style={[styles.radio, { borderColor: selected ? colors.text : colors.control }]}>{selected && <Animated.View entering={RADIO_DOT_ENTERING} style={[styles.radioDot, { backgroundColor: colors.text }]} />}</View>
                     <View style={styles.addressCopy}>
                       <View style={styles.addressTitleRow}>
                         <Text style={[styles.addressName, { color: colors.text }]}>{address.fullName}</Text>

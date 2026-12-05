@@ -133,10 +133,20 @@ function sizeKey(sizeSystem, size) {
 // Prices
 // ---------------------------------------------------------------------------
 
-/** Whole-percent saving, or null when the MRP is missing or not above price. */
+/**
+ * Whole-percent saving from the original price (MRP), rounded down so a claim
+ * is never overstated. Worked in whole paise so 100 -> 71 is exactly 29%, not
+ * 28.999…%. Null when the MRP is missing, not above the price, or the saving
+ * is under 1%. The web and app use the same rule (src/utils/pricing.js,
+ * eco-mobile/src/constants/pricing.ts).
+ */
 function discountPercent(price, compareAtPrice) {
-  if (compareAtPrice == null || !(compareAtPrice > price) || !(price >= 0)) return null;
-  return Math.floor(((compareAtPrice - price) / compareAtPrice) * 100);
+  if (compareAtPrice == null) return null;
+  const now = Math.round(Number(price) * 100);
+  const was = Math.round(Number(compareAtPrice) * 100);
+  if (!(now >= 0) || !(was > now)) return null;
+  const percent = Math.floor(((was - now) * 100) / was);
+  return percent >= 1 ? percent : null;
 }
 
 // ---------------------------------------------------------------------------

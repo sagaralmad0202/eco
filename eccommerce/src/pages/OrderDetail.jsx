@@ -356,7 +356,7 @@ export default function OrderDetail() {
                         {(order.shippingPhone || order.user?.phone || user?.phone) && (
                           <p>{formatPhone(order.shippingPhone || order.user?.phone || user?.phone)}</p>
                         )}
-                        <p className="text-xs text-neutral-400 dark:text-neutral-500 pt-1">
+                        <p className="text-xs text-fg-tertiary pt-1">
                           Notifications sent on status updates
                         </p>
                       </div>
@@ -379,16 +379,16 @@ export default function OrderDetail() {
 
                     {/* Labels */}
                     <div className="mt-3 grid grid-cols-4 text-xs font-medium">
-                      <span className={`font-semibold ${statusInfo.step >= 1 ? "text-neutral-900 dark:text-neutral-100" : "text-neutral-400"}`}>
+                      <span className={`font-semibold ${statusInfo.step >= 1 ? "text-neutral-900 dark:text-neutral-100" : "text-fg-tertiary"}`}>
                         Order placed
                       </span>
-                      <span className={`text-center ${statusInfo.step >= 2 ? "text-neutral-900 dark:text-neutral-100 font-semibold" : "text-neutral-400"}`}>
+                      <span className={`text-center ${statusInfo.step >= 2 ? "text-neutral-900 dark:text-neutral-100 font-semibold" : "text-fg-tertiary"}`}>
                         Processing
                       </span>
-                      <span className={`text-center ${statusInfo.step >= 3 ? "text-neutral-900 dark:text-neutral-100 font-semibold" : "text-neutral-400"}`}>
+                      <span className={`text-center ${statusInfo.step >= 3 ? "text-neutral-900 dark:text-neutral-100 font-semibold" : "text-fg-tertiary"}`}>
                         Shipped
                       </span>
-                      <span className={`text-right ${statusInfo.step >= 4 ? "text-neutral-900 dark:text-neutral-100 font-semibold" : "text-neutral-400"}`}>
+                      <span className={`text-right ${statusInfo.step >= 4 ? "text-neutral-900 dark:text-neutral-100 font-semibold" : "text-fg-tertiary"}`}>
                         Delivered
                       </span>
                     </div>

@@ -256,7 +256,7 @@ const SectionDiscoverMore = () => {
             }}
           >
             Discover more.{" "}
-            <span className="text-neutral-400 font-normal md:font-semibold">
+            <span className="text-fg-tertiary font-normal md:font-semibold">
               Good things are waiting for you
             </span>
           </h2>

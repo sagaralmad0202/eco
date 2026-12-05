@@ -1,6 +1,6 @@
 import toast from "react-hot-toast";
 import { Link } from "react-router-dom";
-import { formatInr } from "../utils/currency";
+import PriceTag from "./product/PriceTag";
 
 // Defaults are deliberately generic. They used to read "Beige" and "L", which
 // meant a card with no size picker announced a variant the customer never
@@ -37,11 +37,7 @@ export function showAddedToCartToast({ product, quantity = 1, color = "Default",
                   {variantText}
                 </p>
               </div>
-              <div className="mt-0.5">
-                <div className="flex items-center justify-center rounded-lg border-2 border-green-500 px-2.5 py-1.5 text-sm font-medium leading-none text-green-500">
-                  {formatInr(displayPrice)}
-                </div>
-              </div>
+              <PriceTag size="xs" align="end" className="mt-0.5 shrink-0" price={displayPrice} />
             </div>
             <div className="flex flex-1 items-end justify-between text-sm">
               <p className="text-gray-500 dark:text-neutral-400">Qty {quantity}</p>

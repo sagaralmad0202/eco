@@ -12,6 +12,7 @@ import addressApi from "../services/addressApi";
 import orderApi from "../services/orderApi";
 import paymentApi from "../services/paymentApi";
 import { loadRazorpayCheckout } from "../services/razorpayCheckout";
+import PriceTag from "../components/product/PriceTag";
 
 const PENDING_ORDER_KEY = "razorpay_pending_order";
 
@@ -720,7 +721,7 @@ export default function Checkout() {
                             aria-describedby={
                               shippingErrors.phone ? "phone-error" : undefined
                             }
-                            className="block w-full rounded-full border border-neutral-200/80 bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                            className="block w-full rounded-full border border-line-control bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
                           />
                           {shippingErrors.phone ? (
                             <p
@@ -750,7 +751,7 @@ export default function Checkout() {
                             onChange={(e) =>
                               updateShippingField("email", e.target.value)
                             }
-                            className="block w-full rounded-full border border-neutral-200/80 bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                            className="block w-full rounded-full border border-line-control bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
                           />
                         </div>
                       </div>
@@ -760,7 +761,7 @@ export default function Checkout() {
                         <input
                           id="email-offers"
                           type="checkbox"
-                          className="h-5 w-5 rounded border border-neutral-300 bg-white text-neutral-900 focus:ring-neutral-900 accent-neutral-900 cursor-pointer dark:border-neutral-700 dark:bg-neutral-900"
+                          className="h-5 w-5 rounded border border-line-control bg-white text-neutral-900 focus:ring-neutral-900 accent-neutral-900 cursor-pointer dark:bg-neutral-900"
                           defaultChecked
                         />
                         <label
@@ -953,7 +954,7 @@ export default function Checkout() {
                       </div>
 
                       <div className="pt-3 pb-1 flex items-center gap-3">
-                        <span className="text-xs text-neutral-400 dark:text-neutral-500 uppercase tracking-wider font-medium">
+                        <span className="text-xs text-fg-tertiary uppercase tracking-wider font-medium">
                           Or edit recipient details below
                         </span>
                         <div className="flex-1 h-px bg-neutral-200 dark:bg-neutral-700" />
@@ -987,7 +988,7 @@ export default function Checkout() {
                               ? "first-name-error"
                               : undefined
                           }
-                          className="block w-full rounded-full border border-neutral-200/80 bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                          className="block w-full rounded-full border border-line-control bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
                         />
                         {shippingErrors.firstName ? (
                           <p
@@ -1017,7 +1018,7 @@ export default function Checkout() {
                           onChange={(e) =>
                             updateShippingField("lastName", e.target.value)
                           }
-                          className="block w-full rounded-full border border-neutral-200/80 bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                          className="block w-full rounded-full border border-line-control bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
                         />
                       </div>
                     </div>
@@ -1045,7 +1046,7 @@ export default function Checkout() {
                           aria-describedby={
                             shippingErrors.address ? "address-error" : undefined
                           }
-                          className="block w-full rounded-full border border-neutral-200/80 bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                          className="block w-full rounded-full border border-line-control bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
                         />
                         {shippingErrors.address ? (
                           <p
@@ -1075,7 +1076,7 @@ export default function Checkout() {
                           onChange={(e) =>
                             updateShippingField("aptSuite", e.target.value)
                           }
-                          className="block w-full rounded-full border border-neutral-200/80 bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                          className="block w-full rounded-full border border-line-control bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
                         />
                       </div>
                     </div>
@@ -1103,7 +1104,7 @@ export default function Checkout() {
                           aria-describedby={
                             shippingErrors.city ? "city-error" : undefined
                           }
-                          className="block w-full rounded-full border border-neutral-200/80 bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                          className="block w-full rounded-full border border-line-control bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
                         />
                         {shippingErrors.city ? (
                           <p
@@ -1132,7 +1133,7 @@ export default function Checkout() {
                           onChange={(e) =>
                             updateShippingField("country", e.target.value)
                           }
-                          className="block w-full rounded-full border border-neutral-200/80 bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500 appearance-none pr-10"
+                          className="block w-full rounded-full border border-line-control bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500 appearance-none pr-10"
                         >
                           <option value="IN">India</option>
                         </select>
@@ -1143,7 +1144,7 @@ export default function Checkout() {
                             viewBox="0 0 24 24"
                             strokeWidth="1.5"
                             stroke="currentColor"
-                            className="sm:hidden h-5 w-5 text-neutral-400"
+                            className="sm:hidden h-5 w-5 text-fg-tertiary"
                           >
                             <path
                               strokeLinecap="round"
@@ -1152,7 +1153,7 @@ export default function Checkout() {
                             />
                           </svg>
                           <svg
-                            className="hidden sm:block h-5 w-5 text-neutral-400"
+                            className="hidden sm:block h-5 w-5 text-fg-tertiary"
                             viewBox="0 0 20 20"
                             fill="currentColor"
                             aria-hidden="true"
@@ -1192,7 +1193,7 @@ export default function Checkout() {
                               ? "state-error"
                               : undefined
                           }
-                          className="block w-full rounded-full border border-neutral-200/80 bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                          className="block w-full rounded-full border border-line-control bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
                         />
                         {shippingErrors.stateProvince ? (
                           <p
@@ -1232,7 +1233,7 @@ export default function Checkout() {
                               ? "postal-code-error"
                               : undefined
                           }
-                          className="block w-full rounded-full border border-neutral-200/80 bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                          className="block w-full rounded-full border border-line-control bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-500 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:border-blue-500 dark:focus:ring-blue-500"
                         />
                         {shippingErrors.postalCode ? (
                           <p
@@ -1808,7 +1809,7 @@ export default function Checkout() {
                                     newQty - item.quantity,
                                   );
                                 }}
-                                className="form-select rounded-md bg-white px-2 py-1 text-xs outline-1 outline-offset-1 outline-gray-300 focus:outline-2 focus:-outline-offset-2 focus:outline-indigo-600 dark:bg-neutral-800"
+                                className="form-select rounded-md bg-white px-2 py-1 text-xs outline-1 outline-offset-1 outline-line-control focus:outline-2 focus:-outline-offset-2 focus:outline-indigo-600 dark:bg-neutral-800"
                               >
                                 {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
                                   <option key={n} value={n}>
@@ -1816,22 +1817,14 @@ export default function Checkout() {
                                   </option>
                                 ))}
                               </select>
-                              <div className="flex items-center rounded-lg border border-green-500 @md/summary:border-2 py-1 px-2 text-sm font-medium text-green-500">
-                                <span className="leading-none">
-                                  {formatInr(item.price)}
-                                </span>
-                              </div>
+                              <PriceTag size="xs" align="end" price={item.price} originalPrice={item.compareAtPrice} />
                             </div>
                           </div>
 
                           {/* Desktop Price Badge */}
                           <div className="hidden flex-1 justify-end @md/summary:flex">
                             <div className="mt-0.5">
-                              <div className="flex items-center rounded-lg border-2 border-green-500 py-1 px-2 text-sm font-medium text-green-500 h-fit">
-                                <span className="leading-none">
-                                  {formatInr(item.price)}
-                                </span>
-                              </div>
+                              <PriceTag size="xs" align="end" price={item.price} originalPrice={item.compareAtPrice} />
                             </div>
                           </div>
                         </div>
@@ -1917,7 +1910,7 @@ export default function Checkout() {
                         value={couponCode}
                         onChange={(event) => setCouponCode(event.target.value)}
                         disabled={Boolean(activePendingOrder)}
-                        className="relative block w-full appearance-none rounded-full px-4 py-2.5 text-sm text-neutral-900 dark:text-neutral-100 border border-neutral-200/80 bg-white shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 placeholder:text-zinc-500 sm:text-sm/6 dark:focus:border-blue-500 dark:focus:ring-blue-500"
+                        className="relative block w-full appearance-none rounded-full px-4 py-2.5 text-sm text-neutral-900 dark:text-neutral-100 border border-line-control bg-white shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 hover:border-neutral-500 dark:bg-neutral-900 placeholder:text-zinc-500 sm:text-sm/6 dark:focus:border-blue-500 dark:focus:ring-blue-500"
                       />
                       <button
                         type="button"
@@ -1979,7 +1972,7 @@ export default function Checkout() {
                           strokeWidth="2"
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          className="text-neutral-400 group-hover:text-neutral-600 dark:group-hover:text-neutral-300 transition-colors"
+                          className="text-fg-tertiary group-hover:text-neutral-600 dark:group-hover:text-neutral-300 transition-colors"
                         >
                           <circle cx="12" cy="12" r="10" />
                           <path d="M12 16v-4" />
@@ -2010,7 +2003,7 @@ export default function Checkout() {
                           strokeWidth="2"
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          className="text-neutral-400 group-hover:text-neutral-600 dark:group-hover:text-neutral-300 transition-colors"
+                          className="text-fg-tertiary group-hover:text-neutral-600 dark:group-hover:text-neutral-300 transition-colors"
                         >
                           <circle cx="12" cy="12" r="10" />
                           <path d="M12 16v-4" />
@@ -2095,7 +2088,7 @@ export default function Checkout() {
                         <button
                           type="button"
                           onClick={openShippingModal}
-                          className="absolute top-0.5 -left-1 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 transition-colors cursor-pointer bg-transparent border-0 p-0"
+                          className="absolute top-0.5 -left-1 text-fg-tertiary hover:text-neutral-600 dark:hover:text-neutral-200 transition-colors cursor-pointer bg-transparent border-0 p-0"
                           title="Click to view taxes and shipping details"
                           aria-label="View shipping and taxes information"
                         >

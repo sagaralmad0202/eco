@@ -1,46 +1,59 @@
 import { useEffect, useState } from "react";
 import FilterChip from "../collection/FilterChip";
-import { swatchStyle, MULTICOLOUR_SWATCH } from "../../utils/productAdapter";
-import { DISCOUNT_STEPS, PRICE_BUCKETS, selectionCount, toggle } from "./filterState";
+import { DISCOUNT_STEPS, EMPTY_SELECTION, selectionCount, toggle } from "./filterState";
 
-// Filters for the shop grid. Every choice applies straight away and every
-// option shows how many styles it would leave (the backend counts each facet
-// without its own filter, so choosing "M" still shows how many come in "L").
-// Options with nothing to show are left out, unless already chosen.
+// Filter choices stay in a draft until the shopper presses Apply.
 
 const Count = ({ n }) => (
-  <span className="ms-auto ps-3 text-xs tabular-nums text-neutral-400 dark:text-neutral-500">{n}</span>
+  <span className="ms-auto ps-3 text-xs tabular-nums text-fg-tertiary">{n}</span>
 );
+
+function CheckboxOption({ label, checked, onToggle }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onToggle}
+      className="flex min-h-11 w-full cursor-pointer items-center gap-4 rounded-lg px-4 py-2 text-left text-sm transition-colors hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 dark:hover:bg-neutral-800/60 dark:focus-visible:outline-white"
+    >
+      <span
+        aria-hidden="true"
+        className={`flex size-5 shrink-0 items-center justify-center rounded border ${
+          checked ? "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900" : "border-neutral-300 bg-white dark:border-neutral-600 dark:bg-neutral-900"
+        }`}
+      >
+        {checked && (
+          <svg viewBox="0 0 16 16" fill="none" className="size-3" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="m3 8 3 3 7-7" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
+      </span>
+      <span>{label}</span>
+    </button>
+  );
+}
 
 function SizeOptions({ facets, selection, onChange }) {
   if (!facets?.sizes?.length) return <Empty />;
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       {facets.sizes.map((group) => (
         <fieldset key={group.system}>
-          <legend className="mb-2.5 text-xs font-medium uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+          {facets.sizes.length > 1 && <legend className="mb-2 text-xs font-medium uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
             {group.system === "ALPHA" ? "Size" : group.label}
-          </legend>
-          <div className="flex flex-wrap gap-2">
+          </legend>}
+          <div className="flex flex-col gap-1">
             {group.values.map((v) => {
               const checked = selection.sizes.includes(v.value);
               return (
-                <button
+                <CheckboxOption
                   key={v.value}
-                  type="button"
-                  role="checkbox"
-                  aria-checked={checked}
-                  aria-label={`${v.label}, ${v.count} ${v.count === 1 ? "style" : "styles"}`}
-                  onClick={() => onChange({ ...selection, sizes: toggle(selection.sizes, v.value) })}
-                  className={`flex h-9 min-w-12 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors ${
-                    checked
-                      ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
-                      : "ring-1 ring-inset ring-neutral-200 hover:bg-neutral-50 dark:ring-neutral-700 dark:hover:bg-neutral-800"
-                  }`}
-                >
-                  {v.label}
-                  <span className={`text-xs tabular-nums ${checked ? "opacity-70" : "text-neutral-400"}`}>{v.count}</span>
-                </button>
+                  label={v.label}
+                  checked={checked}
+                  onToggle={() => onChange({ ...selection, sizes: toggle(selection.sizes, v.value) })}
+                />
               );
             })}
           </div>
@@ -50,33 +63,48 @@ function SizeOptions({ facets, selection, onChange }) {
   );
 }
 
+function CategoryOptions({ items, selection, onChange }) {
+  if (!items?.length) return <Empty />;
+  return (
+    <div className="flex flex-col gap-1">
+      {items.map((item) => {
+        const slugs = item.slugs ?? [item.slug];
+        const checked = slugs.some((slug) => selection.categories.includes(slug));
+        return (
+          <CheckboxOption
+            key={item.key ?? item.slug}
+            label={item.name}
+            checked={checked}
+            onToggle={() => {
+              const categories = checked
+                ? selection.categories.filter((slug) => !slugs.includes(slug))
+                : [...new Set([...selection.categories, ...slugs])];
+              onChange({ ...selection, categories });
+            }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+function selectedCategoryCount(items = [], selection) {
+  return items.filter((item) => (item.slugs ?? [item.slug]).some((slug) => selection.categories.includes(slug))).length;
+}
+
 function ColourOptions({ facets, selection, onChange }) {
   if (!facets?.colors?.length) return <Empty />;
   return (
-    <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+    <div className="flex flex-col gap-1">
       {facets.colors.map((c) => {
         const checked = selection.colors.includes(c.id);
-        const swatch = c.id === "multicolour" ? MULTICOLOUR_SWATCH : c.hex ?? "#B8B8B8";
         return (
-          <button
+          <CheckboxOption
             key={c.id}
-            type="button"
-            role="checkbox"
-            aria-checked={checked}
-            aria-label={`${c.label}, ${c.count} ${c.count === 1 ? "style" : "styles"}`}
-            onClick={() => onChange({ ...selection, colors: toggle(selection.colors, c.id) })}
-            className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors ${
-              checked ? "bg-neutral-100 font-semibold dark:bg-neutral-800" : "hover:bg-neutral-50 dark:hover:bg-neutral-800/60"
-            }`}
-          >
-            <span
-              aria-hidden="true"
-              className={`size-5 shrink-0 rounded-full ring-1 ring-neutral-900/15 dark:ring-white/20 ${checked ? "ring-2 ring-offset-2 ring-neutral-900 dark:ring-white dark:ring-offset-neutral-900" : ""}`}
-              style={swatchStyle(swatch)}
-            />
-            <span>{c.label}</span>
-            <Count n={c.count} />
-          </button>
+            label={c.label}
+            checked={checked}
+            onToggle={() => onChange({ ...selection, colors: toggle(selection.colors, c.id) })}
+          />
         );
       })}
     </div>
@@ -96,7 +124,7 @@ function RadioList({ items, selected, onSelect }) {
             role="radio"
             aria-checked={checked}
             onClick={() => onSelect(checked ? null : item.id)}
-            className={`flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm transition-colors ${
+            className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 dark:focus-visible:outline-white ${
               checked ? "bg-neutral-100 font-semibold dark:bg-neutral-800" : "hover:bg-neutral-50 dark:hover:bg-neutral-800/60"
             }`}
           >
@@ -117,15 +145,6 @@ function RadioList({ items, selected, onSelect }) {
   );
 }
 
-function priceItems(facets, selection) {
-  const count = (id) => facets?.price?.buckets?.find((b) => b.id === id)?.count ?? 0;
-  return PRICE_BUCKETS.filter((b) => count(b.id) > 0 || selection.price === b.id).map((b) => ({
-    id: b.id,
-    label: b.label,
-    count: count(b.id),
-  }));
-}
-
 function discountItems(facets, selection) {
   const count = (min) => facets?.discounts?.find((d) => d.min === min)?.count ?? 0;
   return DISCOUNT_STEPS.filter((d) => count(d) > 0 || selection.minDiscount === d).map((d) => ({
@@ -135,36 +154,118 @@ function discountItems(facets, selection) {
   }));
 }
 
+function PriceRangeOptions({ facets, selection, onChange }) {
+  const minBound = 0;
+  const maxBound = Math.max(
+    1000,
+    Math.ceil((facets?.price?.max ?? 0) / 500) * 500,
+    Math.ceil(((selection.minPrice ?? 0) + 500) / 500) * 500,
+    Math.ceil((selection.maxPrice ?? 0) / 500) * 500,
+  );
+  const minValue = Math.max(minBound, Math.min(selection.minPrice ?? minBound, maxBound - 1));
+  const maxValue = Math.max(minValue + 1, Math.min(selection.maxPrice ?? maxBound, maxBound));
+  const minPercent = ((minValue - minBound) / (maxBound - minBound)) * 100;
+  const maxPercent = ((maxValue - minBound) / (maxBound - minBound)) * 100;
+  const setRange = (nextMin, nextMax) => onChange({
+    ...selection,
+    minPrice: nextMin <= minBound ? null : nextMin,
+    maxPrice: nextMax >= maxBound ? null : nextMax,
+  });
+
+  return (
+    <div className="px-5 py-6">
+      <h3 className="mb-4 text-base font-medium">Price</h3>
+      <div className="relative my-5 h-1 w-full">
+        <div className="absolute inset-0 rounded-full bg-neutral-200 dark:bg-neutral-700" />
+        <div
+          className="absolute h-full rounded-full bg-sky-300"
+          style={{ left: `${minPercent}%`, width: `${maxPercent - minPercent}%` }}
+        />
+        <input
+          type="range"
+          min={minBound}
+          max={maxBound}
+          value={minValue}
+          aria-label="Minimum price slider"
+          onChange={(event) => setRange(Math.min(Number(event.target.value), maxValue - 1), maxValue)}
+          className="price-range-input"
+          style={{ zIndex: minValue > maxBound - 100 ? 5 : 3 }}
+        />
+        <input
+          type="range"
+          min={minBound}
+          max={maxBound}
+          value={maxValue}
+          aria-label="Maximum price slider"
+          onChange={(event) => setRange(minValue, Math.max(Number(event.target.value), minValue + 1))}
+          className="price-range-input"
+          style={{ zIndex: 4 }}
+        />
+      </div>
+      <div className="mt-5 flex gap-3">
+        <div className="min-w-0 flex-1">
+          <label htmlFor="shop-min-price" className="mb-1.5 block text-sm font-medium text-neutral-700 dark:text-neutral-300">Min price</label>
+          <div className="flex items-center rounded-full bg-neutral-100 px-4 py-2 dark:bg-neutral-800">
+            <span aria-hidden="true">₹</span>
+            <input
+              id="shop-min-price"
+              type="number"
+              min={minBound}
+              max={maxValue - 1}
+              value={minValue}
+              onChange={(event) => {
+                const value = event.target.value === "" ? minBound : Number(event.target.value);
+                setRange(Math.max(minBound, Math.min(value, maxValue - 1)), maxValue);
+              }}
+              className="ml-1 min-w-0 w-full border-0 bg-transparent text-sm outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:focus-visible:ring-white"
+            />
+          </div>
+        </div>
+        <div className="min-w-0 flex-1">
+          <label htmlFor="shop-max-price" className="mb-1.5 block text-sm font-medium text-neutral-700 dark:text-neutral-300">Max price</label>
+          <div className="flex items-center rounded-full bg-neutral-100 px-4 py-2 dark:bg-neutral-800">
+            <span aria-hidden="true">₹</span>
+            <input
+              id="shop-max-price"
+              type="number"
+              min={minValue + 1}
+              max={maxBound}
+              value={maxValue}
+              onChange={(event) => {
+                const value = event.target.value === "" ? maxBound : Number(event.target.value);
+                setRange(minValue, Math.max(minValue + 1, Math.min(value, maxBound)));
+              }}
+              className="ml-1 min-w-0 w-full border-0 bg-transparent text-sm outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:focus-visible:ring-white"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function cloneSelection(selection) {
+  return {
+    ...selection,
+    categories: [...(selection.categories ?? [])],
+    colors: [...(selection.colors ?? [])],
+    sizes: [...(selection.sizes ?? [])],
+  };
+}
+
 function Empty() {
   return <p className="text-sm text-neutral-500 dark:text-neutral-400">Nothing to filter by here yet.</p>;
 }
 
-function StockToggle({ selection, onChange, facets }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={selection.inStock}
-      onClick={() => onChange({ ...selection, inStock: !selection.inStock })}
-      className={`flex h-10 cursor-pointer items-center gap-2.5 rounded-full px-4 text-sm font-medium ring-inset transition-all ${
-        selection.inStock ? "ring-2 ring-black dark:ring-white" : "ring-1 ring-black hover:ring-neutral-400 dark:ring-white"
-      } bg-white text-neutral-700 dark:bg-neutral-900 dark:text-neutral-200`}
-    >
-      <span
-        aria-hidden="true"
-        className={`relative h-5 w-9 rounded-full transition-colors ${selection.inStock ? "bg-neutral-900 dark:bg-white" : "bg-neutral-200 dark:bg-neutral-700"}`}
-      >
-        <span
-          className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-all dark:bg-neutral-900 ${selection.inStock ? "left-[18px]" : "left-0.5"}`}
-        />
-      </span>
-      In stock only
-      {facets && <span className="text-xs tabular-nums text-neutral-400">{facets.inStock}</span>}
-    </button>
-  );
-}
-
 const icons = {
+  categories: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-[18px]" aria-hidden="true">
+      <rect x="4" y="4" width="7" height="7" rx="1.5" />
+      <rect x="13" y="4" width="7" height="7" rx="1.5" />
+      <rect x="4" y="13" width="7" height="7" rx="1.5" />
+      <rect x="13" y="13" width="7" height="7" rx="1.5" />
+    </svg>
+  ),
   size: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-[18px]" aria-hidden="true">
       <path d="M3 7h18M3 12h18M3 17h12" strokeLinecap="round" />
@@ -181,90 +282,168 @@ const icons = {
       <path d="M7 5h10M7 9h10M7 5c4 0 6 1.5 6 4s-2 4-6 4l7 6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   ),
-  discount: (
+  more: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-[18px]" aria-hidden="true">
-      <path d="M19 5 5 19" strokeLinecap="round" />
-      <circle cx="7" cy="7" r="2.5" />
-      <circle cx="17" cy="17" r="2.5" />
+      <path d="M4 6h16M7 12h10m-7 6h4" strokeLinecap="round" />
     </svg>
   ),
 };
 
-/** Desktop: one popover per filter, plus the in-stock switch. */
-export function ShopFilterBar({ facets, selection, onChange }) {
+function AppliedDropdown({ icon, label, count, isOpen, onToggle, onClose, onCancel, onApply, children }) {
+  return (
+    <FilterChip icon={icon} label={label} count={count} isOpen={isOpen} onToggle={onToggle} onClose={onClose}>
+      <div className="flex max-h-[34rem] w-96 max-w-[calc(100vw-2rem)] flex-col overflow-hidden">
+        <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+        <div className="flex shrink-0 items-center justify-between rounded-b-2xl bg-neutral-50 p-5 dark:border-t dark:border-neutral-800 dark:bg-neutral-900">
+          <button type="button" onClick={onCancel} className="-mx-3 cursor-pointer rounded-full px-4 py-2 text-sm font-medium hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 dark:hover:bg-neutral-800 dark:focus-visible:outline-white">
+            Cancel
+          </button>
+          <button type="button" onClick={onApply} className="cursor-pointer rounded-full bg-neutral-900 px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200 dark:focus-visible:outline-white">
+            Apply
+          </button>
+        </div>
+      </div>
+    </FilterChip>
+  );
+}
+
+/** Desktop filters use the same staged dropdown pattern as the home catalogue. */
+export function ShopFilterBar({ facets, selection, onChange, categoryItems = [] }) {
   const [open, setOpen] = useState(null);
-  const toggleOpen = (id) => setOpen((current) => (current === id ? null : id));
+  const [draft, setDraft] = useState(() => cloneSelection(selection));
   const close = () => setOpen(null);
+  const toggleOpen = (id) => {
+    if (open === id) {
+      close();
+      return;
+    }
+    setDraft(cloneSelection(selection));
+    setOpen(id);
+  };
+  const apply = () => {
+    onChange(cloneSelection(draft));
+    close();
+  };
+  const cancel = () => {
+    setDraft(cloneSelection(selection));
+    close();
+  };
 
   const panels = [
-    {
-      id: "size",
-      label: "Size",
-      count: selection.sizes.length,
-      width: "w-[22rem]",
-      body: <SizeOptions facets={facets} selection={selection} onChange={onChange} />,
-    },
+    ...(categoryItems.length
+      ? [{
+          id: "categories",
+          label: "Categories",
+          count: selectedCategoryCount(categoryItems, selection),
+          icon: icons.categories,
+          content: <div className="space-y-1 px-5 py-5">
+            <CategoryOptions items={categoryItems} selection={draft} onChange={setDraft} />
+          </div>,
+        }]
+      : []),
     {
       id: "colour",
-      label: "Colour",
+      label: "Colors",
       count: selection.colors.length,
-      width: "w-[26rem]",
-      body: <ColourOptions facets={facets} selection={selection} onChange={onChange} />,
+      icon: icons.colour,
+      content: <div className="space-y-1 px-5 py-5"><ColourOptions facets={facets} selection={draft} onChange={setDraft} /></div>,
+    },
+    {
+      id: "size",
+      label: "Sizes",
+      count: selection.sizes.length,
+      icon: icons.size,
+      content: <div className="space-y-1 px-5 py-5"><SizeOptions facets={facets} selection={draft} onChange={setDraft} /></div>,
     },
     {
       id: "price",
       label: "Price",
-      count: selection.price ? 1 : 0,
-      width: "w-72",
-      body: (
-        <RadioList
-          items={priceItems(facets, selection)}
-          selected={selection.price}
-          onSelect={(price) => onChange({ ...selection, price })}
-        />
-      ),
+      count: selection.minPrice != null || selection.maxPrice != null ? 1 : 0,
+      icon: icons.price,
+      content: <PriceRangeOptions facets={facets} selection={draft} onChange={setDraft} />,
     },
   ];
-  if (discountItems(facets, selection).length) {
+  const discounts = discountItems(facets, selection);
+  if (discounts.length > 0) {
     panels.push({
-      id: "discount",
-      label: "Discount",
+      id: "more",
+      label: "More filters",
       count: selection.minDiscount ? 1 : 0,
-      width: "w-72",
-      body: (
+      icon: icons.more,
+      content: <section className="px-5 py-5">
+        <h3 className="mb-2 text-sm font-semibold">Discount</h3>
         <RadioList
-          items={discountItems(facets, selection)}
-          selected={selection.minDiscount}
-          onSelect={(minDiscount) => onChange({ ...selection, minDiscount })}
+          items={discountItems(facets, draft)}
+          selected={draft.minDiscount}
+          onSelect={(minDiscount) => setDraft({ ...draft, minDiscount })}
         />
-      ),
+      </section>,
     });
   }
 
   return (
     <div className="flex flex-wrap items-center gap-3">
       {panels.map((panel) => (
-        <FilterChip
+        <AppliedDropdown
           key={panel.id}
-          icon={icons[panel.id]}
+          icon={panel.icon}
           label={panel.label}
           count={panel.count}
           isOpen={open === panel.id}
           onToggle={() => toggleOpen(panel.id)}
           onClose={close}
+          onCancel={cancel}
+          onApply={apply}
         >
-          <div className={`${panel.width} max-h-[26rem] overflow-y-auto p-5`}>{panel.body}</div>
-        </FilterChip>
+          {panel.content}
+        </AppliedDropdown>
       ))}
-      <StockToggle selection={selection} onChange={onChange} facets={facets} />
     </div>
   );
 }
 
-/** Mobile: every filter in one sheet. Choices apply as they are made. */
-export function ShopFilterDrawer({ open, onClose, facets, selection, onChange, onClear }) {
+/** Mobile category filter follows the same draft, Cancel, Apply behavior. */
+export function ShopCategoryDropdown({ categoryItems = [], selection, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(() => cloneSelection(selection));
+  if (!categoryItems.length) return null;
+  const openDropdown = () => {
+    setDraft(cloneSelection(selection));
+    setOpen(true);
+  };
+  const close = () => setOpen(false);
+  const apply = () => {
+    onChange(cloneSelection(draft));
+    close();
+  };
+  const cancel = () => {
+    setDraft(cloneSelection(selection));
+    close();
+  };
+  return (
+    <AppliedDropdown
+      icon={icons.categories}
+      label="Categories"
+      count={selectedCategoryCount(categoryItems, selection)}
+      isOpen={open}
+      onToggle={() => (open ? close() : openDropdown())}
+      onClose={close}
+      onCancel={cancel}
+      onApply={apply}
+    >
+      <div className="space-y-1 px-5 py-5">
+        <CategoryOptions items={categoryItems} selection={draft} onChange={setDraft} />
+      </div>
+    </AppliedDropdown>
+  );
+}
+
+/** Mobile: product-filter changes remain a draft until Show products is pressed. */
+export function ShopFilterDrawer({ open, onClose, facets, selection, onChange, categoryItems = [] }) {
+  const [draft, setDraft] = useState(() => cloneSelection(selection));
   useEffect(() => {
     if (!open) return undefined;
+    setDraft(cloneSelection(selection));
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (e) => e.key === "Escape" && onClose();
@@ -273,12 +452,16 @@ export function ShopFilterDrawer({ open, onClose, facets, selection, onChange, o
       document.body.style.overflow = previous;
       document.removeEventListener("keydown", onKey);
     };
-  }, [open, onClose]);
+  }, [open, onClose, selection]);
 
   if (!open) return null;
   const total = facets?.total;
-  const prices = priceItems(facets, selection);
-  const discounts = discountItems(facets, selection);
+  const discounts = discountItems(facets, draft);
+  const clearDraft = () => setDraft(cloneSelection(EMPTY_SELECTION));
+  const applyDraft = () => {
+    onChange(cloneSelection(draft));
+    onClose();
+  };
 
   return (
     <div className="fixed inset-0 z-[60] flex flex-col justify-end lg:hidden">
@@ -301,37 +484,35 @@ export function ShopFilterDrawer({ open, onClose, facets, selection, onChange, o
         <div className="flex-1 space-y-8 overflow-y-auto px-5 py-6">
           <section>
             <h3 className="mb-3 font-semibold">Size</h3>
-            <SizeOptions facets={facets} selection={selection} onChange={onChange} />
+            <SizeOptions facets={facets} selection={draft} onChange={setDraft} />
           </section>
           <section>
-            <h3 className="mb-3 font-semibold">Colour</h3>
-            <ColourOptions facets={facets} selection={selection} onChange={onChange} />
+            <h3 className="mb-3 font-semibold">Colors</h3>
+            <ColourOptions facets={facets} selection={draft} onChange={setDraft} />
           </section>
           <section>
-            <h3 className="mb-3 font-semibold">Price</h3>
-            <RadioList items={prices} selected={selection.price} onSelect={(price) => onChange({ ...selection, price })} />
+            <PriceRangeOptions facets={facets} selection={draft} onChange={setDraft} />
           </section>
           {discounts.length > 0 && (
             <section>
               <h3 className="mb-3 font-semibold">Discount</h3>
-              <RadioList items={discounts} selected={selection.minDiscount} onSelect={(minDiscount) => onChange({ ...selection, minDiscount })} />
+              <RadioList items={discounts} selected={draft.minDiscount} onSelect={(minDiscount) => setDraft({ ...draft, minDiscount })} />
             </section>
           )}
-          <StockToggle selection={selection} onChange={onChange} facets={facets} />
         </div>
 
         <div className="flex gap-3 border-t border-neutral-200 px-5 py-4 dark:border-neutral-800">
           <button
             type="button"
-            onClick={onClear}
-            disabled={selectionCount(selection) === 0}
+            onClick={clearDraft}
+            disabled={selectionCount(draft, categoryItems) === 0}
             className="cursor-pointer rounded-full px-5 py-3 text-sm font-medium ring-1 ring-neutral-300 disabled:cursor-not-allowed disabled:opacity-40 dark:ring-neutral-700"
           >
             Clear all
           </button>
           <button
             type="button"
-            onClick={onClose}
+            onClick={applyDraft}
             className="flex-1 cursor-pointer rounded-full bg-neutral-900 px-5 py-3 text-sm font-medium text-white dark:bg-white dark:text-neutral-900"
           >
             {total == null ? "Show products" : `Show ${total} ${total === 1 ? "product" : "products"}`}

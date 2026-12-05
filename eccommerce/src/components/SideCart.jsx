@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import { useCart } from "../hooks/useCart";
 import { removeCartItem, updateCartItem } from "../redux/slices/cartSlice";
 import { formatInr } from "../utils/currency";
+import PriceTag from "./product/PriceTag";
 
 export default function SideCart({ isOpen, onClose }) {
   const navigate = useNavigate();
@@ -290,26 +291,7 @@ export default function SideCart({ isOpen, onClose }) {
                             </div>
                           </div>
 
-                          {/* Price badge */}
-                          <div
-                            className="flex items-center flex-shrink-0 rounded-lg font-medium"
-                            style={{
-                              border: "2px solid #22c55e",
-                              padding: "4px 8px",
-                            }}
-                          >
-                            <span
-                              style={{
-                                fontSize: "14px",
-                                lineHeight: 1,
-                                color: "#22c55e",
-                                fontFamily: "Poppins, 'Poppins Fallback'",
-                                display: "inline-block",
-                              }}
-                            >
-                              {formatInr(item.price)}
-                            </span>
-                          </div>
+                          <PriceTag size="xs" align="end" className="shrink-0" price={item.price} originalPrice={item.compareAtPrice} />
                         </div>
 
                         {/* Bottom row */}
@@ -382,7 +364,7 @@ export default function SideCart({ isOpen, onClose }) {
                               </svg>
                             ) : (
                               <svg
-                                className="pointer-events-none absolute text-neutral-400"
+                                className="pointer-events-none absolute text-fg-tertiary"
                                 style={{
                                   right: "8px",
                                   top: "50%",

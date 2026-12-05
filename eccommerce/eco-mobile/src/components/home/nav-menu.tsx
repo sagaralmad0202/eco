@@ -311,9 +311,6 @@ export function NavMenu({ visible, onClose, departments, isAuthenticated, user, 
           ) : null}
 
           <View style={styles.footer}>
-            <Text variant="caption" tone="tertiary">
-              Free returns within 30 days
-            </Text>
             {version ? (
               <Text variant="caption" tone="tertiary">
                 Version {version}

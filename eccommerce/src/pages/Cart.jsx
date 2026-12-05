@@ -7,6 +7,7 @@ import { useCart } from "../hooks/useCart";
 import { removeCartItem } from "../redux/slices/cartSlice";
 import TaxesShippingModal from "../components/TaxesShippingModal";
 import { formatInr } from "../utils/currency";
+import PriceTag from "../components/product/PriceTag";
 
 export default function Cart() {
   const navigate = useNavigate();
@@ -15,6 +16,11 @@ export default function Cart() {
     updateQuantity: ctxUpdateQuantity,
     removeFromCart,
     subtotal,
+    shippingFeeString,
+    taxString,
+    totalString,
+    discountString,
+    offer,
     flushPendingUpdates,
   } = useCart();
 
@@ -68,9 +74,13 @@ export default function Cart() {
   };
 
   const subtotalNum = Number(subtotal || 0);
-  const shippingEstimate = cartItems.length > 0 ? 5.0 : 0;
-  const taxEstimate = cartItems.length > 0 ? (subtotalNum * 0.1) : 0;
-  const orderTotal = subtotalNum + shippingEstimate + taxEstimate;
+  // Shipping, tax, any automatic offer and the total come from the server's
+  // quote: the same numbers checkout charges (backend/src/utils/checkoutTotals.js).
+  // Never re-derive them here, or the bag and checkout show different totals.
+  const shippingEstimate = Number(shippingFeeString || 0);
+  const taxEstimate = Number(taxString || 0);
+  const discountAmount = Number(discountString || 0);
+  const orderTotal = Number(totalString || 0);
 
   return (
     <div className="nc-CartPage">
@@ -81,7 +91,7 @@ export default function Cart() {
       <main className="container px-4 sm:px-8 py-16 lg:pt-20 lg:pb-28">
         {/* Page heading + breadcrumb */}
         <div className="mb-12 sm:mb-16 text-left">
-          <h2 className="block text-2xl font-semibold sm:text-3xl lg:text-4xl" style={{ color: "#111111", fontFamily: 'Poppins, "Poppins Fallback", sans-serif' }}>Shopping Cart</h2>
+          <h2 className="block text-2xl font-semibold sm:text-3xl lg:text-4xl" style={{ color: "var(--text-main)", fontFamily: 'Poppins, "Poppins Fallback", sans-serif' }}>Shopping Cart</h2>
 
           {/* Breadcrumb */}
           <nav
@@ -208,7 +218,7 @@ export default function Cart() {
                                 const newQty = parseInt(e.target.value, 10);
                                 updateQuantity(item.id, newQty - item.quantity);
                               }}
-                              className="form-select rounded-md bg-white px-2 py-1 text-xs outline-1 outline-offset-1 outline-gray-300 focus:outline-2 focus:-outline-offset-2 focus:outline-indigo-600 dark:bg-neutral-800"
+                              className="form-select rounded-md bg-white px-2 py-1 text-xs outline-1 outline-offset-1 outline-line-control focus:outline-2 focus:-outline-offset-2 focus:outline-indigo-600 dark:bg-neutral-800"
                             >
                               {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
                                 <option key={n} value={n}>
@@ -216,9 +226,7 @@ export default function Cart() {
                                 </option>
                               ))}
                             </select>
-                            <div className="flex items-center rounded-lg border-2 border-green-500 py-1 px-2 text-sm font-medium text-green-500">
-                              <span className="leading-none">{formatInr(item.price)}</span>
-                            </div>
+                            <PriceTag size="xs" align="end" price={item.price} originalPrice={item.compareAtPrice} />
                           </div>
                         </div>
 
@@ -253,9 +261,7 @@ export default function Cart() {
                         {/* Price badge - desktop */}
                         <div className="hidden flex-1 justify-end sm:flex">
                           <div className="mt-0.5">
-                            <div className="flex items-center rounded-lg border-2 border-green-500 py-1 px-2 md:py-1.5 md:px-2.5 text-sm font-medium text-green-500">
-                              <span className="leading-none">{formatInr(item.price)}</span>
-                            </div>
+                            <PriceTag size="sm" align="end" price={item.price} originalPrice={item.compareAtPrice} />
                           </div>
                         </div>
                       </div>
@@ -302,7 +308,7 @@ export default function Cart() {
             <div className="sticky top-28 cart-summary-box">
               <h3
                 className="text-lg font-semibold"
-                style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "18px", color: "#111827", margin: 0 }}
+                style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "18px", color: "var(--text-main)", margin: 0 }}
               >
                 Order Summary
               </h3>
@@ -311,9 +317,19 @@ export default function Cart() {
                 <>
                   <div className="mt-7 divide-y divide-neutral-200/70 dark:divide-neutral-700/80">
                     <div className="flex justify-between pb-4">
-                      <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", color: "#6b7280" }}>Subtotal</span>
-                      <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", fontWeight: 600, color: "#111827" }}>{formatInr(subtotalNum)}</span>
+                      <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", color: "var(--text-secondary)" }}>Subtotal</span>
+                      <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", fontWeight: 600, color: "var(--text-main)" }}>{formatInr(subtotalNum)}</span>
                     </div>
+                    {discountAmount > 0 ? (
+                      <div className="flex justify-between py-4">
+                        <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", color: "var(--text-secondary)" }}>
+                          Offer applied{offer?.code ? ` (${offer.code})` : ""}
+                        </span>
+                        <span className="text-green-700 dark:text-green-400" style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", fontWeight: 600 }}>
+                          −{formatInr(discountAmount)}
+                        </span>
+                      </div>
+                    ) : null}
                     <div className="flex justify-between py-4 items-center">
                       <button
                         type="button"
@@ -321,7 +337,7 @@ export default function Cart() {
                         className="group flex items-center gap-1.5 text-left cursor-pointer bg-transparent border-0 p-0"
                         title="Click to view shipping rates & delivery policy"
                       >
-                        <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", color: "#6b7280" }} className="group-hover:text-neutral-900 dark:group-hover:text-neutral-200 transition-colors underline-offset-2 hover:underline">
+                        <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", color: "var(--text-secondary)" }} className="group-hover:text-neutral-900 dark:group-hover:text-neutral-200 transition-colors underline-offset-2 hover:underline">
                           Shipping estimate
                         </span>
                         <svg
@@ -334,14 +350,14 @@ export default function Cart() {
                           strokeWidth="2"
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          className="text-neutral-400 group-hover:text-neutral-600 dark:group-hover:text-neutral-300 transition-colors"
+                          className="text-fg-tertiary group-hover:text-neutral-600 dark:group-hover:text-neutral-300 transition-colors"
                         >
                           <circle cx="12" cy="12" r="10" />
                           <path d="M12 16v-4" />
                           <path d="M12 8h.01" />
                         </svg>
                       </button>
-                      <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", fontWeight: 600, color: "#111827" }}>{formatInr(shippingEstimate)}</span>
+                      <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", fontWeight: 600, color: "var(--text-main)" }}>{formatInr(shippingEstimate)}</span>
                     </div>
                     <div className="flex justify-between py-4 items-center">
                       <button
@@ -350,7 +366,7 @@ export default function Cart() {
                         className="group flex items-center gap-1.5 text-left cursor-pointer bg-transparent border-0 p-0"
                         title="Click to view tax estimate & invoicing details"
                       >
-                        <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", color: "#6b7280" }} className="group-hover:text-neutral-900 dark:group-hover:text-neutral-200 transition-colors underline-offset-2 hover:underline">
+                        <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", color: "var(--text-secondary)" }} className="group-hover:text-neutral-900 dark:group-hover:text-neutral-200 transition-colors underline-offset-2 hover:underline">
                           Tax estimate
                         </span>
                         <svg
@@ -363,20 +379,20 @@ export default function Cart() {
                           strokeWidth="2"
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          className="text-neutral-400 group-hover:text-neutral-600 dark:group-hover:text-neutral-300 transition-colors"
+                          className="text-fg-tertiary group-hover:text-neutral-600 dark:group-hover:text-neutral-300 transition-colors"
                         >
                           <circle cx="12" cy="12" r="10" />
                           <path d="M12 16v-4" />
                           <path d="M12 8h.01" />
                         </svg>
                       </button>
-                      <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", fontWeight: 600, color: "#111827" }}>{formatInr(taxEstimate)}</span>
+                      <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", fontWeight: 600, color: "var(--text-main)" }}>{formatInr(taxEstimate)}</span>
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between border-t border-neutral-200 dark:border-neutral-700 pt-4">
-                    <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "16px", fontWeight: 600, color: "#111827" }}>Order total</span>
-                    <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "16px", fontWeight: 600, color: "#111827" }}>{formatInr(orderTotal)}</span>
+                    <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "16px", fontWeight: 600, color: "var(--text-main)" }}>Order total</span>
+                    <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "16px", fontWeight: 600, color: "var(--text-main)" }}>{formatInr(orderTotal)}</span>
                   </div>
 
                   <button
@@ -422,7 +438,7 @@ export default function Cart() {
                       <button
                         type="button"
                         onClick={openShippingModal}
-                        className="absolute top-0.5 -left-1 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 transition-colors cursor-pointer bg-transparent border-0 p-0"
+                        className="absolute top-0.5 -left-1 text-fg-tertiary hover:text-neutral-600 dark:hover:text-neutral-200 transition-colors cursor-pointer bg-transparent border-0 p-0"
                         title="Click to view taxes and shipping details"
                         aria-label="View shipping and taxes information"
                       >

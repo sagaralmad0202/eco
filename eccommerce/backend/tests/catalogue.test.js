@@ -107,6 +107,11 @@ describe("sizes", () => {
 describe("discounts", () => {
   it("uses the same variant's MRP and ignores invalid comparisons", () => {
     expect(discountPercent(700, 1000)).toBe(30);
+    // Exact in paise: 0.29 * 100 is 28.999… in floating point.
+    expect(discountPercent(71, 100)).toBe(29);
+    expect(discountPercent(649, 1299)).toBe(50);
+    // A saving under 1% is no saving to advertise.
+    expect(discountPercent(995, 1000)).toBeNull();
     expect(discountPercent(1000, 1000)).toBeNull();
     expect(discountPercent(1000, null)).toBeNull();
     expect(discountPercent(1200, 1000)).toBeNull();

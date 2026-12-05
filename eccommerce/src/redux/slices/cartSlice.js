@@ -48,6 +48,8 @@ function toUiItem(item) {
     quantity: item.quantity,
     price: Number(item.variant.price),
     priceString: item.variant.price,
+    // The MRP, so bag lines show the same price block as the product page.
+    compareAtPrice: item.variant.compareAtPrice ?? null,
     lineTotal: item.lineTotal,
 
     // Surfaced so the drawer can grey a line out and explain, rather than
@@ -59,8 +61,13 @@ function toUiItem(item) {
 }
 
 function recalculateTotals(state) {
-  // An estimate while a change is in flight; the server's next quote brings
-  // the automatic offer back with exact totals.
+  // An estimate while a change is in flight, using the rates from the server's
+  // last quote (one shipping charge per order, tax as a share of the goods).
+  // The next quote brings back exact totals and the automatic offer. Never use
+  // fixed rates here, or the bag shows a total that checkout does not charge.
+  const lastGoods = (Number(state.subtotal) || 0) - (Number(state.discount) || 0);
+  const lastTaxRate = lastGoods > 0 ? (Number(state.tax) || 0) / lastGoods : 0;
+  const lastShipping = Number(state.shippingFee) || 0;
   state.discount = "0.00";
   state.offer = null;
   if (!state.items || state.items.length === 0) {
@@ -79,8 +86,8 @@ function recalculateTotals(state) {
     (sum, item) => sum + (item.quantity || 1),
     0,
   );
-  const shippingNum = subtotalNum > 0 ? 5.0 : 0;
-  const taxNum = Number((subtotalNum * 0.1).toFixed(2));
+  const shippingNum = subtotalNum > 0 ? lastShipping : 0;
+  const taxNum = Number((subtotalNum * lastTaxRate).toFixed(2));
   state.totalQuantity = totalQty;
   state.subtotal = subtotalNum.toFixed(2);
   state.shippingFee = shippingNum.toFixed(2);

@@ -438,7 +438,7 @@ export default function HomeScreen() {
               </View>
 
               <View style={styles.specialInputRow}>
-                <View style={[styles.specialInput, { backgroundColor: colors.surface.default, borderColor: emailFocused ? colors.border.focus : colors.border.default }]}>
+                <View style={[styles.specialInput, { backgroundColor: colors.surface.default, borderColor: emailFocused ? colors.border.focus : colors.border.control }]}>
                   <AntInputItem
                     last
                     clear

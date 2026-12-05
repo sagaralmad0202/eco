@@ -8,12 +8,19 @@ import {
   toggleWishlistItem,
 } from "../redux/slices/wishlistSlice";
 import productsApi from "../services/productsApi";
+import { useLocation, useNavigate } from "react-router-dom";
+import { selectIsAuthenticated, selectIsAuthInitialized } from "../redux/slices/authSlice";
+import { loginPathFor, toPath } from "../utils/authRedirect";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export default function useWishlistToggle(product) {
   const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const isAuthenticated = useAppSelector(selectIsAuthenticated);
+  const isAuthInitialized = useAppSelector(selectIsAuthInitialized);
   const [isResolving, setIsResolving] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const isUpdatingRef = useRef(false);
@@ -67,6 +74,14 @@ export default function useWishlistToggle(product) {
   const toggle = useCallback(async () => {
     // Prevent duplicate API calls while a wishlist request is already in progress
     if (isUpdatingRef.current || isPending) {
+      return false;
+    }
+
+    // A wishlist belongs to an account. Guests are asked to sign in and come
+    // straight back to this page afterwards.
+    if (isAuthInitialized && !isAuthenticated) {
+      toast("Sign in to save items to your wishlist.", { id: "wishlist-sign-in" });
+      navigate(loginPathFor(toPath(location)), { state: { from: location } });
       return false;
     }
 
@@ -146,7 +161,7 @@ export default function useWishlistToggle(product) {
       isUpdatingRef.current = false;
       setIsUpdating(false);
     }
-  }, [dispatch, isLiked, isPending, productId, productName, slug]);
+  }, [dispatch, isAuthInitialized, isAuthenticated, isLiked, isPending, location, navigate, productId, productName, slug]);
 
   return { isLiked, isPending, toggle };
 }

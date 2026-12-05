@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useSelector } from "react-redux";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { selectUser, selectIsAuthenticated } from "../../redux/slices/authSlice";
 import reviewApi from "../../services/reviewApi";
+import { loginPathFor, toPath } from "../../utils/authRedirect";
 
 const AVATAR_COLORS = [
   "bg-blue-500",
@@ -225,6 +226,7 @@ function WriteReviewModal({
 
   const isAuthenticated = useSelector(selectIsAuthenticated);
   const user = useSelector(selectUser);
+  const location = useLocation();
 
   const isEditMode = Boolean(editingReview);
 
@@ -378,7 +380,7 @@ function WriteReviewModal({
             type="button"
             onClick={handleCancel}
             disabled={submitting}
-            className="absolute top-5 right-5 size-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 dark:hover:text-neutral-200 dark:hover:bg-neutral-700 transition-colors cursor-pointer z-10"
+            className="absolute top-5 right-5 size-8 rounded-full flex items-center justify-center text-fg-tertiary hover:text-neutral-700 hover:bg-neutral-100 dark:hover:text-neutral-200 dark:hover:bg-neutral-700 transition-colors cursor-pointer z-10"
             aria-label="Close"
           >
             <svg
@@ -442,10 +444,11 @@ function WriteReviewModal({
                 </p>
                 <div className="mt-3 flex gap-3">
                   <Link
-                    to="/login"
-                    className="inline-flex items-center px-4 py-2 rounded-full bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 text-[length:var(--type-sm)] font-semibold hover:bg-neutral-800 transition-colors"
+                    to={loginPathFor(toPath(location))}
+                    state={{ from: location }}
+                    className="inline-flex items-center px-4 py-2 rounded-full bg-neutral-900 text-neutral-50 dark:bg-white dark:text-neutral-900 text-[length:var(--type-sm)] font-semibold hover:bg-neutral-800 transition-colors"
                   >
-                    Sign In
+                    Sign in
                   </Link>
                   <button
                     type="button"
@@ -530,7 +533,7 @@ function WriteReviewModal({
             {/* Title Input */}
             <div className="mt-5">
               <label className="block text-[length:var(--type-base)] font-medium text-neutral-700 dark:text-neutral-300 mb-2">
-                Review title <span className="text-neutral-400 text-[length:var(--type-sm)]">(optional)</span>
+                Review title <span className="text-fg-tertiary text-[length:var(--type-sm)]">(optional)</span>
               </label>
               <input
                 type="text"
@@ -539,7 +542,7 @@ function WriteReviewModal({
                 placeholder="E.g., Exceptional quality and fit!"
                 value={reviewTitle}
                 onChange={(e) => setReviewTitle(e.target.value)}
-                className="w-full rounded-xl border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 px-4 py-2.5 text-[length:var(--type-base)] text-neutral-900 dark:text-white placeholder-neutral-400 focus:border-neutral-900 dark:focus:border-white focus:outline-none transition-colors disabled:opacity-50"
+                className="w-full rounded-xl border border-line-control bg-white dark:bg-neutral-700 px-4 py-2.5 text-[length:var(--type-base)] text-neutral-900 dark:text-white placeholder-neutral-500 focus:border-neutral-900 dark:focus:border-white focus:outline-none transition-colors disabled:opacity-50"
               />
             </div>
 
@@ -549,14 +552,14 @@ function WriteReviewModal({
                 <label className="block text-[length:var(--type-base)] font-medium text-neutral-700 dark:text-neutral-300">
                   Your review <span className="text-red-500">*</span>
                 </label>
-                <span className="text-[length:var(--type-sm)] text-neutral-400">
+                <span className="text-[length:var(--type-sm)] text-fg-tertiary">
                   {reviewText.length}/2000
                 </span>
               </div>
               <textarea
                 disabled={!isAuthenticated || submitting}
                 maxLength={2000}
-                className="w-full rounded-2xl border border-neutral-200 dark:border-neutral-600 bg-white dark:bg-neutral-700 px-4 py-3 text-[length:var(--type-base)] text-neutral-900 dark:text-white placeholder-neutral-400 focus:border-neutral-900 dark:focus:border-white focus:outline-none resize-y transition-colors disabled:opacity-50"
+                className="w-full rounded-2xl border border-line-control bg-white dark:bg-neutral-700 px-4 py-3 text-[length:var(--type-base)] text-neutral-900 dark:text-white placeholder-neutral-500 focus:border-neutral-900 dark:focus:border-white focus:outline-none resize-y transition-colors disabled:opacity-50"
                 placeholder="Share your experience with this product..."
                 value={reviewText}
                 onChange={(e) => setReviewText(e.target.value)}
@@ -723,7 +726,7 @@ function DeleteReviewModal({
             type="button"
             onClick={handleCancel}
             disabled={deleting}
-            className="absolute top-4 right-4 size-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 dark:hover:text-neutral-200 dark:hover:bg-neutral-700 transition-colors cursor-pointer"
+            className="absolute top-4 right-4 size-8 rounded-full flex items-center justify-center text-fg-tertiary hover:text-neutral-700 hover:bg-neutral-100 dark:hover:text-neutral-200 dark:hover:bg-neutral-700 transition-colors cursor-pointer"
             aria-label="Close"
           >
             <svg
@@ -987,7 +990,7 @@ export default function ReviewsSection({
                 id="review-sort"
                 value={sort}
                 onChange={(e) => setSort(e.target.value)}
-                className="text-[length:var(--type-base)] bg-transparent border border-neutral-200 dark:border-neutral-700 rounded-full px-3 py-1.5 text-neutral-900 dark:text-neutral-200 focus:outline-none focus:border-neutral-900 dark:focus:border-white transition-colors cursor-pointer"
+                className="text-[length:var(--type-base)] bg-transparent border border-line-control rounded-full px-3 py-1.5 text-neutral-900 dark:text-neutral-200 focus:outline-none focus:border-neutral-900 dark:focus:border-white transition-colors cursor-pointer"
               >
                 <option value="newest" className="bg-white dark:bg-neutral-800">
                   Newest first

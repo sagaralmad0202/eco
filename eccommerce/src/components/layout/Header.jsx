@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import SideCart from "../SideCart";
 import { useCart } from "../../hooks/useCart";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { logoutUser, selectLogoutLoading, selectUser } from "../../redux/slices/authSlice";
 import { fetchCategories, selectCategoriesRail } from "../../redux/slices/productsSlice";
 import profileImage from "../../assets/profile image.webp";
+import { loginPathFor, toPath } from "../../utils/authRedirect";
 
 export default function Header({ height = "80px" }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const dispatch = useAppDispatch();
   const currentUser = useAppSelector(selectUser);
   const isLoggingOut = useAppSelector(selectLogoutLoading);
@@ -53,8 +55,8 @@ export default function Header({ height = "80px" }) {
 
   const toggleTheme = () => setTheme((prev) => (prev === "light" ? "dark" : "light"));
 
-  // The thunk always fulfils ΓÇö it clears the local session even if the server
-  // call fails ΓÇö so the redirect can safely be unconditional. `replace` keeps
+  // The thunk always fulfils — it clears the local session even if the server
+  // call fails — so the redirect can safely be unconditional. `replace` keeps
   // the signed-in page out of history, so Back does not land on a screen the
   // user no longer has a session for.
   const handleLogout = async () => {
@@ -271,7 +273,7 @@ export default function Header({ height = "80px" }) {
                   onClick={() => setOpenDepartment(null)}
                 >
                   {dept.name}
-                  <svg viewBox="0 0 20 20" fill="currentColor" className={`size-4 text-neutral-400 transition-transform ${openDepartment === dept.slug ? "rotate-180" : ""}`} aria-hidden="true">
+                  <svg viewBox="0 0 20 20" fill="currentColor" className={`size-4 text-fg-tertiary transition-transform ${openDepartment === dept.slug ? "rotate-180" : ""}`} aria-hidden="true">
                     <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
                   </svg>
                 </Link>
@@ -423,25 +425,30 @@ export default function Header({ height = "80px" }) {
                         </div>
                       </div>
                     ) : (
-                      <div className="flex items-center space-x-3 text-left">
-                        {/* Avatar Placeholder */}
-                        <div className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-neutral-100 dark:bg-neutral-700/80 ring-1 ring-neutral-200/80 dark:ring-neutral-600 text-neutral-400 dark:text-neutral-300">
-                          <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
-                          </svg>
-                        </div>
-
-                        {/* Text beside avatar */}
-                        <div className="grow overflow-hidden">
-                          <h4 className="font-semibold text-neutral-900 dark:text-neutral-100 text-sm truncate">
-                            Account
-                          </h4>
-                          <p
-                            className="mt-0.5 text-xs font-medium text-red-600 dark:text-red-400 leading-snug"
-                            style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif' }}
+                      <div className="text-left">
+                        <h4 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                          Welcome to eco
+                        </h4>
+                        <p className="mt-1 text-xs leading-5 font-normal text-neutral-600 dark:text-neutral-300">
+                          Sign in to see your orders, wishlist and saved addresses.
+                        </p>
+                        <div className="mt-4 flex flex-col gap-2">
+                          <Link
+                            to={loginPathFor(toPath(location))}
+                            state={{ from: location }}
+                            onClick={() => setIsAccountOpen(false)}
+                            className="flex h-11 items-center justify-center rounded-full bg-neutral-900 px-4 text-sm font-semibold text-neutral-50 transition-colors hover:bg-neutral-700 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
                           >
-                            WeΓÇÖre having trouble loading this content.
-                          </p>
+                            Sign in
+                          </Link>
+                          <Link
+                            to="/signup"
+                            state={{ from: location }}
+                            onClick={() => setIsAccountOpen(false)}
+                            className="flex h-11 items-center justify-center rounded-full border border-neutral-300 px-4 text-sm font-semibold text-neutral-900 transition-colors hover:bg-neutral-100 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-700"
+                          >
+                            Create account
+                          </Link>
                         </div>
                       </div>
                     )}
@@ -531,46 +538,48 @@ export default function Header({ height = "80px" }) {
                       <span className="ml-4 text-sm font-medium">Help</span>
                     </Link>
 
-                    <button
-                      type="button"
-                      onClick={handleLogout}
-                      disabled={isLoggingOut}
-                      className="-m-3 flex w-full items-center rounded-lg p-2 text-left transition duration-150 ease-in-out hover:bg-neutral-100 focus:outline-none focus-visible:ring-3 focus-visible:ring-orange-500/50 dark:hover:bg-neutral-700 disabled:opacity-60"
-                    >
-                      <div className="flex shrink-0 items-center justify-center text-neutral-500 dark:text-neutral-300">
-                        {isLoggingOut ? (
-                          <svg
-                            className="h-5 w-5 animate-spin text-neutral-600 dark:text-neutral-300"
-                            xmlns="http://www.w3.org/2000/svg"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                          >
-                            <circle
-                              className="opacity-25"
-                              cx="12"
-                              cy="12"
-                              r="10"
-                              stroke="currentColor"
-                              strokeWidth="4"
-                            />
-                            <path
-                              className="opacity-75"
-                              fill="currentColor"
-                              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                            />
-                          </svg>
-                        ) : (
-                          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M8.90002 7.55999C9.21002 3.95999 11.06 2.48999 15.11 2.48999H15.24C19.71 2.48999 21.5 4.27999 21.5 8.74999V15.27C21.5 19.74 19.71 21.53 15.24 21.53H15.11C11.09 21.53 9.24002 20.08 8.91002 16.54" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"></path>
-                            <path d="M15 12H3.62" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"></path>
-                            <path d="M5.85 8.6499L2.5 11.9999L5.85 15.3499" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"></path>
-                          </svg>
-                        )}
-                      </div>
-                      <span className="ml-4 text-sm font-medium">
-                        {isLoggingOut ? "Logging outΓÇª" : "Log out"}
-                      </span>
-                    </button>
+                    {currentUser && (
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        disabled={isLoggingOut}
+                        className="-m-3 flex w-full items-center rounded-lg p-2 text-left transition duration-150 ease-in-out hover:bg-neutral-100 focus:outline-none focus-visible:ring-3 focus-visible:ring-orange-500/50 dark:hover:bg-neutral-700 disabled:opacity-60"
+                      >
+                        <div className="flex shrink-0 items-center justify-center text-neutral-500 dark:text-neutral-300">
+                          {isLoggingOut ? (
+                            <svg
+                              className="h-5 w-5 animate-spin text-neutral-600 dark:text-neutral-300"
+                              xmlns="http://www.w3.org/2000/svg"
+                              fill="none"
+                              viewBox="0 0 24 24"
+                            >
+                              <circle
+                                className="opacity-25"
+                                cx="12"
+                                cy="12"
+                                r="10"
+                                stroke="currentColor"
+                                strokeWidth="4"
+                              />
+                              <path
+                                className="opacity-75"
+                                fill="currentColor"
+                                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                              />
+                            </svg>
+                          ) : (
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                              <path d="M8.90002 7.55999C9.21002 3.95999 11.06 2.48999 15.11 2.48999H15.24C19.71 2.48999 21.5 4.27999 21.5 8.74999V15.27C21.5 19.74 19.71 21.53 15.24 21.53H15.11C11.09 21.53 9.24002 20.08 8.91002 16.54" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"></path>
+                              <path d="M15 12H3.62" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"></path>
+                              <path d="M5.85 8.6499L2.5 11.9999L5.85 15.3499" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"></path>
+                            </svg>
+                          )}
+                        </div>
+                        <span className="ml-4 text-sm font-medium">
+                          {isLoggingOut ? "Logging out…" : "Log out"}
+                        </span>
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -580,11 +589,11 @@ export default function Header({ height = "80px" }) {
           <button
             className="relative flex shrink-0 h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-full p-[10px] text-[#111111] hover:bg-neutral-100 focus-visible:outline-0 dark:text-white dark:hover:bg-neutral-800"
             type="button"
-            aria-label="Cart"
+            aria-label={cartCount > 0 ? `Bag, ${cartCount} ${cartCount === 1 ? "item" : "items"}` : "Bag"}
             onClick={() => { openCart(); setIsSearchOpen(false); setIsMobileMenuOpen(false); }}
           >
             {cartCount > 0 && (
-              <div className="absolute top-2 right-1.5 flex h-[16px] w-[16px] items-center justify-center rounded-full bg-primary-500 text-[10px] leading-none font-medium text-white dark:bg-primary-600">
+              <div className="absolute top-2 right-1.5 flex h-[16px] w-[16px] items-center justify-center rounded-full bg-neutral-900 text-[10px] leading-none font-semibold text-neutral-50 dark:bg-white dark:text-neutral-900">
                 <span className="mt-px">{cartCount}</span>
               </div>
             )}

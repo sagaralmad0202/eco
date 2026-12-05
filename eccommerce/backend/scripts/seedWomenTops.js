@@ -12,6 +12,7 @@ const styles = [
       { name: "Charcoal", code: "CHR", file: "tee-model-charcoal.jpg" },
     ],
     price: 499,
+    originalPrice: 1299, // demo MRP: use the label MRP before launch
     description: "An ivory cotton T-shirt with short sleeves and a classic crew neckline.",
   },
   {
@@ -27,6 +28,7 @@ const styles = [
       { name: "Charcoal", code: "CHR", file: "polo-model-charcoal.jpg" },
     ],
     price: 749,
+    originalPrice: 1299, // demo MRP: use the label MRP before launch
     description: "A short-sleeve navy polo in textured cotton piqué with a button placket.",
   },
   {
@@ -42,6 +44,7 @@ const styles = [
       { name: "Mustard", code: "MST", file: "tank-model-mustard.jpg" },
     ],
     price: 399,
+    originalPrice: 799, // demo MRP: use the label MRP before launch
     description: "A sleeveless sage-green tank with fine vertical ribbing.",
   },
   {
@@ -57,6 +60,7 @@ const styles = [
       { name: "Charcoal", code: "CHR", file: "crop-model-charcoal.jpg" },
     ],
     price: 549,
+    originalPrice: 999, // demo MRP: use the label MRP before launch
     description: "A terracotta crew-neck top with short sleeves, a boxy fit and a cropped hem.",
   },
   {
@@ -72,6 +76,7 @@ const styles = [
       { name: "Black", code: "BLK", file: "blouse-model-black.jpg" },
     ],
     price: 899,
+    originalPrice: 1499, // demo MRP: use the label MRP before launch
     description: "A plum blouse with long sleeves and a soft tie at the neckline.",
   },
   {
@@ -87,6 +92,7 @@ const styles = [
       { name: "Navy", code: "NVY", file: "shirt-model-navy.jpg" },
     ],
     price: 999,
+    originalPrice: 2499, // demo MRP: use the label MRP before launch
     description: "A sky-blue cotton shirt with long sleeves, a collar and a button front.",
   },
   {
@@ -102,6 +108,7 @@ const styles = [
       { name: "Black", code: "BLK", file: "tunic-model-black.jpg" },
     ],
     price: 949,
+    originalPrice: 1899, // demo MRP: use the label MRP before launch
     description: "A longline mustard cotton tunic with three-quarter sleeves.",
   },
 ];
@@ -145,6 +152,7 @@ function buildVariantRows(productId, style, colourName, skuPrefix) {
     sku: `${skuPrefix}-${size}`,
     title: `${colourName} / ${size}`,
     price: style.price,
+    compareAtPrice: style.originalPrice ?? null,
     stock: 5,
     size,
     sizeSystem: "ALPHA",

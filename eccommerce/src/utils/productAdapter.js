@@ -5,6 +5,8 @@
 // by size system, ratings from real reviews. Nothing here invents a rating,
 // a badge or a swatch; when the data is missing the UI shows less.
 
+import { discountPercent, isHotDeal } from "./pricing";
+
 /** Swatch for a colourway whose family the merchant hasn't set. */
 const UNKNOWN_SWATCH = "#B8B8B8";
 /** Multicolour has no single hex; swatches render it as a split. */
@@ -71,11 +73,31 @@ function isIncorrectColorImage(product, colorName, url) {
   return incorrectColorImages[product?.slug]?.[colorName]?.includes(filename) ?? false;
 }
 
+// The `v` (content hash) and `w` (width) query params describe the ORIGINAL
+// file. Once the filename is swapped for a model-worn view they are wrong, and
+// productImageSources() would build WebP variant URLs that don't exist (404).
+// Drop them so the swapped photo loads as its plain original.
+function withoutStaleVersion(url, original) {
+  if (url === original) return url;
+  try {
+    const parsed = new URL(url);
+    parsed.searchParams.delete("v");
+    parsed.searchParams.delete("w");
+    return parsed.toString();
+  } catch {
+    return url.replace(/([?&])(v|w)=[^&#]*&?/g, "$1").replace(/[?&]+(?=#|$)/, "");
+  }
+}
+
 function modelWornViewUrl(product, url, colorName) {
   const styleKey = modelViewKeysByProduct[product?.slug];
   if (!styleKey || typeof url !== "string") {
     return url;
   }
+  return withoutStaleVersion(rewriteModelWornView(product, url, colorName, styleKey), url);
+}
+
+function rewriteModelWornView(product, url, colorName, styleKey) {
 
   let galleryUrl = url.replace(
     new RegExp(`/${styleKey}-(back|side|detail)\\.jpg(?=[?#]|$)`, "i"),
@@ -183,9 +205,9 @@ export function toCardProduct(product) {
   const { average, count } = ratingOf(product);
 
   const price = product.priceFrom ?? chosen?.price ?? product.price ?? "0";
-  const mrp = chosen?.compareAtPrice ? Number(chosen.compareAtPrice) : null;
-  const reduced = mrp !== null && mrp > Number(price);
-  const saving = reduced ? Math.floor(((mrp - Number(price)) / mrp) * 100) : 0;
+  // The original price (MRP) belongs to the variant the price comes from.
+  const saving = discountPercent(price, chosen?.compareAtPrice);
+  const mrp = saving ? String(Number(chosen.compareAtPrice)) : null;
 
   const colorOptions = product.options?.colors ?? [];
   const category =
@@ -211,8 +233,9 @@ export function toCardProduct(product) {
     brand: product.brand ?? null,
 
     price,
-    compareAtPrice: reduced ? String(mrp) : null,
-    oldPrice: reduced ? String(mrp) : null,
+    compareAtPrice: mrp,
+    oldPrice: mrp,
+    discountPercent: saving,
     priceFrom: product.priceFrom ?? null,
 
     image: images[0] || "",
@@ -228,8 +251,10 @@ export function toCardProduct(product) {
     rating: average,
     reviews: count,
 
-    // A real reduction is the only badge a card earns.
-    badge: saving > 0 ? `−${saving}%` : null,
+    // The saving shows in the price row (PriceTag). A deep enough one also
+    // earns the "Hot Deal" label on the photo; no other badge comes from data.
+    hotDeal: isHotDeal(saving),
+    badge: null,
     liked: typeof product.liked === "boolean" ? product.liked : false,
 
     // Quick add from a card buys the listing-price variant.

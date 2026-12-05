@@ -234,7 +234,7 @@ export default function Contact() {
                       value={formData.fullName}
                       onChange={handleChange("fullName")}
                       disabled={submitting}
-                      className="mt-1 block h-11 w-full rounded-full border border-neutral-950/10 bg-transparent px-4 py-3 text-sm font-normal text-neutral-900 placeholder-neutral-500 outline-hidden hover:border-neutral-950/20 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder-neutral-400 dark:hover:border-white/20 dark:focus:border-blue-400 dark:focus:ring-blue-400 disabled:opacity-50"
+                      className="mt-1 block h-11 w-full rounded-full border border-line-control bg-transparent px-4 py-3 text-sm font-normal text-neutral-900 placeholder-neutral-500 outline-hidden hover:border-neutral-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 dark:bg-white/5 dark:text-white dark:placeholder-neutral-400 dark:hover:border-neutral-400 dark:focus:border-blue-400 dark:focus:ring-blue-400 disabled:opacity-50"
                     />
                     {fieldErrors.fullName && (
                       <p className="mt-1 text-xs text-red-500">{fieldErrors.fullName}</p>
@@ -252,7 +252,7 @@ export default function Contact() {
                       value={formData.email}
                       onChange={handleChange("email")}
                       disabled={submitting}
-                      className="mt-1 block h-11 w-full rounded-full border border-neutral-950/10 bg-transparent px-4 py-3 text-sm font-normal text-neutral-900 placeholder-neutral-500 outline-hidden hover:border-neutral-950/20 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder-neutral-400 dark:hover:border-white/20 dark:focus:border-blue-400 dark:focus:ring-blue-400 disabled:opacity-50"
+                      className="mt-1 block h-11 w-full rounded-full border border-line-control bg-transparent px-4 py-3 text-sm font-normal text-neutral-900 placeholder-neutral-500 outline-hidden hover:border-neutral-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 dark:bg-white/5 dark:text-white dark:placeholder-neutral-400 dark:hover:border-neutral-400 dark:focus:border-blue-400 dark:focus:ring-blue-400 disabled:opacity-50"
                     />
                     {fieldErrors.email && (
                       <p className="mt-1 text-xs text-red-500">{fieldErrors.email}</p>
@@ -269,7 +269,7 @@ export default function Contact() {
                       value={formData.message}
                       onChange={handleChange("message")}
                       disabled={submitting}
-                      className="mt-1 block w-full rounded-2xl border border-neutral-950/10 bg-transparent px-4 py-3 text-sm font-normal text-neutral-900 placeholder-neutral-500 outline-hidden hover:border-neutral-950/20 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder-neutral-400 dark:hover:border-white/20 dark:focus:border-blue-400 dark:focus:ring-blue-400 resize-y disabled:opacity-50"
+                      className="mt-1 block w-full rounded-2xl border border-line-control bg-transparent px-4 py-3 text-sm font-normal text-neutral-900 placeholder-neutral-500 outline-hidden hover:border-neutral-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 dark:bg-white/5 dark:text-white dark:placeholder-neutral-400 dark:hover:border-neutral-400 dark:focus:border-blue-400 dark:focus:ring-blue-400 resize-y disabled:opacity-50"
                     />
                     {fieldErrors.message && (
                       <p className="mt-1 text-xs text-red-500">{fieldErrors.message}</p>

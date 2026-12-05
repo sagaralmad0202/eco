@@ -176,7 +176,7 @@ const SectionSliderProductCard = ({ className = "", data, onQuickView }) => {
             }}
           >
             New Arrivals.{" "}
-            <span className="text-neutral-400">
+            <span className="text-fg-tertiary">
               Fresh styles for women and men
             </span>
           </h2>

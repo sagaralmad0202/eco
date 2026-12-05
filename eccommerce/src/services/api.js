@@ -1,4 +1,5 @@
 import axios from "axios";
+import { isProtectedPath, loginPathFor } from "../utils/authRedirect";
 
 const CONFIGURED_API_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
@@ -188,21 +189,14 @@ api.interceptors.response.use(
 
         if (isAuthFailure) {
           clearStoredSession();
-          const publicPaths = [
-            "/login",
-            "/signup",
-            "/forgot-password",
-            "/reset-password",
-            "/oauth/callback",
-          ];
-          const isPublicPage = publicPaths.some((p) =>
-            window.location.pathname.startsWith(p),
-          );
-          if (!isPublicPage) {
-            console.log(
-              `[Auth] Redirecting unauthenticated user from ${window.location.pathname} to /login`,
-            );
-            window.location.assign("/login");
+          // Shopping pages are public, so a guest (or a shopper whose session ended)
+          // stays where they are; the caller asks for sign-in only when it needs one.
+          // Pages that show the shopper's own data send them to sign in, and they
+          // come back to the same page afterwards.
+          const { pathname, search } = window.location;
+          if (isProtectedPath(pathname)) {
+            console.log(`[Auth] Session ended on ${pathname}; redirecting to sign in`);
+            window.location.assign(loginPathFor(`${pathname}${search}`));
           }
         }
         return Promise.reject(refreshErr);

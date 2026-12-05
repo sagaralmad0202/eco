@@ -9,6 +9,7 @@ import ProductAccordion from "./ProductAccordion";
 import PolicyCards from "./PolicyCards";
 import { PriceBlock, RatingChip, StockStatus } from "./PriceAndRating";
 import { defaultColorName } from "../../utils/productAdapter";
+import { priceSourceVariant } from "../../utils/pricing";
 import offerApi from "../../services/offerApi";
 
 function Breadcrumb({ productName, category, categorySlug }) {
@@ -202,7 +203,9 @@ export default function ProductInfo({
   const lowestPrice = availablePrices.length ? Math.min(...availablePrices) : null;
   const price = selectedVariant?.price ?? lowestPrice ?? product?.price ?? "0";
   const startsAt = !selectedVariant && availablePrices.some((amount) => amount > lowestPrice);
-  const mrp = selectedVariant?.compareAtPrice;
+  // Before a size is chosen the page shows the cheapest buyable size's price,
+  // so the original price has to come from that same size.
+  const mrp = (selectedVariant ?? priceSourceVariant(colourVariants.filter(buyable)))?.compareAtPrice;
   const stock = selectedVariant && buyable(selectedVariant) ? Number(selectedVariant.stock) || 0 : 0;
 
   let stockLabel = "In stock";
@@ -282,11 +285,11 @@ export default function ProductInfo({
         <h1 className="mt-4 text-[length:var(--type-2xl)] font-semibold sm:text-[length:var(--type-3xl)]">
           {name}
         </h1>
-        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
           <RatingChip rating={rating} reviews={reviews} />
           <StockStatus label={stockLabel} tone={stockTone} />
         </div>
-        <PriceBlock className="mt-5" price={price} mrp={mrp} startsAt={startsAt} offer={offer} />
+        <PriceBlock className="mt-6" price={price} mrp={mrp} startsAt={startsAt} offer={offer} />
       </div>
 
       {/* Form: Variants + Quantity + Add to Cart */}
@@ -319,6 +322,7 @@ export default function ProductInfo({
 
       {/* Accordion sections */}
       <ProductAccordion
+        key={product.id}
         product={product}
         selectedColor={selectedColor}
         selectedVariant={selectedVariant}

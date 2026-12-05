@@ -46,6 +46,7 @@ const OrderDetail = lazy(() => import("./pages/OrderDetail"));
 const Contact = lazy(() => import("./pages/Contact"));
 const Privacy = lazy(() => import("./pages/Privacy"));
 const RedisMonitor = lazy(() => import("./pages/admin/RedisMonitor"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
 import { useAppDispatch, useAppSelector } from "./redux/hooks";
 import { openQuickView, closeQuickView, selectQuickViewProduct, selectIsQuickViewOpen } from "./redux/slices/uiSlice";
@@ -196,18 +197,22 @@ export default function App() {
           {/* Public: the sign-up form links here, before anyone has an account. */}
           <Route path="/privacy" element={<Privacy />} />
 
-          {/* Protected Pages - Requires accessToken */}
-          <Route path="/" element={<ProtectedRoute><HomePage /></ProtectedRoute>} />
-          <Route path="/cart" element={<ProtectedRoute><Cart /></ProtectedRoute>} />
-          <Route path="/shop" element={<ProtectedRoute><SaleCollection /></ProtectedRoute>} />
+          {/* Shopping is public: anyone can browse, search, view products and fill a bag.
+              The backend keeps a guest bag in a cookie and merges it into the account at sign-in. */}
+          <Route path="/" element={<HomePage />} />
+          <Route path="/cart" element={<Cart />} />
+          <Route path="/shop" element={<SaleCollection />} />
           <Route path="/collections" element={<Navigate to="/shop" replace />} />
           <Route path="/collections/*" element={<Navigate to="/shop" replace />} />
           <Route path="/collection" element={<Navigate to="/shop" replace />} />
           <Route path="/collection/*" element={<Navigate to="/shop" replace />} />
           <Route path="/sale-collection" element={<Navigate to="/shop" replace />} />
-          <Route path="/products/:slug" element={<ProtectedRoute><ProductPage /></ProtectedRoute>} />
+          <Route path="/products/:slug" element={<ProductPage />} />
           <Route path="/search" element={<SearchRedirect />} />
-          <Route path="/contact" element={<ProtectedRoute><Contact /></ProtectedRoute>} />
+          <Route path="/contact" element={<Contact />} />
+
+          {/* Sign-in required: pages that show or change a shopper's own data. The shopper
+              comes back here after signing in. Keep in step with utils/authRedirect.js. */}
           <Route path="/checkout" element={<ProtectedRoute><Checkout /></ProtectedRoute>} />
           <Route path="/account" element={<ProtectedRoute><Account initialTab="Settings" /></ProtectedRoute>} />
           <Route path="/account-wishlists" element={<ProtectedRoute><Account initialTab="Wishlists" /></ProtectedRoute>} />
@@ -220,8 +225,8 @@ export default function App() {
           <Route path="/admin/redis-monitor" element={<ProtectedRoute><RedisMonitor /></ProtectedRoute>} />
           <Route path="/redis-monitor" element={<Navigate to="/admin/redis-monitor" replace />} />
 
-          {/* Fallback wildcard route */}
-          <Route path="*" element={<Navigate to="/login" replace />} />
+          {/* Unknown addresses get a helpful page, never the sign-in screen. */}
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
     </>

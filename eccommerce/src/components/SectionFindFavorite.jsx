@@ -436,7 +436,7 @@ const SectionFindFavorite = ({ onQuickView }) => {
             stroke="currentColor"
             aria-hidden="true"
             data-slot="icon"
-            className={`w-5 h-5 sm:w-4 sm:h-4 text-neutral-400 transition-transform ${showFilters ? "rotate-180" : ""}`}
+            className={`w-5 h-5 sm:w-4 sm:h-4 text-fg-tertiary transition-transform ${showFilters ? "rotate-180" : ""}`}
           >
             <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
           </svg>

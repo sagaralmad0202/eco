@@ -1,0 +1,215 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" modified="2026-12-04T15:00:00.000Z" agent="OpenAI Codex" version="24.7.17" type="device">
+  <diagram id="eco-commerce-architecture" name="ECO Commerce Architecture">
+    <mxGraphModel dx="1920" dy="1260" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1920" pageHeight="1260" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="band_channels" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F7FAFD;strokeColor=#D7E1EB;strokeWidth=1;arcSize=14;" vertex="1" parent="1">
+          <mxGeometry x="40" y="145" width="1380" height="135" as="geometry" />
+        </mxCell>
+        <mxCell id="band_edge" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F7FAFD;strokeColor=#D7E1EB;strokeWidth=1;arcSize=14;" vertex="1" parent="1">
+          <mxGeometry x="40" y="300" width="1380" height="160" as="geometry" />
+        </mxCell>
+        <mxCell id="band_core" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F7FAFD;strokeColor=#D7E1EB;strokeWidth=1;arcSize=14;" vertex="1" parent="1">
+          <mxGeometry x="40" y="480" width="1380" height="230" as="geometry" />
+        </mxCell>
+        <mxCell id="band_data" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F7FAFD;strokeColor=#D7E1EB;strokeWidth=1;arcSize=14;" vertex="1" parent="1">
+          <mxGeometry x="40" y="730" width="1380" height="225" as="geometry" />
+        </mxCell>
+        <mxCell id="band_release" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F7FAFD;strokeColor=#D7E1EB;strokeWidth=1;arcSize=14;" vertex="1" parent="1">
+          <mxGeometry x="40" y="975" width="1380" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="band_controls" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F7F5FF;strokeColor=#D8D0F3;strokeWidth=1.2;arcSize=14;" vertex="1" parent="1">
+          <mxGeometry x="1450" y="145" width="420" height="1000" as="geometry" />
+        </mxCell>
+        <mxCell id="client_to_api_0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=1.7;endArrow=block;endFill=1;strokeColor=#94A3B8;fontColor=#475569;fontSize=11;exitX=0.5;exitY=1;entryX=0.18;entryY=0;exitPerimeter=1;entryPerimeter=1;" edge="1" parent="1" source="channel_web" target="edge_https">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="client_to_api_1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=1.7;endArrow=block;endFill=1;strokeColor=#94A3B8;fontColor=#475569;fontSize=11;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=1;entryPerimeter=1;" edge="1" parent="1" source="channel_mobile" target="edge_https">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="client_to_api_2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=1.7;endArrow=block;endFill=1;strokeColor=#94A3B8;fontColor=#475569;fontSize=11;exitX=0.5;exitY=1;entryX=0.8200000000000001;entryY=0;exitPerimeter=1;entryPerimeter=1;" edge="1" parent="1" source="channel_admin" target="edge_https">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="https_to_gateway" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=1.7;endArrow=block;endFill=1;strokeColor=#475569;fontColor=#475569;fontSize=11;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitPerimeter=1;entryPerimeter=1;" edge="1" parent="1" source="edge_https" target="edge_gateway">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gateway_to_core" value="proxied REST / media / OAuth" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=1.7;endArrow=block;endFill=1;strokeColor=#2563EB;fontColor=#1D4ED8;fontSize=11;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitPerimeter=1;entryPerimeter=1;" edge="1" parent="1" source="edge_gateway" target="edge_core">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="core_to_modules" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=1.7;endArrow=block;endFill=1;strokeColor=#0E7490;fontColor=#475569;fontSize=11;exitPerimeter=1;entryPerimeter=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="edge_core" target="band_core">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="catalog_to_db" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=1.7;endArrow=block;endFill=1;strokeColor=#16A34A;fontColor=#475569;fontSize=11;exitX=0.5;exitY=1;entryX=0.22;entryY=0;exitPerimeter=1;entryPerimeter=1;" edge="1" parent="1" source="core_catalog" target="data_postgres">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="catalog_to_redis" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=1.7;endArrow=block;endFill=1;strokeColor=#16A34A;fontColor=#475569;fontSize=11;exitX=0.82;exitY=1;entryX=0.5;entryY=0;exitPerimeter=1;entryPerimeter=1;dashed=1;dashPattern=6 4;" edge="1" parent="1" source="core_catalog" target="data_redis">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="cart_to_db" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=1.7;endArrow=block;endFill=1;strokeColor=#16A34A;fontColor=#475569;fontSize=11;exitX=0.5;exitY=1;entryX=0.42;entryY=0;exitPerimeter=1;entryPerimeter=1;" edge="1" parent="1" source="core_cart" target="data_postgres">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="orders_to_db" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=1.7;endArrow=block;endFill=1;strokeColor=#16A34A;fontColor=#475569;fontSize=11;exitX=0.5;exitY=1;entryX=0.62;entryY=0;exitPerimeter=1;entryPerimeter=1;" edge="1" parent="1" source="core_orders" target="data_postgres">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="orders_to_queue" value="email jobs" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=1.7;endArrow=block;endFill=1;strokeColor=#059669;fontColor=#0E7490;fontSize=11;exitX=0.72;exitY=1;entryX=0.5;entryY=0;exitPerimeter=1;entryPerimeter=1;" edge="1" parent="1" source="core_orders" target="data_queue">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="payments_to_db" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=1.7;endArrow=block;endFill=1;strokeColor=#16A34A;fontColor=#475569;fontSize=11;exitX=0.5;exitY=1;entryX=0.82;entryY=0;exitPerimeter=1;entryPerimeter=1;" edge="1" parent="1" source="core_payments" target="data_postgres">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="payments_to_gateway" value="create / verify" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=1.7;endArrow=block;endFill=1;strokeColor=#D97706;fontColor=#B45309;fontSize=11;exitX=0.78;exitY=1;entryX=0.5;entryY=0;exitPerimeter=1;entryPerimeter=1;" edge="1" parent="1" source="core_payments" target="integration_razorpay">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="uploads_to_storage" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=1.7;endArrow=block;endFill=1;strokeColor=#16A34A;fontColor=#475569;fontSize=11;exitX=0.5;exitY=1;entryX=0.5;entryY=0;exitPerimeter=1;entryPerimeter=1;" edge="1" parent="1" source="core_uploads" target="data_media">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="auth_to_oauth" value="OAuth sign-in" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=1.7;endArrow=block;endFill=1;strokeColor=#7C3AED;fontColor=#6D28D9;fontSize=11;exitPerimeter=1;entryPerimeter=1;dashed=1;dashPattern=6 4;exitX=0.8;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="core_auth" target="integration_identity">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="queue_to_smtp" value="SMTP delivery" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=1.7;endArrow=block;endFill=1;strokeColor=#D97706;fontColor=#B45309;fontSize=11;exitX=0.75;exitY=1;entryX=0.5;entryY=0;exitPerimeter=1;entryPerimeter=1;" edge="1" parent="1" source="data_queue" target="integration_identity">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="razorpay_webhook" value="signed webhook" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=1.7;endArrow=block;endFill=1;strokeColor=#D97706;fontColor=#B45309;fontSize=11;exitX=0.18;exitY=0;entryX=0.96;entryY=0.25;exitPerimeter=1;entryPerimeter=1;dashed=1;dashPattern=6 4;" edge="1" parent="1" source="integration_razorpay" target="core_payments">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="title" value="&lt;div style=&quot;font-size:26px;font-weight:700;color:#102A43;&quot;&gt;ECO / Ciseco E-commerce Architecture&lt;/div&gt;" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;fontFamily=Helvetica;" vertex="1" parent="1">
+          <mxGeometry x="55" y="25" width="1250" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="&lt;div style=&quot;font-size:13px;color:#526174;&quot;&gt;Web + mobile shopping • Express API • product, cart, order, and payment journey&lt;/div&gt;" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;fontFamily=Helvetica;" vertex="1" parent="1">
+          <mxGeometry x="58" y="79" width="1250" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="badge" value="&lt;div style=&quot;font-size:11px;font-weight:700;color:#38506A;&quot;&gt;CURRENT REPOSITORY VIEW&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#EAF0F7;strokeColor=#D4DEE8;strokeWidth=1;arcSize=30;align=center;verticalAlign=middle;fontFamily=Helvetica;" vertex="1" parent="1">
+          <mxGeometry x="1510" y="48" width="325" height="35" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_channels" value="01  SHOPPING CHANNELS" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;fontColor=#17324D;fontSize=16;fontStyle=1;fontFamily=Helvetica;" vertex="1" parent="1">
+          <mxGeometry x="58" y="151" width="330" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_edge" value="02  API ENTRY &amp; ROUTING" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;fontColor=#17324D;fontSize=16;fontStyle=1;fontFamily=Helvetica;" vertex="1" parent="1">
+          <mxGeometry x="58" y="306" width="350" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_core" value="03  ECO CORE BACKEND" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;fontColor=#17324D;fontSize=16;fontStyle=1;fontFamily=Helvetica;" vertex="1" parent="1">
+          <mxGeometry x="58" y="486" width="350" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_data" value="04  DATA &amp; CONNECTED PROVIDERS" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;fontColor=#17324D;fontSize=16;fontStyle=1;fontFamily=Helvetica;" vertex="1" parent="1">
+          <mxGeometry x="58" y="736" width="450" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="hdr_release" value="05  DELIVERY &amp; RUNTIME STATUS" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;fontColor=#17324D;fontSize=16;fontStyle=1;fontFamily=Helvetica;" vertex="1" parent="1">
+          <mxGeometry x="58" y="981" width="430" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="sub_channels" value="Customers and ECO operators" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;fontColor=#718096;fontSize=10;fontFamily=Helvetica;" vertex="1" parent="1">
+          <mxGeometry x="1050" y="153" width="340" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="sub_edge" value="One public entry; gateway forwards to the core API" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;fontColor=#718096;fontSize=10;fontFamily=Helvetica;" vertex="1" parent="1">
+          <mxGeometry x="900" y="308" width="490" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="sub_core" value="One Express modular monolith—not separate microservices" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;fontColor=#718096;fontSize=10;fontFamily=Helvetica;" vertex="1" parent="1">
+          <mxGeometry x="850" y="488" width="540" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="sub_data" value="PostgreSQL is the source of truth; other stores support it" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;fontColor=#718096;fontSize=10;fontFamily=Helvetica;" vertex="1" parent="1">
+          <mxGeometry x="830" y="738" width="560" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="sub_release" value="Repository evidence only; live hosting is not confirmed" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;fontColor=#718096;fontSize=10;fontFamily=Helvetica;" vertex="1" parent="1">
+          <mxGeometry x="870" y="983" width="520" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="channel_web" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Web storefront&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;React + Vite • browse, cart, checkout&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#FFFFFF;strokeColor=#93C5FD;" vertex="1" parent="1">
+          <mxGeometry x="60" y="190" width="420" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="channel_mobile" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Mobile storefront&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Expo + React Native • iOS and Android&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#FFFFFF;strokeColor=#93C5FD;" vertex="1" parent="1">
+          <mxGeometry x="510" y="190" width="420" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="channel_admin" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;ECO admin users&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Order/payment review • Redis monitor&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#FFFFFF;strokeColor=#93C5FD;" vertex="1" parent="1">
+          <mxGeometry x="960" y="190" width="420" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="edge_https" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;HTTPS API entry&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Web and mobile send REST requests&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#EEF5FF;strokeColor=#8FB6E8;" vertex="1" parent="1">
+          <mxGeometry x="60" y="350" width="310" height="82" as="geometry" />
+        </mxCell>
+        <mxCell id="edge_gateway" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Express API gateway • :5000&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Request IDs • security headers • CORS • health&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#F4F0FF;strokeColor=#B9A8ED;" vertex="1" parent="1">
+          <mxGeometry x="390" y="350" width="420" height="82" as="geometry" />
+        </mxCell>
+        <mxCell id="edge_core" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Express core API • :5001&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Gateway proxies API, media, docs, OAuth callback&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#E6F8FC;strokeColor=#67C5D7;" vertex="1" parent="1">
+          <mxGeometry x="830" y="350" width="550" height="82" as="geometry" />
+        </mxCell>
+        <mxCell id="core_auth" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Accounts &amp; sign-in&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Passwords • JWT/cookies • OAuth&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#ECFEFF;strokeColor=#67C5D7;" vertex="1" parent="1">
+          <mxGeometry x="60" y="535" width="312" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="core_catalog" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Products &amp; catalogue&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Products • variants • categories • search&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#ECFEFF;strokeColor=#67C5D7;" vertex="1" parent="1">
+          <mxGeometry x="390" y="535" width="312" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="core_cart" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Cart &amp; wishlist&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Cart sessions • saved items • coupons&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#ECFEFF;strokeColor=#67C5D7;" vertex="1" parent="1">
+          <mxGeometry x="720" y="535" width="312" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="core_orders" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Orders &amp; inventory&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Checkout • stock reservation • order history&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#ECFEFF;strokeColor=#67C5D7;" vertex="1" parent="1">
+          <mxGeometry x="1050" y="535" width="312" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="core_payments" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Payments &amp; webhooks&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Razorpay create/verify • signed webhook inbox&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#ECFEFF;strokeColor=#67C5D7;" vertex="1" parent="1">
+          <mxGeometry x="60" y="620" width="422" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="core_profile" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Customer account&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Addresses • reviews • privacy requests&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#ECFEFF;strokeColor=#67C5D7;" vertex="1" parent="1">
+          <mxGeometry x="500" y="620" width="422" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="core_uploads" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Media &amp; offers&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Product/user uploads • offers • contact&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#ECFEFF;strokeColor=#67C5D7;" vertex="1" parent="1">
+          <mxGeometry x="940" y="620" width="422" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="data_postgres" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;PostgreSQL • Neon in design docs&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Prisma • users, catalogue, carts, orders, payments&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#ECFDF5;strokeColor=#6AC79A;" vertex="1" parent="1">
+          <mxGeometry x="60" y="780" width="208" height="132" as="geometry" />
+        </mxCell>
+        <mxCell id="data_redis" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Redis • optional&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Cache + rate limits; disabled/configurable by environment&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#ECFDF5;strokeColor=#6AC79A;" vertex="1" parent="1">
+          <mxGeometry x="286" y="780" width="208" height="132" as="geometry" />
+        </mxCell>
+        <mxCell id="data_media" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Product &amp; user media&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Cloudflare R2 in design docs; S3-compatible API/local fallback&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#ECFDF5;strokeColor=#6AC79A;" vertex="1" parent="1">
+          <mxGeometry x="512" y="780" width="208" height="132" as="geometry" />
+        </mxCell>
+        <mxCell id="data_queue" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Email job queue&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;pg-boss jobs stored in PostgreSQL; email worker&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#EFFAF7;strokeColor=#6AC79A;" vertex="1" parent="1">
+          <mxGeometry x="738" y="780" width="208" height="132" as="geometry" />
+        </mxCell>
+        <mxCell id="integration_razorpay" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Razorpay&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Checkout + signed payment webhooks; TEST MODE only&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#FFF7ED;strokeColor=#FDBA74;" vertex="1" parent="1">
+          <mxGeometry x="964" y="780" width="208" height="132" as="geometry" />
+        </mxCell>
+        <mxCell id="integration_identity" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;External providers&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Google / Facebook / X OAuth • SMTP email delivery&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#F5F3FF;strokeColor=#B9A8ED;" vertex="1" parent="1">
+          <mxGeometry x="1190" y="780" width="208" height="132" as="geometry" />
+        </mxCell>
+        <mxCell id="release_web" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Web build&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Vite static app • Netlify redirect config present; live host unconfirmed&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#F4F7FB;strokeColor=#AAB9C9;" vertex="1" parent="1">
+          <mxGeometry x="60" y="1025" width="312" height="91" as="geometry" />
+        </mxCell>
+        <mxCell id="release_mobile" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Mobile build&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Expo app • iOS/Android; EAS build profile not found&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#F4F7FB;strokeColor=#AAB9C9;" vertex="1" parent="1">
+          <mxGeometry x="390" y="1025" width="312" height="91" as="geometry" />
+        </mxCell>
+        <mxCell id="release_backend" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Backend runtime&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Node.js gateway + core API • deployment host not specified&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#F4F7FB;strokeColor=#AAB9C9;" vertex="1" parent="1">
+          <mxGeometry x="720" y="1025" width="312" height="91" as="geometry" />
+        </mxCell>
+        <mxCell id="release_ops" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Production evidence&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;No repo CI/CD workflow, uptime alerts, or restore drill found&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#F4F7FB;strokeColor=#D6A24A;" vertex="1" parent="1">
+          <mxGeometry x="1050" y="1025" width="312" height="91" as="geometry" />
+        </mxCell>
+        <mxCell id="controls_title" value="SECURITY &amp; OPERATIONS" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;fontColor=#17324D;fontSize=16;fontStyle=1;fontFamily=Helvetica;" vertex="1" parent="1">
+          <mxGeometry x="1474" y="157" width="365" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="controls_subtitle" value="Controls applied across the request path" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;fontColor=#718096;fontSize=10;fontFamily=Helvetica;" vertex="1" parent="1">
+          <mxGeometry x="1476" y="184" width="365" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="control_sessions" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Sign-in &amp; sessions&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Bcrypt password hashes • short-lived JWTs&lt;br&gt;HttpOnly cookies • CSRF protection&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#FFFFFF;strokeColor=#B7A9E4;" vertex="1" parent="1">
+          <mxGeometry x="1474" y="220" width="372" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="control_input" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Request protection&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Helmet headers • CORS allowlist • Zod validation&lt;br&gt;Rate limits • idempotency checks&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#FFFFFF;strokeColor=#B7A9E4;" vertex="1" parent="1">
+          <mxGeometry x="1474" y="386" width="372" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="control_payment" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Checkout safety&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Signed webhook validation • event deduplication&lt;br&gt;Payment key configuration is test-only&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#FFFFFF;strokeColor=#B7A9E4;" vertex="1" parent="1">
+          <mxGeometry x="1474" y="552" width="372" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="control_ops" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Runtime operations&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Request IDs • structured Pino logs • health checks&lt;br&gt;Startup retries • graceful shutdown&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#FFFFFF;strokeColor=#B7A9E4;" vertex="1" parent="1">
+          <mxGeometry x="1474" y="718" width="372" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="control_status" value="&lt;div style=&quot;font-size:14px;font-weight:700;color:#0F172A;&quot;&gt;Production status&lt;/div&gt;&lt;div style=&quot;font-size:11px;color:#526174;line-height:1.35;&quot;&gt;Live payment release, hosting, CI/CD, uptime alerts&lt;br&gt;and backup/restore evidence are not confirmed&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;strokeWidth=1.4;arcSize=12;align=left;verticalAlign=middle;spacingLeft=13;spacingRight=9;fontFamily=Helvetica;shadow=1;fillColor=#FFFFFF;strokeColor=#B7A9E4;" vertex="1" parent="1">
+          <mxGeometry x="1474" y="884" width="372" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="controls_note" value="&lt;div style=&quot;font-size:11px;color:#5B4A80;&quot;&gt;Solid boxes are backed by the repository. Provider and deployment labels are limited to documented/configured evidence.&lt;/div&gt;" style="text;html=1;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;fontFamily=Helvetica;" vertex="1" parent="1">
+          <mxGeometry x="1476" y="1060" width="366" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="footer" value="&lt;div style=&quot;font-size:11px;color:#526174;&quot;&gt;&lt;b&gt;SCOPE&lt;/b&gt;  •  ECO / Ciseco e-commerce code architecture  •  Web + mobile  •  Current implementation view, not proof of a live production deployment&lt;/div&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#D9E2EC;strokeWidth=1;arcSize=10;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Helvetica;" vertex="1" parent="1">
+          <mxGeometry x="55" y="1170" width="1815" height="42" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
