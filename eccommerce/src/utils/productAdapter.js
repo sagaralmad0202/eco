@@ -58,6 +58,19 @@ const modelViewKeysByProduct = {
   "mustard-cotton-tunic": "tunic",
 };
 
+// The mustard side photo for this tank is a charcoal image despite its filename.
+// Keep it out of the mustard gallery until the correct source photo is available.
+const incorrectColorImages = {
+  "sage-ribbed-tank-top": {
+    Mustard: ["tank-side-model-mustard.jpg"],
+  },
+};
+
+function isIncorrectColorImage(product, colorName, url) {
+  const filename = String(url ?? "").split(/[?#]/, 1)[0].split("/").pop();
+  return incorrectColorImages[product?.slug]?.[colorName]?.includes(filename) ?? false;
+}
+
 function modelWornViewUrl(product, url, colorName) {
   const styleKey = modelViewKeysByProduct[product?.slug];
   if (!styleKey || typeof url !== "string") {
@@ -111,6 +124,7 @@ export function imagesForColor(product, colorName) {
   const ordered = [];
   for (const url of [...matching, ...tail]) {
     const galleryUrl = modelWornViewUrl(product, url, colorName);
+    if (isIncorrectColorImage(product, colorName, galleryUrl)) continue;
     if (galleryUrl && !ordered.includes(galleryUrl)) ordered.push(galleryUrl);
   }
   return (ordered.length > 0 ? ordered : base).slice(0, 4);
