@@ -29,22 +29,35 @@ export function swatchStyle(color) {
   return { backgroundColor: color };
 }
 
+function isMisassignedFallbackImage(product, url) {
+  if (product?.slug !== "womens-high-rise-cropped-linen-culottes") return false;
+  const filename = String(url ?? "").split(/[?#]/, 1)[0].split("/").pop();
+  return filename?.toLowerCase() === "p1.webp";
+}
+
 function normalizeImages(product) {
   if (Array.isArray(product.imageItems) && product.imageItems.length > 0) {
-    return product.imageItems;
+    const imageItems = product.imageItems.filter(
+      (item) => !isMisassignedFallbackImage(product, item?.url),
+    );
+    if (imageItems.length > 0) return imageItems;
   }
   const items = [];
   const seen = new Set();
   for (const img of Array.isArray(product.images) ? product.images : []) {
     const url = typeof img === "string" ? img : img?.url;
-    if (!url || seen.has(url)) continue;
+    if (!url || seen.has(url) || isMisassignedFallbackImage(product, url)) continue;
     seen.add(url);
     items.push({
       url,
       colorName: typeof img === "object" ? (img.colorName ?? null) : null,
     });
   }
-  if (product.image && !seen.has(product.image)) {
+  if (
+    product.image &&
+    !seen.has(product.image) &&
+    !isMisassignedFallbackImage(product, product.image)
+  ) {
     items.unshift({ url: product.image, colorName: null });
   }
   return items;
@@ -123,23 +136,34 @@ function rewriteModelWornView(product, url, colorName, styleKey) {
  */
 export function imagesForColor(product, colorName) {
   if (!product) return [];
-  const base = Array.isArray(product.images)
+  const base = (Array.isArray(product.images)
     ? product.images
     : product.image
       ? [product.image]
-      : [];
+        : []).filter((url) => !isMisassignedFallbackImage(product, url));
   if (!colorName) return base.map((url) => modelWornViewUrl(product, url)).slice(0, 4);
 
-  const optionImg =
+  const optionImage =
     product.colorOptions?.find((c) => c.name === colorName)?.image ?? null;
+  const optionImg = isMisassignedFallbackImage(product, optionImage)
+    ? null
+    : optionImage;
   const items = Array.isArray(product.imageItems) ? product.imageItems : [];
   const matching = items
-    .filter((item) => item.colorName === colorName)
+    .filter(
+      (item) =>
+        item.colorName === colorName &&
+        !isMisassignedFallbackImage(product, item.url),
+    )
     .map((item) => item.url);
   if (optionImg && !matching.includes(optionImg)) matching.unshift(optionImg);
 
   const shared = items
-    .filter((item) => !item.colorName)
+    .filter(
+      (item) =>
+        !item.colorName &&
+        !isMisassignedFallbackImage(product, item.url),
+    )
     .map((item) => item.url);
   const tail = matching.length > 0 ? shared : base;
 

@@ -1,7 +1,3 @@
-import p1Asset from "../../assets/p1.webp";
-import p1_3Asset from "../../assets/p1.3.webp";
-import p1_2Asset from "../../assets/p1-2.webp";
-import p1_3DashAsset from "../../assets/p1-3.webp";
 import { useCallback, useState } from "react";
 import useWishlistToggle from "../../hooks/useWishlistToggle";
 import { model3dFor } from "../../data/product3dModels";
@@ -48,24 +44,14 @@ function spinFramesFrom(images) {
   ];
 }
 
-const defaultProductImages = [
-  p1Asset,
-  p1Asset,
-  p1_3Asset,
-  p1_2Asset,
-  p1_3DashAsset,
-];
-
 export default function ProductGallery({
-  images = defaultProductImages,
+  images = [],
   product,
   selectedColor,
 }) {
   const { isLiked, isPending, toggle } = useWishlistToggle(product);
 
-  // Ensure images array is not empty and has valid image
-  const galleryImages =
-    images && images.length > 0 ? images : defaultProductImages;
+  const galleryImages = Array.isArray(images) ? images.filter(Boolean) : [];
   const heroImage = galleryImages[0];
   const heroSources = productImageSources(heroImage);
   const spinFrames = spinFramesFrom(galleryImages);
@@ -75,8 +61,8 @@ export default function ProductGallery({
   // A 3D file that fails to load falls back to the photo spin.
   const [failed3d, setFailed3d] = useState(null);
   const use3d = Boolean(model3d) && failed3d !== model3d;
-  const canRotate = use3d || spinFrames !== null;
-  const spinning = canRotate && spinFor === heroImage;
+  const canRotate = Boolean(heroImage) && (use3d || spinFrames !== null);
+  const spinning = Boolean(heroImage) && canRotate && spinFor === heroImage;
   const on3dError = useCallback(() => setFailed3d(model3d), [model3d]);
 
   return (
@@ -103,7 +89,7 @@ export default function ProductGallery({
                 />
               ) : null}
             </div>
-          ) : (
+          ) : heroImage ? (
           <>
           {canRotate ? (
             <button
@@ -138,6 +124,26 @@ export default function ProductGallery({
             />
           </a>
           </>
+          ) : (
+            <div
+              role="img"
+              aria-label={`${product?.name || "Product"} photo coming soon`}
+              className="flex aspect-[3/4] items-center justify-center overflow-hidden rounded-2xl bg-[#F4F4F4] dark:bg-neutral-800"
+            >
+              <div className="flex flex-col items-center gap-3 px-6 text-center text-neutral-500 dark:text-neutral-400">
+                <svg
+                  viewBox="0 0 48 48"
+                  fill="none"
+                  className="h-12 w-12"
+                  aria-hidden="true"
+                >
+                  <rect x="5" y="7" width="38" height="34" rx="4" stroke="currentColor" strokeWidth="2" />
+                  <circle cx="17" cy="18" r="3" stroke="currentColor" strokeWidth="2" />
+                  <path d="m7 35 11-11 7 7 5-5 11 11" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+                </svg>
+                <p className="text-sm font-medium">Product photos coming soon</p>
+              </div>
+            </div>
           )}
         </div>
 
