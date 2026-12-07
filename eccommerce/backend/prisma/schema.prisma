@@ -90,11 +90,15 @@ model User {
   // created. Nothing reads it yet, but leaving it out made schema.prisma and
   // the database disagree, which is enough for `prisma migrate dev` to see
   // drift and offer to drop the column.
-  phone       String?   @unique
-  dateOfBirth DateTime? @db.Date // Date, not DateTime: a birthday has no timezone
-  gender      String? // "Male" | "Female" | "Other", validated in zod
-  aboutYou    String?
-  avatarUrl   String?
+  phone              String?   @unique
+  dateOfBirth        DateTime? @db.Date // Date, not DateTime: a birthday has no timezone
+  gender             String? // "Male" | "Female" | "Other", validated in zod
+  aboutYou           String?
+  avatarUrl          String?
+  // Cloudinary copy of this row's image (scripts/migrateImagesToCloudinary.js). The URL
+  // column above holds its secure_url; these identify the asset for later edits.
+  cloudinaryPublicId String?
+  cloudinaryAssetId  String?
 
   // Free-text locality shown on the account page ("Los Angeles, CA"), kept
   // deliberately separate from the Address model. Address rows are structured
@@ -296,18 +300,22 @@ model Category {
 }
 
 model Product {
-  id          String  @id @default(uuid()) @db.Uuid
-  name        String
-  slug        String  @unique
-  description String?
-  brand       String?
-  image       String?
-  categoryId  String? @db.Uuid
+  id                 String  @id @default(uuid()) @db.Uuid
+  name               String
+  slug               String  @unique
+  description        String?
+  brand              String?
+  image              String?
+  // Cloudinary copy of this row's image (scripts/migrateImagesToCloudinary.js). The URL
+  // column above holds its secure_url; these identify the asset for later edits.
+  cloudinaryPublicId String?
+  cloudinaryAssetId  String?
+  categoryId         String? @db.Uuid
   // Products are deactivated, never deleted — old orders reference them.
-  isActive    Boolean @default(true)
+  isActive           Boolean @default(true)
   // Drives the home page's curated rails. A flag rather than "newest N" so
   // merchandising is a deliberate choice, not an accident of upload order.
-  isFeatured  Boolean @default(false)
+  isFeatured         Boolean @default(false)
 
   // Clothing attributes (requirement.md §4–§5). Vocabularies live in
   // src/config/catalogue.constants.js. categoryId above is the style's one
@@ -376,7 +384,7 @@ model ProductVariant {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product      Product               @relation(fields: [productId], references: [id], onDelete: Cascade)
   cartItems    CartItem[]
   orderItems   OrderItem[]
   priceHistory VariantPriceHistory[]
@@ -405,13 +413,17 @@ model VariantPriceHistory {
 }
 
 model ProductImage {
-  id        String  @id @default(uuid()) @db.Uuid
-  productId String  @db.Uuid
-  url       String
-  alt       String?
-  position  Int     @default(0)
+  id                 String  @id @default(uuid()) @db.Uuid
+  productId          String  @db.Uuid
+  url                String
+  alt                String?
+  position           Int     @default(0)
   // The colourway this photo shows; null for photos that suit every colour.
-  colorName String?
+  colorName          String?
+  // Cloudinary copy of this row's image (scripts/migrateImagesToCloudinary.js). The URL
+  // column above holds its secure_url; these identify the asset for later edits.
+  cloudinaryPublicId String?
+  cloudinaryAssetId  String?
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
@@ -545,13 +557,17 @@ model OrderItem {
   orderId   String  @db.Uuid
   variantId String? @db.Uuid
 
-  productName  String
-  imageUrl     String?
-  variantTitle String
-  sku          String
-  unitPrice    Decimal @db.Decimal(10, 2)
-  quantity     Int
-  lineTotal    Decimal @db.Decimal(10, 2)
+  productName        String
+  imageUrl           String?
+  // Cloudinary copy of this row's image (scripts/migrateImagesToCloudinary.js). The URL
+  // column above holds its secure_url; these identify the asset for later edits.
+  cloudinaryPublicId String?
+  cloudinaryAssetId  String?
+  variantTitle       String
+  sku                String
+  unitPrice          Decimal @db.Decimal(10, 2)
+  quantity           Int
+  lineTotal          Decimal @db.Decimal(10, 2)
 
   order   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
   variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)

@@ -313,7 +313,7 @@ export default function SaleCollection() {
                   key={chip.key}
                   type="button"
                   onClick={() => setSelection(chip.remove(selection))}
-                  className="flex cursor-pointer items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1.5 text-sm hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700"
+                  className="flex cursor-pointer items-center gap-1.5 rounded-full bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-neutral-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200 dark:focus-visible:outline-white"
                 >
                   {chip.label}
                   <span aria-hidden="true">×</span>
@@ -323,7 +323,7 @@ export default function SaleCollection() {
               <button
                 type="button"
                 onClick={() => setSelection(EMPTY_SELECTION)}
-                className="cursor-pointer px-2 text-sm font-medium underline underline-offset-4"
+                className="cursor-pointer px-2 text-sm font-medium text-neutral-500 underline underline-offset-4 transition-colors hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
               >
                 Clear all
               </button>

@@ -151,7 +151,7 @@ export default function ChosenByExperts() {
         <div
           ref={scrollRef}
           onScroll={checkScroll}
-          className="hidden-scrollbar flex gap-6 overflow-x-auto scroll-smooth"
+          className="hidden-scrollbar relative flex gap-6 overflow-x-auto scroll-smooth"
         >
         {loading
           ? Array.from({ length: 4 }).map((_, idx) => (

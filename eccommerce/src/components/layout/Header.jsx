@@ -593,7 +593,7 @@ export default function Header({ height = "80px" }) {
             onClick={() => { openCart(); setIsSearchOpen(false); setIsMobileMenuOpen(false); }}
           >
             {cartCount > 0 && (
-              <div className="absolute top-2 right-1.5 flex h-[16px] w-[16px] items-center justify-center rounded-full bg-neutral-900 text-[10px] leading-none font-semibold text-neutral-50 dark:bg-white dark:text-neutral-900">
+              <div className="absolute top-2 right-1.5 flex h-[16px] w-[16px] items-center justify-center rounded-full bg-red-600 text-[10px] leading-none font-semibold text-white">
                 <span className="mt-px">{cartCount}</span>
               </div>
             )}
@@ -611,14 +611,14 @@ export default function Header({ height = "80px" }) {
 
       <div
         inert={!isMobileMenuOpen}
-        className={`fixed inset-y-0 right-0 z-50 flex w-full max-w-md lg:hidden ${isMobileMenuOpen ? "pointer-events-auto" : "pointer-events-none"
+        className={`fixed inset-0 z-50 flex justify-end overflow-hidden lg:hidden ${isMobileMenuOpen ? "pointer-events-auto" : "pointer-events-none"
           }`}
       >
         <button
           type="button"
           aria-label="Close menu overlay"
           onClick={() => setIsMobileMenuOpen(false)}
-          className={`fixed inset-0 bg-black/25 transition-opacity duration-300 ${isMobileMenuOpen ? "opacity-100" : "opacity-0"
+          className={`absolute inset-0 bg-black/25 transition-opacity duration-300 ${isMobileMenuOpen ? "opacity-100" : "opacity-0"
             }`}
         />
 

@@ -282,7 +282,7 @@ export default function ProductInfo({
       {/* Header: Breadcrumb, Title, Price, Rating */}
       <div>
         <Breadcrumb productName={name} category={category} categorySlug={product?.categorySlug} />
-        <h1 className="mt-4 text-[length:var(--type-2xl)] font-semibold sm:text-[length:var(--type-3xl)]">
+        <h1 className="mt-4 text-[length:var(--type-2xl)] leading-tight font-semibold sm:text-[length:var(--type-3xl)]">
           {name}
         </h1>
         <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">

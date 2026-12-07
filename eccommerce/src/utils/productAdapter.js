@@ -247,13 +247,8 @@ export function toCardProduct(product) {
     name: product.name,
 
     description: product.description || "",
-    // Cards show the shade under the name, or how many colourways there are.
-    desc:
-      colorOptions.length === 1
-        ? colorOptions[0].name
-        : colorOptions.length > 1
-          ? `${colorOptions.length} colours`
-          : "",
+    // Cards show the shade under the name when there is only one.
+    desc: colorOptions.length === 1 ? colorOptions[0].name : "",
     brand: product.brand ?? null,
 
     price,

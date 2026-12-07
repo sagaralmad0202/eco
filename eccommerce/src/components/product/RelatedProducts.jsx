@@ -166,7 +166,7 @@ export default function RelatedProducts({
       </div>
 
       <div
-        className="overflow-x-auto overflow-y-hidden scroll-smooth snap-x snap-mandatory"
+        className="relative overflow-x-auto overflow-y-hidden scroll-smooth snap-x snap-mandatory"
         ref={sliderRef}
         style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
       >

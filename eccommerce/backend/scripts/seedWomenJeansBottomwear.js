@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
-// Create Women → Jeans & Bottomwear (Jeans & Trousers) products, variants, and
+// Create Women → Jeans & Bottomwear products, variants, and
 // image links, and optionally upload local images from
-// backend/public/products/women-jeans-bottomwear/ to Neon Object Storage.
+// backend/public/products/women-tops-shirts/women - jeans & bottomwear/ to Neon Object Storage.
 //
 //   node scripts/seedWomenJeansBottomwear.js                         preview only
 //   node scripts/seedWomenJeansBottomwear.js --apply                 upload + import
@@ -18,12 +18,21 @@ const { colorFamilyForShade, sizeSortKey } = require("../src/utils/catalogue");
 const { uploadObject, objectExists, getPublicUrl } = require("../src/lib/storage");
 const env = require("../src/config/env");
 
-const MEDIA_DIR = path.resolve(__dirname, "../public/products/women-jeans-bottomwear");
+const MEDIA_DIR = path.resolve(
+  __dirname,
+  "../public/products/women-tops-shirts/women - jeans & bottomwear",
+);
 const CATEGORY_SLUGS = new Set([
   "women",
   "women-jeans-bottomwear",
   "women-jeans",
   "women-trousers",
+  "women-leggings",
+  "women-jeggings",
+  "women-shorts",
+  "women-skirts",
+  "women-palazzos",
+  "women-culottes",
 ]);
 
 const STYLES = [
@@ -125,6 +134,151 @@ const STYLES = [
     price: 1299,
     compareAtPrice: 2299,
   },
+  {
+    key: "cotton-leggings",
+    productSlug: "womens-high-rise-cotton-stretch-leggings",
+    name: "Women's High-Rise Cotton-Stretch Leggings",
+    categorySlug: "women-leggings",
+    description:
+      "Soft high-rise ankle-length leggings in breathable cotton-elastane jersey with a smooth wide elastic waistband for everyday comfort.",
+    fabric: "cotton",
+    fibreComposition: "95% cotton, 5% elastane",
+    patterns: ["solid"],
+    occasions: ["everyday", "lounge"],
+    attributes: {
+      rise: "high",
+      legShape: "skinny",
+      stretch: "stretch",
+      length: "ankle",
+    },
+    sizeSystem: "ALPHA",
+    sizes: ["XS", "S", "M", "L", "XL"],
+    colors: ["Black", "Charcoal", "Navy", "Olive"],
+    skuPrefix: "ECO-WJB-LEGG",
+    price: 699,
+    compareAtPrice: 1299,
+  },
+  {
+    key: "denim-jeggings",
+    productSlug: "womens-high-rise-stretch-denim-jeggings",
+    name: "Women's High-Rise Stretch Denim Jeggings",
+    categorySlug: "women-jeggings",
+    description:
+      "Pull-on high-rise stretch denim jeggings with a clean elasticated waistband, faux front fly, functional back pockets, and a sleek skinny fit.",
+    fabric: "denim",
+    fibreComposition: "78% cotton, 20% polyester, 2% elastane",
+    patterns: ["solid"],
+    occasions: ["everyday"],
+    attributes: {
+      rise: "high",
+      legShape: "skinny",
+      stretch: "high-stretch",
+      wash: "indigo",
+      length: "ankle",
+    },
+    sizeSystem: "ALPHA",
+    sizes: ["XS", "S", "M", "L", "XL"],
+    colors: ["Indigo", "Black", "Charcoal", "Light Blue"],
+    skuPrefix: "ECO-WJB-JEGG",
+    price: 999,
+    compareAtPrice: 1899,
+  },
+  {
+    key: "tailored-shorts",
+    productSlug: "womens-high-rise-tailored-cotton-shorts",
+    name: "Women's High-Rise Tailored Cotton Shorts",
+    categorySlug: "women-shorts",
+    description:
+      "Crisp high-rise tailored shorts in breathable cotton twill with subtle front pleats, side slant pockets, and a relaxed mid-thigh cut.",
+    fabric: "cotton",
+    fibreComposition: "98% cotton, 2% elastane",
+    patterns: ["solid"],
+    occasions: ["everyday"],
+    attributes: {
+      rise: "high",
+      legShape: "relaxed",
+      stretch: "low-stretch",
+      length: "above-knee",
+    },
+    sizeSystem: "ALPHA",
+    sizes: ["XS", "S", "M", "L", "XL"],
+    colors: ["Sand", "Navy", "Olive", "Black"],
+    skuPrefix: "ECO-WJB-SHRT",
+    price: 899,
+    compareAtPrice: 1699,
+  },
+  {
+    key: "aline-midi-skirt",
+    productSlug: "womens-high-waisted-a-line-midi-skirt",
+    name: "Women's High-Waisted A-Line Midi Skirt",
+    categorySlug: "women-skirts",
+    description:
+      "Fluid high-waisted A-line midi skirt in draped viscose crepe with a clean concealed side zip and soft movement below the knee.",
+    fabric: "viscose-rayon",
+    fibreComposition: "100% viscose rayon",
+    patterns: ["solid"],
+    occasions: ["work", "everyday", "party"],
+    attributes: {
+      rise: "high",
+      legShape: "a-line",
+      stretch: "non-stretch",
+      length: "midi",
+    },
+    sizeSystem: "ALPHA",
+    sizes: ["XS", "S", "M", "L", "XL"],
+    colors: ["Black", "Olive", "Wine", "Sand"],
+    skuPrefix: "ECO-WJB-SKRT",
+    price: 1299,
+    compareAtPrice: 2399,
+  },
+  {
+    key: "cotton-palazzos",
+    productSlug: "womens-relaxed-wide-leg-cotton-palazzos",
+    name: "Women's Relaxed Wide-Leg Cotton Palazzos",
+    categorySlug: "women-palazzos",
+    description:
+      "Breezy high-rise wide-leg palazzos crafted from airy woven cotton with a comfortable elasticated back waistband and deep side pockets.",
+    fabric: "cotton",
+    fibreComposition: "100% cotton",
+    patterns: ["solid"],
+    occasions: ["everyday", "festive"],
+    attributes: {
+      rise: "high",
+      legShape: "wide-leg",
+      stretch: "non-stretch",
+      length: "full",
+    },
+    sizeSystem: "ALPHA",
+    sizes: ["XS", "S", "M", "L", "XL"],
+    colors: ["Ivory", "Black", "Mustard", "Teal"],
+    skuPrefix: "ECO-WJB-PLZO",
+    price: 1099,
+    compareAtPrice: 1999,
+  },
+  {
+    key: "linen-culottes",
+    productSlug: "womens-high-rise-cropped-linen-culottes",
+    name: "Women's High-Rise Cropped Linen-Blend Culottes",
+    categorySlug: "women-culottes",
+    description:
+      "Relaxed high-rise cropped culottes in a breathable linen-viscose blend with a clean flat front, side pockets, and a mid-calf wide leg.",
+    fabric: "linen",
+    fibreComposition: "55% linen, 45% viscose",
+    patterns: ["solid"],
+    occasions: ["everyday", "work"],
+    attributes: {
+      rise: "high",
+      legShape: "wide-leg",
+      stretch: "non-stretch",
+      length: "cropped",
+    },
+    sizeSystem: "ALPHA",
+    sizes: ["XS", "S", "M", "L", "XL"],
+    colors: ["Beige", "Black", "Olive", "Navy"],
+    skuPrefix: "ECO-WJB-CLTE",
+    price: 1199,
+    compareAtPrice: 2199,
+  },
 ];
 
 const DEFAULT_STOCK = 10;
@@ -139,7 +293,23 @@ const COLOR_CODES = {
   Olive: "OLV",
   Navy: "NVY",
   Beige: "BGE",
+  Wine: "WIN",
+  Ivory: "IVR",
+  Mustard: "MST",
+  Teal: "TEL",
 };
+
+const COLOR_FILE_ALIASES = {
+  "Light Blue": ["Sky Blue"],
+};
+
+function normalizeAssetName(value) {
+  return String(value)
+    .normalize("NFKD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
 
 function slugify(value) {
   return String(value)
@@ -159,19 +329,23 @@ function collectLocalAssets() {
 
   const assets = [];
   for (const style of STYLES) {
+    const stylePrefix = normalizeAssetName(style.name);
     for (const color of style.colors) {
       const colorSlug = slugify(color);
+      const aliases = [color, ...(COLOR_FILE_ALIASES[color] ?? [])].map(
+        normalizeAssetName,
+      );
       for (const [viewIndex, view] of ["front", "back", "side", "detail"].entries()) {
-        const candidates = [
-          `${style.key}-${colorSlug}-${view}`,
-          `${style.key}-${view}-${colorSlug}`,
-          color === style.colors[0] ? `${style.key}-${view}` : null,
-          color === style.colors[0] && view === "front" ? `${style.key}-model` : null,
-        ].filter(Boolean);
-
-        const match = files.find((name) =>
-          candidates.includes(path.parse(name).name.toLowerCase()),
-        );
+        const imageNumber = viewIndex + 1;
+        const match = files.find((name) => {
+          const normalizedName = normalizeAssetName(path.parse(name).name);
+          if (!normalizedName.startsWith(stylePrefix)) return false;
+          const suffix = normalizedName.slice(stylePrefix.length);
+          if (style.key === "cotton-leggings" && color === "Charcoal" && suffix === "charcoa1l") {
+            return imageNumber === 1;
+          }
+          return aliases.some((alias) => suffix === `${alias}${imageNumber}`);
+        });
         if (!match) continue;
         const ext = path.extname(match).toLowerCase();
         const key = `products/women-jeans-bottomwear/${style.key}/${colorSlug}-${view}${ext}`;
@@ -185,7 +359,7 @@ function collectLocalAssets() {
           url:
             env.STORAGE_PUBLIC_URL || env.STORAGE_ENDPOINT
               ? getPublicUrl(key)
-              : `/media/products/women-jeans-bottomwear/${match}`,
+              : `/media/products/women-tops-shirts/women%20-%20jeans%20%26%20bottomwear/${encodeURIComponent(match)}`,
           contentType: ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg",
         });
       }
@@ -280,7 +454,7 @@ async function importProducts(assets, categoryIds) {
           patterns: style.patterns,
           occasions: style.occasions,
           attributes: style.attributes,
-          image: hero?.url ?? existing?.image ?? `/media/products/women-jeans-bottomwear/${style.key}-front.png`,
+          image: hero?.url ?? existing?.image ?? null,
           isActive: true,
           publishedAt: existing?.publishedAt ?? publishedAt,
         };
@@ -348,10 +522,11 @@ async function seedWomenJeansBottomwear({ apply = false, productsOnly = false, l
     0,
   );
   log(`${apply ? "Applying" : "Preview"}: ${STYLES.length} products, ${totalVariants} variants, ${assets.length} local image(s) found.`);
-  log("Category: Women → Jeans & Bottomwear (women-jeans, women-trousers)");
+  log("Category: Women → Jeans & Bottomwear");
   for (const style of STYLES) {
+    const imageCount = assets.filter((asset) => asset.styleKey === style.key).length;
     log(
-      `  ${style.name}: ${style.colors.length} colours × ${style.sizes.length} ${style.sizeSystem} sizes; ₹${style.price} / ₹${style.compareAtPrice}`,
+      `  ${style.name}: ${style.colors.length} colours × ${style.sizes.length} ${style.sizeSystem} sizes; ₹${style.price} / ₹${style.compareAtPrice}; ${imageCount}/16 images`,
     );
   }
 

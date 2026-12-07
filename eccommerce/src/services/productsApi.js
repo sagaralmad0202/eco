@@ -70,8 +70,8 @@ export const productsApi = {
    * node. Only nodes with something to sell are returned. A parent's count
    * already includes its children's, so do not sum them again.
    */
-  async listCategories() {
-    const response = await api.get("/products/categories");
+  async listCategories(config = {}) {
+    const response = await api.get("/products/categories", config);
     return response.data;
   },
 };

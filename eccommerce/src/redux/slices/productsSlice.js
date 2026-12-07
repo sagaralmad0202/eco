@@ -90,15 +90,33 @@ export const fetchShowcaseProducts = createAsyncThunk(
   }
 );
 
+// Timeouts, dropped connections and 5xx are worth retrying; a 4xx is not.
+function isTransient(err) {
+  const status = err?.response?.status;
+  return !status || status >= 500;
+}
+
+// The header's Men/Women menus come from this request, and it is only made
+// once (while the rail is "idle"). A sleeping backend (Render's free tier
+// takes 30s+ to wake) used to time it out and leave the menus empty until a
+// full reload, so give it more time and a few tries.
+const CATEGORY_ATTEMPTS = 3;
+
 export const fetchCategories = createAsyncThunk(
   "products/fetchCategories",
   async (_, { rejectWithValue }) => {
-    try {
-      const response = await productsApi.listCategories();
-      return stockedCategoryTree(response.data);
-    } catch (err) {
-      return rejectWithValue(err.message);
+    let lastError;
+    for (let attempt = 1; attempt <= CATEGORY_ATTEMPTS; attempt += 1) {
+      try {
+        const response = await productsApi.listCategories({ timeout: 30000 });
+        return stockedCategoryTree(response.data);
+      } catch (err) {
+        lastError = err;
+        if (!isTransient(err) || attempt === CATEGORY_ATTEMPTS) break;
+        await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
+      }
     }
+    return rejectWithValue(lastError?.message);
   }
 );
 

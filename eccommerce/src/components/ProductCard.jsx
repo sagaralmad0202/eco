@@ -280,9 +280,11 @@ const ProductCard = ({ data, gridMode = false, onQuickView, imagePriority = fals
                 {data.name}
               </Link>
             </h3>
-            <p className="text-[14px] text-neutral-500 dark:text-neutral-400 truncate mt-[2px]">
-              {data.desc}
-            </p>
+            {data.desc ? (
+              <p className="text-[14px] text-neutral-500 dark:text-neutral-400 truncate mt-[2px]">
+                {data.desc}
+              </p>
+            ) : null}
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-1.5 mt-[12px]">
