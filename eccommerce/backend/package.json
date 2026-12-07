@@ -26,6 +26,7 @@
     "db:reset": "prisma migrate reset",
     "migrate-images": "node scripts/migrateImagesToStorage.js",
     "optimize-product-images": "node scripts/optimizeProductImages.js",
+    "republish-product-images": "node scripts/republishProductImages.js",
     "test:redis": "node scripts/testRedis.js",
     "tunnel": "node scripts/tunnel.js"
   },
