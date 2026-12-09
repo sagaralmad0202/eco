@@ -73,6 +73,17 @@ export default function ProductVariants({
         </fieldset>
       )}
 
+      {/* Nothing to choose, but shoppers still need to know it is one size
+          (dhotis, mundus, veshtis, lungis, most accessories). */}
+      {onlyOneSize && (
+        <p className="text-[length:var(--type-base)] font-medium">
+          Size
+          <span className="ms-2 font-normal text-neutral-500 dark:text-neutral-400">
+            {groups[0].values[0]?.label || "One Size"}
+          </span>
+        </p>
+      )}
+
       {!onlyOneSize &&
         groups.map((group) => {
           const values = group.values.filter(({ label }) => variants.some((v) => matches(v, label, group.system)));
