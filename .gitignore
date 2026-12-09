@@ -1,1 +1,9 @@
 node_modules/
+
+# macOS folder metadata
+.DS_Store
+
+# Environment files and their backups (keep .env.example)
+.env
+.env.*
+!.env.example
