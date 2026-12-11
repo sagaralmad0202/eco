@@ -8,6 +8,7 @@ const {
   discountPercent,
   queryCatalogue,
   catalogueFacets,
+  suggestCatalogue,
 } = require("../src/utils/catalogue");
 const { COLOR_FAMILIES, SIZE_SYSTEMS, taxonomyRows } = require("../src/config/catalogue.constants");
 
@@ -284,6 +285,74 @@ describe("category attribute filters (bags)", () => {
       resolveCategories, categoryAncestors: (id) => [id], colorFamilies: COLOR_FAMILIES, sizeSystems: SIZE_SYSTEMS,
     });
     expect(f.attributes).toEqual([]);
+  });
+});
+
+describe("search", () => {
+  const styled = (id, name, typeName, extra = {}) =>
+    product(id, [variant({ price: extra.price ?? 999 })], {
+      name,
+      typeName,
+      searchText: `${name} ${typeName} ${extra.text ?? ""}`.toLowerCase(),
+      publishedAt: extra.publishedAt ?? "2026-11-01T00:00:00Z",
+    });
+  const index = [
+    styled("wayfarer", "Classic Polarized Wayfarer Sunglasses", "Sunglasses", { price: 1299 }),
+    styled("blue-light", "Minimalist Blue-Light Blocking Glasses", "Blue-Light Glasses", { price: 999 }),
+    styled("kurta", "Women's Cotton Kurta", "Kurtas", { text: "women" }),
+    styled("polo", "Men's Pique Polo", "Polos", { text: "men" }),
+    styled("unsung", "Unsung Hero Tee", "T-shirts"),
+  ];
+  const ids = (query) => run(index, query).page.map((p) => p.id);
+
+  it("matches words from their start, so men finds men's styles but not women's", () => {
+    expect(ids({ search: "men" })).toEqual(["polo"]);
+    expect(ids({ search: "women" })).toEqual(["kurta"]);
+    expect(ids({ search: "sung" })).toEqual(["wayfarer"]);
+    expect(ids({ search: "shirt" })).toEqual(["unsung"]);
+    // A word inside a compound is not a word start: "glasses" is not "sunglasses".
+    expect(ids({ search: "glasses" })).toEqual(["blue-light"]);
+    expect(ids({ search: "sunglasses" })).toEqual(["wayfarer"]);
+    expect(ids({ search: "blue-light glass" })).toEqual(["blue-light"]);
+  });
+
+  it("treats regular-expression characters as plain text", () => {
+    expect(run(index, { search: "(" }).total).toBe(0);
+    expect(run(index, { search: "c++ [x" }).total).toBe(0);
+  });
+
+  describe("suggestions", () => {
+    const categories = [
+      { slug: "men", name: "Men", path: [], productCount: 1 },
+      { slug: "women", name: "Women", path: [], productCount: 1 },
+      { slug: "men-shirts", name: "Shirts", path: ["Men"], productCount: 2 },
+      { slug: "women-shirts", name: "Shirts", path: ["Women"], productCount: 3 },
+      { slug: "accessories-sunglasses", name: "Sunglasses", path: ["Accessories", "Eyewear"], productCount: 1 },
+      { slug: "accessories-sun-hats", name: "Sun Hats", path: ["Accessories"], productCount: 0 },
+    ];
+    const suggest = (text, options) => suggestCatalogue(index, text, { categories, resolveCategories, ...options });
+
+    it("returns the shop's first results for the same words, with the shop's total", () => {
+      const result = suggest("glasses", { limit: 1 });
+      const shop = run(index, { search: "glasses" });
+      expect(result.total).toBe(shop.total);
+      expect(result.products.map((p) => p.product.id)).toEqual([shop.page[0].id]);
+      expect(result.products[0].priceFrom).toBe(shop.page[0].priceFrom);
+    });
+
+    it("suggests categories whose names start with the last word, skipping empty ones", () => {
+      expect(suggest("sun").categories.map((c) => c.slug)).toEqual(["accessories-sunglasses"]);
+      expect(suggest("men").categories.map((c) => c.slug)).toEqual(["men"]);
+    });
+
+    it("uses earlier words to pick the department", () => {
+      expect(suggest("men shirts").categories.map((c) => c.slug)).toEqual(["men-shirts"]);
+      expect(suggest("shirts").categories.map((c) => c.slug)).toEqual(["women-shirts", "men-shirts"]);
+    });
+
+    it("returns nothing for an empty query", () => {
+      expect(suggest("   ")).toEqual({ total: 0, products: [], categories: [] });
+    });
   });
 });
 

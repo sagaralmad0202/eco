@@ -73,6 +73,12 @@ const listProductsSchema = z
     path: ["minPrice"],
   });
 
+// Typeahead: the words typed so far and how many products to suggest.
+const suggestionsSchema = z.object({
+  q: z.string().trim().min(1).max(100),
+  limit: z.coerce.number().int().min(1).max(10).default(6),
+});
+
 const slugParamSchema = z.object({
   slug: z.string().trim().min(1),
 });
@@ -147,4 +153,4 @@ const createProductSchema = z.object({
     .optional(),
 });
 
-module.exports = { listProductsSchema, slugParamSchema, createProductSchema };
+module.exports = { listProductsSchema, suggestionsSchema, slugParamSchema, createProductSchema };

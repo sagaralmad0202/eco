@@ -164,6 +164,26 @@ function list(value) {
  * Normalises the listing query into filter sets. `resolveCategories(slugs)`
  * returns the category IDs those slugs cover (subtrees included).
  */
+/** The lower-case words of a search box entry, as the shop and typeahead both match them. */
+function searchTokens(text) {
+  return String(text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Matches a search word at the start of a word, as shoppers expect: "men"
+ * finds "Men's" but not "Women", and "sung" finds "Sunglasses" but not "Unsung".
+ */
+function wordStartPattern(token) {
+  return new RegExp(`(^|[^a-z0-9])${escapeRegExp(token)}`);
+}
+
+/** True when `token` starts a word of the lower-case `text`. */
+function startsWord(text, token) {
+  return wordStartPattern(token).test(text);
+}
+
 function buildFilters(query, { resolveCategories, now = new Date() } = {}) {
   const lower = (v) => list(v).map((s) => s.toLowerCase());
 
@@ -206,9 +226,8 @@ function buildFilters(query, { resolveCategories, now = new Date() } = {}) {
     saleOnly: collections.has("sale"),
     maternity: collections.has("maternity"),
     featured: query.featured === true,
-    searchTokens: query.search
-      ? query.search.toLowerCase().split(/\s+/).filter(Boolean)
-      : [],
+    searchTokens: searchTokens(query.search),
+    searchPatterns: searchTokens(query.search).map(wordStartPattern),
     brands: lower(query.brands || query.brand),
     fabrics: lower(query.fabrics || query.fabric),
     patterns: lower(query.patterns || query.pattern),
@@ -252,7 +271,7 @@ const PRODUCT_PREDICATES = {
     (!f.newArrivalsSince || new Date(p.publishedAt) >= f.newArrivalsSince) &&
     (!f.featured || p.isFeatured) &&
     (!f.maternity || p.attributes?.maternity === true),
-  search: (p, f) => f.searchTokens.every((t) => p.searchText.includes(t)),
+  search: (p, f) => f.searchPatterns.every((re) => re.test(p.searchText)),
   brand: (p, f) => !f.brands.length || f.brands.includes((p.brand || "").toLowerCase()),
   fabric: (p, f) => !f.fabrics.length || f.fabrics.includes(p.fabric),
   pattern: (p, f) => !f.patterns.length || p.patterns.some((x) => f.patterns.includes(x)),
@@ -308,13 +327,13 @@ function matchCatalogue(index, filters, skip = []) {
   return out;
 }
 
-function relevance(product, tokens) {
+function relevance(product, patterns) {
   let score = 0;
-  for (const t of tokens) {
-    if (product.name.toLowerCase().includes(t)) score += 3;
-    if (product.typeName.toLowerCase().includes(t)) score += 2;
-    if ((product.brand || "").toLowerCase().includes(t)) score += 2;
-    if (product.colorText.includes(t)) score += 1;
+  for (const re of patterns) {
+    if (re.test(product.name.toLowerCase())) score += 3;
+    if (re.test(product.typeName.toLowerCase())) score += 2;
+    if (re.test((product.brand || "").toLowerCase())) score += 2;
+    if (re.test(product.colorText)) score += 1;
   }
   return score;
 }
@@ -329,7 +348,7 @@ function queryCatalogue(index, query, options) {
     product,
     priceFrom: Math.min(...eligible.map((v) => v.price)),
     maxDiscount: Math.max(-1, ...eligible.map((v) => v.discount ?? -1)),
-    score: filters.searchTokens.length ? relevance(product, filters.searchTokens) : 0,
+    score: filters.searchPatterns.length ? relevance(product, filters.searchPatterns) : 0,
   }));
 
   const sort = query.sort || (filters.searchTokens.length ? "relevance" : "newest");
@@ -354,6 +373,53 @@ function queryCatalogue(index, query, options) {
     total: matches.length,
     page: pageItems.map((m) => ({ id: m.product.id, priceFrom: m.priceFrom })),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Search suggestions (typeahead)
+// ---------------------------------------------------------------------------
+
+/**
+ * Typeahead for the search box. Products are the first `limit` the shop would
+ * list for the same words, matched and ordered the same way, so "See all"
+ * carries on where the dropdown stops. `total` is the shop's result count.
+ *
+ * Categories match when the last word starts a word of the category's name
+ * and every other word starts a word of its name or path: "men shirts" finds
+ * Men › Shirts but not Women › Shirts. `categories` is a flat list of
+ * { slug, name, path: [ancestor names], productCount }.
+ */
+function suggestCatalogue(index, text, { limit = 6, categoryLimit = 4, categories = [], resolveCategories } = {}) {
+  const tokens = searchTokens(text);
+  if (!tokens.length) return { total: 0, products: [], categories: [] };
+
+  const result = queryCatalogue(
+    index,
+    { search: tokens.join(" "), page: 1, limit },
+    { resolveCategories: resolveCategories ?? (() => []) },
+  );
+  const byId = new Map(index.map((p) => [p.id, p]));
+  const products = result.page.map(({ id, priceFrom }) => ({ product: byId.get(id), priceFrom }));
+
+  const last = tokens[tokens.length - 1];
+  const others = tokens.slice(0, -1);
+  const matched = categories
+    .filter((c) => {
+      if (!(c.productCount > 0)) return false;
+      const name = c.name.toLowerCase();
+      const context = [...c.path, c.name].join(" ").toLowerCase();
+      return startsWord(name, last) && others.every((t) => startsWord(context, t));
+    })
+    .sort(
+      (a, b) =>
+        Number(b.name.toLowerCase().startsWith(tokens.join(" "))) - Number(a.name.toLowerCase().startsWith(tokens.join(" "))) ||
+        b.productCount - a.productCount ||
+        a.path.length - b.path.length ||
+        a.name.localeCompare(b.name),
+    )
+    .slice(0, categoryLimit);
+
+  return { total: result.total, products, categories: matched };
 }
 
 // ---------------------------------------------------------------------------
@@ -478,4 +544,6 @@ module.exports = {
   matchCatalogue,
   queryCatalogue,
   catalogueFacets,
+  searchTokens,
+  suggestCatalogue,
 };

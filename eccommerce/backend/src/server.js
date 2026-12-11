@@ -59,6 +59,10 @@ async function start() {
   // Not awaited — the API is already serving while the tunnel connects.
   const devTunnel = startDevTunnel();
 
+  // Load the search-suggestion snapshot now, so the first shopper to type in
+  // the search box does not wait for the catalogue. Not awaited.
+  require("./services/product.service").warmSuggestionSnapshot();
+
   const stopTokenCleanup = startTokenCleanup();
   const stopReservationSweeper = startReservationSweeper();
   const stopIdempotencyCleanup = startIdempotencyCleanup();

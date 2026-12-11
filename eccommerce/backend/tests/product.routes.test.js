@@ -6,6 +6,7 @@ jest.mock("../src/services/product.service", () => ({
   listCategories: jest.fn(async () => []),
   getCategory: jest.fn(async (slug) => ({ slug, status: "retired" })),
   getProductBySlug: jest.fn(async (slug) => ({ slug })),
+  suggestProducts: jest.fn(async ({ q }) => ({ query: q, total: 0, products: [], categories: [] })),
   createProduct: jest.fn(),
 }));
 
@@ -39,6 +40,23 @@ describe("product routes", () => {
     expect(query.minPrice).toBeUndefined();
     expect(query.maxPrice).toBeUndefined();
     expect(query.sort).toBeUndefined();
+  });
+
+  it("serves suggestions before the product slug route, cacheable for 30 seconds", async () => {
+    const res = await request(app).get("/api/products/suggestions?q=%20sung%20&limit=4").expect(200);
+    expect(productService.suggestProducts).toHaveBeenCalledWith({ q: "sung", limit: 4 });
+    expect(productService.getProductBySlug).not.toHaveBeenCalled();
+    expect(res.body.data).toEqual({ query: "sung", total: 0, products: [], categories: [] });
+    expect(res.headers["cache-control"]).toBe("public, max-age=30");
+  });
+
+  it("defaults the suggestion limit and rejects an empty or oversized request", async () => {
+    await request(app).get("/api/products/suggestions?q=tote").expect(200);
+    expect(productService.suggestProducts).toHaveBeenCalledWith({ q: "tote", limit: 6 });
+    await request(app).get("/api/products/suggestions?q=%20%20").expect(400);
+    await request(app).get("/api/products/suggestions").expect(400);
+    await request(app).get("/api/products/suggestions?q=tote&limit=50").expect(400);
+    expect(productService.suggestProducts).toHaveBeenCalledTimes(1);
   });
 
   it("rejects an inverted price range", async () => {

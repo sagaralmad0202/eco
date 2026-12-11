@@ -54,6 +54,20 @@ export const productsApi = {
   },
 
   /**
+   * Search-box typeahead: up to `limit` products in the order the shop lists
+   * them for `q`, the categories whose names match, and the shop's `total`.
+   * Pass an AbortSignal so a newer keystroke can cancel this request.
+   *
+   * @returns {Promise<{query: string, total: number, products: Array<{id, name,
+   *   slug, image, category, price}>, categories: Array<{slug, name, path,
+   *   productCount}>}>}
+   */
+  async suggestions(q, { limit = 6, signal } = {}) {
+    const response = await api.get("/products/suggestions", { params: { q, limit }, signal });
+    return response.data.data;
+  },
+
+  /**
    * Filter options and counts for the same query as list(). Each facet is
    * counted without its own filter, so picking "M" still shows how many
    * styles come in "L".

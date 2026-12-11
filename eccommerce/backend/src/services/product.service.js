@@ -1,4 +1,5 @@
 const prisma = require("../lib/prisma");
+const logger = require("../lib/logger");
 const ApiError = require("../utils/ApiError");
 const publicMediaUrl = require("../utils/publicMediaUrl");
 const { toMoneyString } = require("../utils/money");
@@ -13,6 +14,7 @@ const {
 const {
   queryCatalogue,
   catalogueFacets,
+  suggestCatalogue,
   colorFamilyForShade,
   parseSize,
   sizeSortKey,
@@ -182,6 +184,7 @@ async function loadCatalogueIndex() {
     select: {
       id: true,
       name: true,
+      slug: true,
       description: true,
       brand: true,
       categoryId: true,
@@ -234,6 +237,7 @@ async function loadCatalogueIndex() {
     return {
       id: p.id,
       name: p.name,
+      slug: p.slug,
       brand: p.brand,
       isFeatured: p.isFeatured,
       image: p.image ?? null,
@@ -394,6 +398,105 @@ async function listFacets(query) {
   return wrap(`cache:products:list:facets:${hashQuery(query)}`, CACHE_TTL.PRODUCT_LIST, () =>
     fetchFacetsFromDb(query),
   );
+}
+
+// ---------------------------------------------------------------------------
+// Search suggestions (typeahead)
+// ---------------------------------------------------------------------------
+
+// The search box asks for suggestions whenever the shopper pauses typing, so
+// suggestions are answered from a catalogue snapshot held in memory instead
+// of reloading every product per request. After SUGGESTION_SNAPSHOT_TTL_MS the
+// old snapshot keeps answering while one refresh runs in the background; a
+// product write in this process drops it at once.
+const SUGGESTION_SNAPSHOT_TTL_MS = 60 * 1000;
+let suggestionSnapshot = null; // { loadedAt, value }
+let suggestionRefresh = null; // the in-flight load, shared by concurrent requests
+let suggestionGeneration = 0; // bumped on reset so an older load is discarded
+
+// Every active category with its ancestors' names and the distinct number of
+// active styles in its subtree (the same count the menus show).
+function flattenCategories(index, graph) {
+  const counts = new Map();
+  for (const product of index) {
+    for (const id of new Set(product.categoryIds.flatMap(graph.ancestors))) {
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+  }
+  const flat = [];
+  (function walk(nodes, path) {
+    for (const node of nodes) {
+      flat.push({ slug: node.slug, name: node.name, path, productCount: counts.get(node.id) ?? 0 });
+      walk(node.children, [...path, node.name]);
+    }
+  })(graph.roots, []);
+  return flat;
+}
+
+function refreshSuggestionSnapshot() {
+  if (!suggestionRefresh) {
+    const generation = suggestionGeneration;
+    suggestionRefresh = loadCatalogue()
+      .then(({ index, graph }) => {
+        const value = { index, graph, categories: flattenCategories(index, graph) };
+        if (generation === suggestionGeneration) suggestionSnapshot = { loadedAt: Date.now(), value };
+        return value;
+      })
+      .finally(() => {
+        suggestionRefresh = null;
+      });
+  }
+  return suggestionRefresh;
+}
+
+async function suggestionCatalogue() {
+  if (!suggestionSnapshot) return refreshSuggestionSnapshot();
+  if (Date.now() - suggestionSnapshot.loadedAt > SUGGESTION_SNAPSHOT_TTL_MS) {
+    refreshSuggestionSnapshot().catch((err) =>
+      logger.warn({ err: err.message }, "Search suggestion snapshot refresh failed; serving the previous one"),
+    );
+  }
+  return suggestionSnapshot.value;
+}
+
+/** Loads the snapshot ahead of the first search, e.g. at server start. */
+function warmSuggestionSnapshot() {
+  return refreshSuggestionSnapshot().then(
+    () => true,
+    (err) => {
+      logger.warn({ err: err.message }, "Search suggestion warm-up failed; the first search will load the catalogue");
+      return false;
+    },
+  );
+}
+
+/** Forget the snapshot, so the next suggestion reloads the catalogue. */
+function resetSuggestionSnapshot() {
+  suggestionGeneration += 1;
+  suggestionSnapshot = null;
+}
+
+/**
+ * Typeahead for the search box: up to `limit` products, in the order the shop
+ * lists them for the same words, the categories whose names match, and the
+ * shop's total. Each product carries only what a suggestion row shows.
+ */
+async function suggestProducts({ q, limit = 6 }) {
+  const { index, graph, categories } = await suggestionCatalogue();
+  const result = suggestCatalogue(index, q, { limit, categories, resolveCategories: graph.resolve });
+  return {
+    query: q,
+    total: result.total,
+    products: result.products.map(({ product, priceFrom }) => ({
+      id: product.id,
+      name: product.name,
+      slug: product.slug,
+      image: publicMediaUrl(product.image),
+      category: product.typeName || null,
+      price: priceFrom.toFixed(2),
+    })),
+    categories: result.categories.map(({ slug, name, path, productCount }) => ({ slug, name, path, productCount })),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -624,6 +727,7 @@ async function createProduct(data) {
 
   // Authoritative database write succeeded. Invalidate affected cache entries:
   // every list and facet result, the category tree and this product's pages.
+  resetSuggestionSnapshot();
   Promise.allSettled([
     delPattern(cacheKeys.allProductListsPattern()),
     del(cacheKeys.categoryTree()),
@@ -637,6 +741,9 @@ async function createProduct(data) {
 module.exports = {
   listProducts,
   listFacets,
+  suggestProducts,
+  warmSuggestionSnapshot,
+  resetSuggestionSnapshot,
   getProductBySlug,
   listCategories,
   getCategory,

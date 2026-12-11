@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import SideCart from "../SideCart";
+import ProductAutocomplete from "../search/ProductAutocomplete";
 import { useCart } from "../../hooks/useCart";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { logoutUser, selectLogoutLoading, selectUser } from "../../redux/slices/authSlice";
@@ -35,13 +36,10 @@ export default function Header({ height = "80px" }) {
     if (categoriesRail.status === "idle") dispatch(fetchCategories());
   }, [dispatch, categoriesRail.status]);
 
-  const submitSearch = (event) => {
-    event.preventDefault();
-    const term = new FormData(event.currentTarget).get("q")?.toString().trim();
-    if (!term) return;
+  // Picking a suggestion or searching closes whichever search surface was open.
+  const closeSearchSurfaces = () => {
     setIsSearchOpen(false);
     setIsMobileMenuOpen(false);
-    navigate(`/shop?search=${encodeURIComponent(term)}`);
   };
 
   useEffect(() => {
@@ -759,24 +757,8 @@ export default function Header({ height = "80px" }) {
                 </nav>
               </div>
 
-              <div className="mt-5">
-                <form role="search" onSubmit={submitSearch} className="flex-1 text-neutral-900 dark:text-neutral-200">
-                  <div className="flex h-full items-center gap-x-2.5 rounded-xl bg-neutral-50 px-3 py-3 dark:bg-neutral-800">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" color="currentColor" className="stroke-[1.5]" stroke="currentColor">
-                      <path d="M17 17L21 21" strokeLinecap="round" strokeLinejoin="round" />
-                      <path d="M19 11C19 6.58 15.42 3 11 3C6.58 3 3 6.58 3 11C3 15.42 6.58 19 11 19C15.42 19 19 15.42 19 11Z" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                    <input
-                      type="search"
-                      name="q"
-                      aria-label="Search clothing"
-                      placeholder="Search clothing"
-                      className="w-full border-none bg-transparent text-sm placeholder:text-sm placeholder:leading-5 focus:ring-0 focus:outline-hidden"
-                      style={{ fontFamily: "Poppins, 'Poppins Fallback'" }}
-                    />
-                  </div>
-                  <input hidden type="submit" value="" />
-                </form>
+              <div className="mt-5" style={{ fontFamily: "Poppins, 'Poppins Fallback'" }}>
+                <ProductAutocomplete variant="drawer" onNavigate={closeSearchSurfaces} />
               </div>
 
               <nav className="mt-5">
@@ -848,35 +830,24 @@ export default function Header({ height = "80px" }) {
           }`}
       >
         <div className="mx-auto flex w-full max-w-xl flex-col px-4 sm:px-8 py-4">
-          {/* Search row */}
-          <form role="search" onSubmit={submitSearch} className="flex flex-1 items-center gap-x-1">
-            <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" color="currentColor" stroke="currentColor">
-              <path d="M17 17L21 21" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1"></path>
-              <path d="M19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11C3 15.4183 6.58172 19 11 19C15.4183 19 19 15.4183 19 11Z" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1"></path>
-            </svg>
-            <input
-              ref={searchInputRef}
-              type="text"
-              name="q"
-              aria-label="Search clothing"
-              placeholder="Search clothing"
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              className="w-full !border-none pl-2 pr-4 py-2 text-sm/6 uppercase !ring-0 focus-visible:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => setIsSearchOpen(false)}
-              aria-label="Close search"
-              className="group flex shrink-0 h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full text-neutral-700 hover:text-neutral-900 dark:text-neutral-300 dark:hover:text-white"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" color="currentColor" stroke="currentColor" className="transition-transform duration-300 ease-out group-hover:rotate-90">
-                <path d="M18 6L6.00081 17.9992M17.9992 18L6 6.00085" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1"></path>
-              </svg>
-            </button>
-          </form>
+          {/* Search row with typeahead suggestions */}
+          <ProductAutocomplete
+            variant="panel"
+            inputRef={searchInputRef}
+            onNavigate={closeSearchSurfaces}
+            trailing={
+              <button
+                type="button"
+                onClick={() => setIsSearchOpen(false)}
+                aria-label="Close search"
+                className="group flex shrink-0 h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full text-neutral-700 hover:text-neutral-900 dark:text-neutral-300 dark:hover:text-white"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" color="currentColor" stroke="currentColor" className="transition-transform duration-300 ease-out group-hover:rotate-90">
+                  <path d="M18 6L6.00081 17.9992M17.9992 18L6 6.00085" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1"></path>
+                </svg>
+              </button>
+            }
+          />
         </div>
 
 

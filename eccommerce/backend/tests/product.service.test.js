@@ -224,6 +224,65 @@ describe("Product, Variant, Category & Cart Architecture Tests", () => {
     });
   });
 
+  describe("Search suggestions", () => {
+    const categories = [
+      { id: "a", slug: "accessories", name: "Accessories", parentId: null, isActive: true, retiredAt: null },
+      { id: "sg", slug: "accessories-sunglasses", name: "Sunglasses", parentId: "a", isActive: true, retiredAt: null },
+    ];
+    const products = [
+      style("wayfarer", {
+        name: "Classic Wayfarer Sunglasses",
+        slug: "classic-wayfarer-sunglasses",
+        categoryId: "sg",
+        category: { name: "Sunglasses" },
+        image: "https://res.cloudinary.com/demo/image/upload/v1/wayfarer.png",
+        variants: [v({ sku: "W1", price: new Decimal("1299.00") }), v({ sku: "W2", price: new Decimal("1199.00") })],
+      }),
+      style("tote", { name: "Everyday Tote", categoryId: "a", variants: [v({ sku: "T1" })] }),
+    ];
+
+    beforeEach(() => {
+      productService.resetSuggestionSnapshot();
+      mockCatalogue(products, categories);
+    });
+
+    it("returns slim product rows and matching categories", async () => {
+      const result = await productService.suggestProducts({ q: "sung", limit: 6 });
+      expect(result).toEqual({
+        query: "sung",
+        total: 1,
+        products: [
+          {
+            id: "wayfarer",
+            name: "Classic Wayfarer Sunglasses",
+            slug: "classic-wayfarer-sunglasses",
+            image: "https://res.cloudinary.com/demo/image/upload/v1/wayfarer.png",
+            category: "Sunglasses",
+            price: "1199.00",
+          },
+        ],
+        categories: [{ slug: "accessories-sunglasses", name: "Sunglasses", path: ["Accessories"], productCount: 1 }],
+      });
+    });
+
+    it("loads the catalogue once for a burst of keystrokes", async () => {
+      await Promise.all([
+        productService.suggestProducts({ q: "su", limit: 6 }),
+        productService.suggestProducts({ q: "sun", limit: 6 }),
+      ]);
+      await productService.suggestProducts({ q: "sung", limit: 6 });
+      const indexLoads = mockPrisma.product.findMany.mock.calls.filter(([args]) => args.select);
+      expect(indexLoads).toHaveLength(1);
+    });
+
+    it("reloads after a reset", async () => {
+      await productService.suggestProducts({ q: "tote", limit: 6 });
+      productService.resetSuggestionSnapshot();
+      await productService.suggestProducts({ q: "tote", limit: 6 });
+      expect(mockPrisma.product.findMany.mock.calls.filter(([args]) => args.select)).toHaveLength(2);
+    });
+  });
+
   describe("Phase 9 & 10: Cart & Live Price Calculation", () => {
     it("adds variant to cart and rejects out of stock items", async () => {
       const owner = { userId: "user-123" };

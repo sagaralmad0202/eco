@@ -14,6 +14,14 @@ const listFacets = asyncHandler(async (req, res) => {
   res.json({ success: true, data: facets });
 });
 
+// Suggestions are the same for every shopper, so browsers (and any CDN) may
+// reuse one for 30 seconds: retyping a word costs no request at all.
+const listSuggestions = asyncHandler(async (req, res) => {
+  const suggestions = await productService.suggestProducts(req.validatedQuery || req.query);
+  res.set("Cache-Control", "public, max-age=30");
+  res.json({ success: true, data: suggestions });
+});
+
 const listCategories = asyncHandler(async (req, res) => {
   const categories = await productService.listCategories();
   res.json({ success: true, data: categories });
@@ -37,6 +45,7 @@ const createProduct = asyncHandler(async (req, res) => {
 module.exports = {
   listProducts,
   listFacets,
+  listSuggestions,
   listCategories,
   getCategory,
   getProductBySlug,
