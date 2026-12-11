@@ -7,7 +7,7 @@
 |---|---|
 | **Version** | 1.0, 4 December 2026 |
 | **Owner** | Sagar |
-| **Covers** | Web storefront and admin: `eccommerce/` (React 19, Tailwind 4, Headless UI). Mobile app: `eccommerce/eco-mobile/` (Expo 57, Ant Design React Native 5.4, Reanimated) |
+| **Covers** | Web storefront and admin: `apps/web/` (React 19, Tailwind 4, Headless UI). Mobile app: `apps/mobile/` (Expo 57, Ant Design React Native 5.4, Reanimated) |
 | **Status** | Active. Every UI change is reviewed against the [review checklist](#14-review-checklist). |
 
 ### Where to look
@@ -15,10 +15,10 @@
 | You need | Read |
 |---|---|
 | The rules, and the reasons for them | **This file** |
-| Which Ant Design component to use, its props, mobile screen templates | [`eccommerce/eco-mobile/DESIGN.md`](eccommerce/eco-mobile/DESIGN.md) |
-| How to use tokens in mobile code (`useAppTheme`, `Text` variants) | [`eccommerce/eco-mobile/DESIGN_SYSTEM.md`](eccommerce/eco-mobile/DESIGN_SYSTEM.md) |
-| Exact token values | [`eccommerce/eco-mobile/src/theme/`](eccommerce/eco-mobile/src/theme/) is the source of truth. If a value here differs from the code, the code wins. Correct this file in the same PR. |
-| Catalogue, filter, legal and launch requirements | [`requirement.md`](requirement.md) |
+| Which Ant Design component to use, its props, mobile screen templates | [`apps/mobile/DESIGN.md`](apps/mobile/DESIGN.md) |
+| How to use tokens in mobile code (`useAppTheme`, `Text` variants) | [`apps/mobile/DESIGN_SYSTEM.md`](apps/mobile/DESIGN_SYSTEM.md) |
+| Exact token values | [`apps/mobile/src/theme/`](apps/mobile/src/theme/) is the source of truth. If a value here differs from the code, the code wins. Correct this file in the same PR. |
+| Catalogue, filter, legal and launch requirements | [`requirement.md`](docs/product/requirement.md) |
 
 **Rule strength.** **MUST** blocks a merge. **SHOULD** is the default, and any deviation needs a written reason in the PR. **MAY** is optional.
 
@@ -67,7 +67,7 @@ These rules override everything else in this file except accessibility and the l
 
 ## 1. Who we design for
 
-**Launch goal** ([requirement.md](requirement.md)): a shopper in India finds a product in the right size and shade, sees the total in rupees, places the order and tracks it through delivery or return. The merchant publishes products, receives stock, fulfils orders, helps shoppers and reconciles payments. The web and the app share one catalogue, one inventory and one order history.
+**Launch goal** ([requirement.md](docs/product/requirement.md)): a shopper in India finds a product in the right size and shade, sees the total in rupees, places the order and tracks it through delivery or return. The merchant publishes products, receives stock, fulfils orders, helps shoppers and reconciles payments. The web and the app share one catalogue, one inventory and one order history.
 
 ### 1.1 Shoppers (primary users)
 
@@ -86,7 +86,7 @@ These rules override everything else in this file except accessibility and the l
 
 ### 1.2 Merchant team (secondary users)
 
-The owner and the catalogue, inventory, fulfilment, support and finance roles ([requirement.md §7](requirement.md#7-merchant-setup-and-admin-workspace)) use the admin workspace on desktop computers. They work through many records and repeat the same tasks, so they need dense screens, keyboard speed, bulk actions, clear status and an audit trail ([§5.13](#513-merchant-workspace-admin)).
+The owner and the catalogue, inventory, fulfilment, support and finance roles ([requirement.md §7](docs/product/requirement.md#7-merchant-setup-and-admin-workspace)) use the admin workspace on desktop computers. They work through many records and repeat the same tasks, so they need dense screens, keyboard speed, bulk actions, clear status and an audit trail ([§5.13](#513-merchant-workspace-admin)).
 
 ---
 
@@ -101,7 +101,7 @@ The owner and the catalogue, inventory, fulfilment, support and finance roles ([
 | **Honest** | The shopper's interest comes first, with no manipulation even when it would lift a metric. | Would we be comfortable explaining this design to the shopper's face? |
 | **Inclusive** | It works on low-end phones, on slow networks, with a screen reader, at 200% text size and one-handed. | Who can't use this, and what would fix it? |
 
-**When principles conflict:** never give up Inclusive or Honest. After that, prefer clarity over brevity, consistency over novelty, and the shopper's goal over a short-term business metric. ([eco-mobile/DESIGN.md §2](eccommerce/eco-mobile/DESIGN.md) maps these to Ant Design's values. The value it calls "Growing" is covered by [§16](#16-governance).)
+**When principles conflict:** never give up Inclusive or Honest. After that, prefer clarity over brevity, consistency over novelty, and the shopper's goal over a short-term business metric. ([apps/mobile/DESIGN.md §2](apps/mobile/DESIGN.md) maps these to Ant Design's values. The value it calls "Growing" is covered by [§16](#16-governance).)
 
 ---
 
@@ -145,7 +145,7 @@ The owner and the catalogue, inventory, fulfilment, support and finance roles ([
 
 ### 4.1 Catalogue structure
 
-Browsing follows **department → category → product type** ([requirement.md §1](requirement.md#1-clothing-departments-and-categories)), for example **Women › Indian Wear › Kurta Sets**. The opening departments are Women, Men, Accessories, Footwear, Jewellery and Beauty, with Kids added when it has stock. A parent category includes every product in its children. Each style has one primary product type and can appear in more than one department (a unisex hoodie under both Women and Men) with a single product page.
+Browsing follows **department → category → product type** ([requirement.md §1](docs/product/requirement.md#1-clothing-departments-and-categories)), for example **Women › Indian Wear › Kurta Sets**. The opening departments are Women, Men, Accessories, Footwear, Jewellery and Beauty, with Kids added when it has stock. A parent category includes every product in its children. Each style has one primary product type and can appear in more than one department (a unisex hoodie under both Women and Men) with a single product page.
 
 ### 4.2 Global navigation
 
@@ -171,7 +171,7 @@ Browsing follows **department → category → product type** ([requirement.md �
 
 ## 5. Key journeys
 
-Each journey lists what it **must** do. Section references point to [requirement.md](requirement.md).
+Each journey lists what it **must** do. Section references point to [requirement.md](docs/product/requirement.md).
 
 ### 5.1 Home
 
@@ -330,7 +330,7 @@ The workflow is defined in requirement §11. Design rules:
 
 ## 6. Visual foundations
 
-All values come from `eccommerce/eco-mobile/src/theme`. The web must use the same values (gap [G4](#15-known-gaps), [Appendix A](#appendix-a-web-token-mapping-tailwind-4)).
+All values come from `apps/mobile/src/theme`. The web must use the same values (gap [G4](#15-known-gaps), [Appendix A](#appendix-a-web-token-mapping-tailwind-4)).
 
 ### 6.1 Colour
 
@@ -661,7 +661,7 @@ Use the quietest component that does the job.
 
 | Field | Web attributes | App |
 |---|---|---|
-| Full name | `autocomplete="name"` | [eco-mobile/DESIGN.md §6.2](eccommerce/eco-mobile/DESIGN.md) |
+| Full name | `autocomplete="name"` | [apps/mobile/DESIGN.md §6.2](apps/mobile/DESIGN.md) |
 | Email | `type="email"` `autocomplete="email"` `autocapitalize="off"` `spellcheck="false"` | same table |
 | Mobile number | `type="tel"` `autocomplete="tel-national"`, with a fixed "+91" prefix | same table |
 | PIN code | `inputmode="numeric"` `autocomplete="postal-code"` `maxlength="6"` | same table |
@@ -759,7 +759,7 @@ Use the quietest component that does the job.
 
 ## 8. Components
 
-Mobile implementations are described in [eco-mobile/DESIGN.md §6](eccommerce/eco-mobile/DESIGN.md) and [DESIGN_SYSTEM.md](eccommerce/eco-mobile/DESIGN_SYSTEM.md). On web, use Headless UI for behaviour and style it with tokens.
+Mobile implementations are described in [apps/mobile/DESIGN.md §6](apps/mobile/DESIGN.md) and [DESIGN_SYSTEM.md](apps/mobile/DESIGN_SYSTEM.md). On web, use Headless UI for behaviour and style it with tokens.
 
 ### 8.1 Component rules
 
@@ -1128,8 +1128,8 @@ Audit of the code on 4 December 2026, updated the same day after the first round
 | G7 | P1 | **Prices are formatted in different ways.** | `toFixed(2)` without Indian digit grouping in `cartToast.jsx` and `Account.jsx`, a local `formatPrice` in `OrderDetail.jsx`, and `₹85.00` in the app's docs. | One `formatPrice()` helper on each platform, following [§9.4](#94-formats). |
 | G8 | P2 | **Product image ratios vary.** | Web uses `aspect-[3/4]` 11 times, alongside 4/3, 8/5, 11/12 and square. The app uses 1:1, 3:4 and 2:3. | Use 3:4 for all product imagery and keep other ratios for editorial images ([§6.8](#68-imagery)). |
 | G9 | P2 | **The mobile docs have drifted from the code.** | `DESIGN_SYSTEM.md` lists `labelLarge` as 15/20 and `badge` as 10/14, but the code has 16/22 and 11/14, plus `count`. | Update `DESIGN_SYSTEM.md` from `typography.ts`. |
-| G10 | P2 | **The app has two button shapes.** | The eco `Button` is a capsule, while Ant Design form buttons have a 14 radius ([eco-mobile/DESIGN.md §12](eccommerce/eco-mobile/DESIGN.md)). | Pick one shape for form actions and record the decision here. |
-| G11 | P2 | **The Figma export uses the old palette.** | `eccommerce/figma-mobile-screens/design-system.css` uses a cool brand colour (`#111827`) and `#22c55e` green. | Regenerate it from the tokens before the next Figma export. |
+| G10 | P2 | **The app has two button shapes.** | The eco `Button` is a capsule, while Ant Design form buttons have a 14 radius ([apps/mobile/DESIGN.md §12](apps/mobile/DESIGN.md)). | Pick one shape for form actions and record the decision here. |
+| G11 | P2 | **The Figma export uses the old palette.** | `docs/design/figma-mobile-screens/design-system.css` uses a cool brand colour (`#111827`) and `#22c55e` green. | Regenerate it from the tokens before the next Figma export. |
 | G12 | Fixed 4 Dec | **The bag showed a different total from checkout.** | `Cart.jsx` added its own ₹5 and 10% tax, while the server charges `SHIPPING_FLAT_FEE` and `TAX_PERCENT` (18% GST by default). | Done. The bag shows the server's quote, including any automatic offer, and totals shown during a change use the last quote's rates. |
 | G13 | Fixed 4 Dec | **Dark mode hid text on many buttons.** | An unlayered `.text-white` rule in `index.css` beat every `dark:text-*` class (45 elements), and the bag page used fixed dark inline colours. | Done. The override is gone and the bag page uses the theme's text variables. |
 | G14 | P1 | **The footer still has template placeholder links.** | Links such as Release Notes, Upgrade Guide and API Reference come from a UI template. | Replace them with Help, Contact, Shipping, Returns, Privacy, Terms and seller details ([§4.2](#42-global-navigation)). |
@@ -1165,7 +1165,7 @@ Audit of the code on 4 December 2026, updated the same day after the first round
 
 ## Appendix A. Web token mapping (Tailwind 4)
 
-This is the plan for gap G4. Two of these roles are already live in `eccommerce/src/index.css`: `--color-fg-tertiary` and `--color-line-control`. Add the rest there, in place of the current `:root` colour variables. Tailwind 4 turns each variable into utilities (`bg-canvas`, `text-fg-secondary`, `border-line-control`, `rounded-card`, `shadow-float`, `ease-standard`). Because those utilities read the variables, overriding a variable under `.dark` switches the whole scheme.
+This is the plan for gap G4. Two of these roles are already live in `apps/web/src/index.css`: `--color-fg-tertiary` and `--color-line-control`. Add the rest there, in place of the current `:root` colour variables. Tailwind 4 turns each variable into utilities (`bg-canvas`, `text-fg-secondary`, `border-line-control`, `rounded-card`, `shadow-float`, `ease-standard`). Because those utilities read the variables, overriding a variable under `.dark` switches the whole scheme.
 
 ```css
 @import "tailwindcss";
@@ -1174,7 +1174,7 @@ This is the plan for gap G4. Two of these roles are already live in `eccommerce/
 @theme {
   --font-sans: "Poppins", "Poppins Fallback", ui-sans-serif, system-ui, sans-serif;
 
-  /* Colour roles (light). Same values as eco-mobile/src/theme/colors.ts */
+  /* Colour roles (light). Same values as apps/mobile/src/theme/colors.ts */
   --color-page: #FFFFFF;              /* background.default */
   --color-canvas: #F8F7F4;            /* background.canvas */
   --color-surface: #FFFFFF;           /* surface.default */
@@ -1291,7 +1291,7 @@ Example: a primary button is `bg-action text-on-action hover:bg-action-pressed r
 - Baymard Institute, e-commerce UX research: https://baymard.com/research
 
 **In this repository**
-- [requirement.md](requirement.md): catalogue, sizes, colours, filters, merchandising, legal and launch checks
-- [eccommerce/eco-mobile/DESIGN.md](eccommerce/eco-mobile/DESIGN.md): Ant Design on mobile, screen templates
-- [eccommerce/eco-mobile/DESIGN_SYSTEM.md](eccommerce/eco-mobile/DESIGN_SYSTEM.md): mobile token API and components
-- [eccommerce/eco-mobile/src/theme/](eccommerce/eco-mobile/src/theme/): token source code
+- [requirement.md](docs/product/requirement.md): catalogue, sizes, colours, filters, merchandising, legal and launch checks
+- [apps/mobile/DESIGN.md](apps/mobile/DESIGN.md): Ant Design on mobile, screen templates
+- [apps/mobile/DESIGN_SYSTEM.md](apps/mobile/DESIGN_SYSTEM.md): mobile token API and components
+- [apps/mobile/src/theme/](apps/mobile/src/theme/): token source code
