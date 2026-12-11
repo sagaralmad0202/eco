@@ -1,5 +1,33 @@
 import api from "./api";
 
+// Set once the backend has answered 404 for /products/suggestions, so later
+// keystrokes go straight to the fallback instead of making two requests each.
+let suggestionsRouteMissing = false;
+
+/**
+ * Typeahead results from the shop search (GET /products), in the same shape
+ * as /products/suggestions but without category matches. Used when the
+ * website is newer than the backend it talks to (e.g. before a backend deploy).
+ */
+async function suggestionsFromShopSearch(q, { limit, signal }) {
+  const response = await api.get("/products", { params: { search: q, limit, page: 1 }, signal });
+  const items = response.data.items ?? [];
+  return {
+    query: q,
+    total: response.data.pagination?.total ?? items.length,
+    products: items.map((product) => ({
+      id: product.id,
+      name: product.name,
+      slug: product.slug,
+      image: product.image ?? product.images?.[0]?.url ?? null,
+      category: product.category?.name ?? null,
+      price: product.priceFrom ?? null,
+    })),
+    categories: [],
+    search: response.data.search ?? null,
+  };
+}
+
 export const productsApi = {
   /**
    * List catalogue products.
@@ -63,8 +91,18 @@ export const productsApi = {
    *   productCount}>}>}
    */
   async suggestions(q, { limit = 6, signal } = {}) {
-    const response = await api.get("/products/suggestions", { params: { q, limit }, signal });
-    return response.data.data;
+    if (!suggestionsRouteMissing) {
+      try {
+        const response = await api.get("/products/suggestions", { params: { q, limit }, signal });
+        return response.data.data;
+      } catch (error) {
+        // An older backend has no such route and answers 404 from its product
+        // lookup. Fall back to the shop search for the rest of the visit.
+        if (error?.status !== 404) throw error;
+        suggestionsRouteMissing = true;
+      }
+    }
+    return suggestionsFromShopSearch(q, { limit, signal });
   },
 
   /**

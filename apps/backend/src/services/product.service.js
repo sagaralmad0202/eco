@@ -167,7 +167,27 @@ function buildCategoryGraph(rows) {
     categoryIdsForSlugs(roots, slugs.flatMap((s) => CATEGORY_ALIASES[s] ?? [s]));
 
   const retired = rows.filter((c) => c.retiredAt);
-  return { roots, ancestors, resolve, retired };
+  return { roots, ancestors, resolve, retired, node: (id) => byId.get(id) };
+}
+
+// Search reads a product's category names ("Women › Jeans & Bottomwear ›
+// Trousers") and its department (the top category of where it is filed), so
+// "women trousers" and "bottomwear" find it though its name says neither.
+function withCategoryContext(index, graph) {
+  for (const product of index) {
+    const names = new Set();
+    product.categoryIds.forEach((id, i) => {
+      const chain = graph.ancestors(id); // the category first, its root last
+      for (const ancestorId of chain) {
+        const name = graph.node(ancestorId)?.name;
+        if (name) names.add(name);
+      }
+      if (i === 0) product.department = graph.node(chain[chain.length - 1])?.slug ?? null;
+    });
+    product.categoryPath = [...names];
+    product.department ??= null;
+  }
+  return index;
 }
 
 // ---------------------------------------------------------------------------
@@ -238,6 +258,7 @@ async function loadCatalogueIndex() {
       id: p.id,
       name: p.name,
       slug: p.slug,
+      description: p.description ?? "",
       brand: p.brand,
       isFeatured: p.isFeatured,
       image: p.image ?? null,
@@ -260,7 +281,8 @@ async function loadCatalogueIndex() {
 
 async function loadCatalogue() {
   const [index, rows] = await Promise.all([loadCatalogueIndex(), fetchCategoryRows()]);
-  return { index, graph: buildCategoryGraph(rows) };
+  const graph = buildCategoryGraph(rows);
+  return { index: withCategoryContext(index, graph), graph };
 }
 
 function requestedCategorySlugs(query) {
@@ -348,6 +370,9 @@ async function fetchListProductsFromDb(query) {
       hasPrev: page > 1,
     },
     notice: retiredNotice(graph, query),
+    // How the search words were read: spelling fixes, words dropped to find
+    // close matches, words to highlight. Null without a search.
+    search: result.search,
   };
 }
 
@@ -496,6 +521,7 @@ async function suggestProducts({ q, limit = 6 }) {
       price: priceFrom.toFixed(2),
     })),
     categories: result.categories.map(({ slug, name, path, productCount }) => ({ slug, name, path, productCount })),
+    search: result.search,
   };
 }
 

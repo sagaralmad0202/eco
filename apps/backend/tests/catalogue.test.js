@@ -351,7 +351,7 @@ describe("search", () => {
     });
 
     it("returns nothing for an empty query", () => {
-      expect(suggest("   ")).toEqual({ total: 0, products: [], categories: [] });
+      expect(suggest("   ")).toEqual({ total: 0, products: [], categories: [], search: null });
     });
   });
 });

@@ -122,10 +122,20 @@ export default function ProductAutocomplete({
   const departments = useAppSelector(selectCategoriesRail).items;
   const popular = useMemo(() => popularCategories(departments ?? []), [departments]);
   const { query, status, data, previous, retry } = useSearchSuggestions(text);
-  const words = query ? query.split(" ") : [];
 
   const shown = data ?? previous;
   const noResults = status === "success" && data.total === 0 && data.categories.length === 0;
+  // The server says which spellings matched ("Trousers" for "pants"); an
+  // older backend does not, so fall back to the typed words.
+  const words = shown?.search?.highlight?.length ? shown.search.highlight : query ? query.split(" ") : [];
+  // How the words were read, as large shops say it: a spelling fix, or the
+  // closest results when nothing matched every word.
+  const reading = status === "error" || noResults ? null : shown?.search;
+  const readingNote = reading?.relaxedQuery
+    ? { lead: `No exact match for “${reading.query}”.`, query: reading.relaxedQuery }
+    : reading?.correctedQuery
+      ? { lead: null, query: reading.correctedQuery }
+      : null;
 
   // Sections in display order; options are numbered across sections for the arrow keys.
   const sections = [];
@@ -260,7 +270,7 @@ export default function ProductAutocomplete({
   if (open && status === "success") {
     announcement = noResults
       ? `No results for ${text.trim()}.`
-      : `${options.length - 1} suggestions. Use the up and down arrows to browse.`;
+      : `${readingNote ? `Showing results for ${readingNote.query}. ` : ""}${options.length - 1} suggestions. Use the up and down arrows to browse.`;
   } else if (open && status === "error") {
     announcement = "Suggestions are unavailable. Press Enter to search.";
   }
@@ -341,7 +351,7 @@ export default function ProductAutocomplete({
             </span>
             {product.category && <span className="block truncate text-xs text-neutral-500 dark:text-neutral-400">{product.category}</span>}
           </span>
-          <span className="shrink-0 text-sm font-medium text-neutral-900 dark:text-neutral-100">{formatInrShort(product.price)}</span>
+          {product.price != null && <span className="shrink-0 text-sm font-medium text-neutral-900 dark:text-neutral-100">{formatInrShort(product.price)}</span>}
         </li>
       );
     }
@@ -437,6 +447,13 @@ export default function ProductAutocomplete({
               <p className="font-medium text-neutral-900 dark:text-white">No results for “{text.trim()}”</p>
               <p className="mt-1 text-neutral-500 dark:text-neutral-400">Check the spelling, or try a broader word such as “shirt” or “bag”.</p>
             </div>
+          )}
+
+          {readingNote && (
+            <p className="px-3 pt-1 pb-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+              {readingNote.lead && <>{readingNote.lead} </>}Showing results for{" "}
+              <span className="font-medium text-neutral-900 dark:text-white">“{readingNote.query}”</span>
+            </p>
           )}
 
           {options.length > 0 && (

@@ -134,6 +134,8 @@ export const fetchCatalogue = createAsyncThunk(
         items: toCardProducts(response.items || []),
         pagination: response.pagination ?? null,
         notice: response.notice ?? null,
+        // How the backend read the search words (spelling fixes, dropped words).
+        search: response.search ?? null,
       };
     } catch (err) {
       return rejectWithValue(err.message);
@@ -154,7 +156,7 @@ const initialState = {
 
   // The shop grid also keeps its pagination and, for a retired category,
   // the notice explaining why it is empty.
-  catalogue: { ...emptyRail, pagination: null, notice: null },
+  catalogue: { ...emptyRail, pagination: null, notice: null, search: null },
 };
 
 export const productsSlice = createSlice({
@@ -196,6 +198,7 @@ export const productsSlice = createSlice({
         state.catalogue.items = action.payload.items;
         state.catalogue.pagination = action.payload.pagination;
         state.catalogue.notice = action.payload.notice;
+        state.catalogue.search = action.payload.search;
       })
       .addCase(fetchCatalogue.rejected, (state, action) => {
         state.catalogue.status = "failed";

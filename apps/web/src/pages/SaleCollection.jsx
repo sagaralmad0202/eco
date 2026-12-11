@@ -216,6 +216,9 @@ export default function SaleCollection() {
 
   const pagination = catalogue.pagination;
   const notice = catalogue.status === "succeeded" ? catalogue.notice : null;
+  // "Showing results for “jeans” instead of “jens”", or the closest results
+  // when nothing matched every word.
+  const reading = search && catalogue.status === "succeeded" ? catalogue.search : null;
   if (notice) title = notice.name;
   const total = notice ? null : pagination?.total ?? facets?.total ?? null;
   const chips = appliedChips(selection, facets, categoryItems);
@@ -265,6 +268,16 @@ export default function SaleCollection() {
           <p className="mt-3 text-base text-neutral-500 dark:text-neutral-400" style={font} aria-live="polite">
             {total == null ? " " : `${total} ${total === 1 ? "style" : "styles"}`}
           </p>
+          {reading?.relaxedQuery ? (
+            <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400" style={font}>
+              No exact match for “{search}”. Showing results for{" "}
+              <span className="font-medium text-neutral-900 dark:text-neutral-100">“{reading.relaxedQuery}”</span>.
+            </p>
+          ) : reading?.correctedQuery ? (
+            <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400" style={font}>
+              Showing results for <span className="font-medium text-neutral-900 dark:text-neutral-100">“{reading.correctedQuery}”</span> instead of “{search}”.
+            </p>
+          ) : null}
           {(search || collection) && (
             <div className="mt-4 flex flex-wrap gap-2">
               {search && (

@@ -262,7 +262,38 @@ describe("Product, Variant, Category & Cart Architecture Tests", () => {
           },
         ],
         categories: [{ slug: "accessories-sunglasses", name: "Sunglasses", path: ["Accessories"], productCount: 1 }],
+        search: {
+          query: "sung",
+          correctedQuery: null,
+          relaxedQuery: null,
+          dropped: [],
+          gender: null,
+          minPrice: null,
+          maxPrice: null,
+          highlight: ["sung"],
+        },
       });
+    });
+
+    it("reads the department from the category tree, not the product name", async () => {
+      productService.resetSuggestionSnapshot();
+      mockCatalogue(
+        [
+          style("trousers", { name: "Pleated Wide-Leg Trousers", categoryId: "wt", category: { name: "Trousers" }, variants: [v({ sku: "P1" })] }),
+          style("chinos", { name: "Slim Chinos", categoryId: "mc", category: { name: "Chinos" }, variants: [v({ sku: "C1" })] }),
+        ],
+        [
+          { id: "w", slug: "women", name: "Women", parentId: null, isActive: true, retiredAt: null },
+          { id: "wt", slug: "women-trousers", name: "Trousers", parentId: "w", isActive: true, retiredAt: null },
+          { id: "m", slug: "men", name: "Men", parentId: null, isActive: true, retiredAt: null },
+          { id: "mc", slug: "men-chinos", name: "Chinos", parentId: "m", isActive: true, retiredAt: null },
+        ],
+      );
+      const forWomen = await productService.suggestProducts({ q: "pants for women", limit: 6 });
+      expect(forWomen.products.map((p) => p.id)).toEqual(["trousers"]);
+      expect(forWomen.categories.map((c) => c.slug)).toEqual(["women-trousers"]);
+      const forMen = await productService.suggestProducts({ q: "mens pants", limit: 6 });
+      expect(forMen.products.map((p) => p.id)).toEqual(["chinos"]);
     });
 
     it("loads the catalogue once for a burst of keystrokes", async () => {
