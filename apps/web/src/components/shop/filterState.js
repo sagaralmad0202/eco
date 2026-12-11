@@ -50,6 +50,10 @@ const ATTRIBUTE_LABELS = {
 const ATTRIBUTE_VALUE_LABELS = {
   uv400: "UV400",
   "blue-light-filter": "Blue-light filter",
+  "a-line": "A-line",
+  "v-neck": "V-neck",
+  "pull-on": "Pull-on",
+  "tie-up": "Tie-up",
 };
 
 const ATTRIBUTE_VALUE_ORDER = {

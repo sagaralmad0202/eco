@@ -167,10 +167,11 @@ const DEPARTMENTS = [
     ],
   },
   {
-    // Opened when the merchant has stock, photos and size charts (requirement §0).
+    // Opened on 2026-12-12 with Baby clothing, which has stock, studio photos
+    // and an age-band size chart (requirement "Assortment decision").
     slug: "kids",
     name: "Kids",
-    isActive: false,
+    isActive: true,
     categories: [
       {
         slug: "kids-baby-clothing",
@@ -180,8 +181,11 @@ const DEPARTMENTS = [
         types: types("kids-baby", ["Rompers", "Sleepsuits", "Jablas", "Tops", "Leggings", "Clothing Sets"]),
       },
       {
+        // Held back until it has its own stock, photos and size charts. A
+        // category's `isActive: false` overrides its department's.
         slug: "kids-clothing",
         name: "Girls, Boys and Unisex clothing",
+        isActive: false,
         sizeSystems: ["AGE_YEARS"],
         filters: ["sleeve", "fastening", "packCount"],
         types: types("kids", [
@@ -202,14 +206,16 @@ function taxonomyRows() {
       isActive: dept.isActive, sizeSystems: [], filters: [],
     });
     dept.categories.forEach((cat, catIndex) => {
+      // A category opens with its department unless it is held back itself.
+      const isActive = dept.isActive && cat.isActive !== false;
       rows.push({
         slug: cat.slug, name: cat.name, parentSlug: dept.slug, sortOrder: catIndex,
-        isActive: dept.isActive, sizeSystems: cat.sizeSystems, filters: cat.filters,
+        isActive, sizeSystems: cat.sizeSystems, filters: cat.filters,
       });
       cat.types.forEach((type, typeIndex) => {
         rows.push({
           slug: type.slug, name: type.name, parentSlug: cat.slug, sortOrder: typeIndex,
-          isActive: dept.isActive, sizeSystems: cat.sizeSystems, filters: cat.filters,
+          isActive, sizeSystems: cat.sizeSystems, filters: cat.filters,
         });
       });
     });
@@ -322,6 +328,13 @@ const SHADE_TO_FAMILY = {
   "apricot": "peach",
   "copper": "metallic", "bronze": "metallic",
   "multi": "multicolour", "multicolor": "multicolour", "multi-colour": "multicolour",
+  // Kids → Baby clothing and Women → Dresses & Sets colourways (2026-12-12).
+  "soft sage": "green", "sage green": "green", "mint green": "green",
+  "dusty blue": "blue", "powder blue": "blue",
+  "butter yellow": "yellow", "pastel yellow": "yellow",
+  "blush pink": "pink", "dusty rose": "pink",
+  "oatmeal": "beige", "oatmeal beige": "beige",
+  "heather grey": "grey", "heather gray": "grey",
 };
 for (const id of COLOR_FAMILY_IDS) SHADE_TO_FAMILY[id] = id;
 

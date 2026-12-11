@@ -67,6 +67,30 @@ describe("colour families", () => {
     expect(colorFamilyForShade(shade)).toEqual({ family, confident: true });
   });
 
+  it.each([
+    ["Soft Sage", "green"],
+    ["Sage Green", "green"],
+    ["Mint Green", "green"],
+    ["Dusty Blue", "blue"],
+    ["Powder Blue", "blue"],
+    ["Sky Blue", "blue"],
+    ["Butter Yellow", "yellow"],
+    ["Pastel Yellow", "yellow"],
+    ["Blush Pink", "pink"],
+    ["Dusty Rose", "pink"],
+    ["Oatmeal", "beige"],
+    ["Oatmeal Beige", "beige"],
+    ["Sand", "beige"],
+    ["Heather Grey", "grey"],
+    ["Heather Gray", "grey"],
+    ["Ivory", "white"],
+    ["Peach", "peach"],
+    ["Terracotta", "orange"],
+    ["Rust", "orange"],
+  ])("maps the Kids and Dresses & Sets shade %s to %s", (shade, family) => {
+    expect(colorFamilyForShade(shade)).toEqual({ family, confident: true });
+  });
+
   it("leaves unknown or ambiguous shades for the merchant", () => {
     expect(colorFamilyForShade("Coral Sunset")).toEqual({ family: null, confident: false });
     expect(colorFamilyForShade("Blue Green")).toEqual({ family: null, confident: false });
@@ -366,5 +390,31 @@ describe("taxonomy", () => {
       "accessories-sling-and-crossbody-bags", "accessories-laptop-bags", "accessories-wallets",
       "accessories-eyewear", "accessories-sunglasses", "accessories-blue-light-glasses",
     ]));
+  });
+
+  it("opens Kids with Baby clothing and keeps the rest of Kids closed", () => {
+    const rows = taxonomyRows();
+    const bySlug = new Map(rows.map((r) => [r.slug, r]));
+    for (const slug of [
+      "kids", "kids-baby-clothing", "kids-baby-rompers", "kids-baby-sleepsuits", "kids-baby-jablas",
+      "kids-baby-tops", "kids-baby-leggings", "kids-baby-clothing-sets",
+    ]) {
+      expect(bySlug.get(slug)).toMatchObject({ isActive: true });
+    }
+    expect(bySlug.get("kids-baby-clothing")).toMatchObject({
+      sizeSystems: ["AGE_MONTHS"],
+      filters: ["sleeve", "fastening", "packCount"],
+    });
+    // Girls, Boys and Unisex clothing and all 15 of its product types.
+    const closed = rows.filter((r) => r.slug === "kids-clothing" || r.parentSlug === "kids-clothing");
+    expect(closed).toHaveLength(16);
+    expect(closed.every((r) => !r.isActive)).toBe(true);
+  });
+
+  it("keeps Women → Dresses & Sets open", () => {
+    const bySlug = new Map(taxonomyRows().map((r) => [r.slug, r]));
+    for (const slug of ["women", "women-dresses-sets", "women-dresses", "women-jumpsuits", "women-playsuits"]) {
+      expect(bySlug.get(slug)).toMatchObject({ isActive: true });
+    }
   });
 });

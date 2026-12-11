@@ -65,7 +65,8 @@ const construction = [
   ["sleeveLength", "Sleeve length", ["sleeve"]],
   ["length", "Length"],
   ["hemDetail", "Hem detail"],
-  ["closure", "Fastening"],
+  // Baby clothing files its fastening (snaps, zip, ties) under `fastening`.
+  ["closure", "Fastening", ["fastening"]],
   ["rise", "Rise"],
   ["legShape", "Leg shape"],
   ["silhouette", "Silhouette"],
@@ -77,6 +78,7 @@ const construction = [
   ["stretch", "Stretch"],
   ["sheer", "Sheer"],
   ["setContents", "Set includes"],
+  ["packCount", "Items in pack"],
   ["embellishment", "Embellishment"],
   ["heelHeight", "Heel height"],
   ["modelHeight", "Model height"],
@@ -126,8 +128,16 @@ const manufacturer = [
 
 const displayValues = {
   sleeveLength: { long: "Long sleeves", short: "Short sleeves", "three-quarter": "Three-quarter sleeves" },
-  neckline: { crew: "Crew neck", polo: "Polo collar", "tie-neck": "Tie neck" },
-  closure: { button: "Button fastening", zip: "Zip fastening", "twist-lock": "Twist-lock", "fold-over": "Fold-over" },
+  neckline: { crew: "Crew neck", polo: "Polo collar", "tie-neck": "Tie neck", "v-neck": "V-neck" },
+  closure: {
+    button: "Button fastening",
+    zip: "Zip fastening",
+    "twist-lock": "Twist-lock",
+    "fold-over": "Fold-over",
+    "pull-on": "Pull-on",
+    "tie-up": "Tie-up",
+  },
+  silhouette: { "a-line": "A-line" },
   lensType: { "blue-light-filter": "Blue-light filter" },
   uvProtection: { uv400: "UV400 (blocks UVA and UVB)" },
 };

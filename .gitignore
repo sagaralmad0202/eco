@@ -17,3 +17,8 @@ node_modules/
 apps/mobile/assets/images/Accessories*/
 apps/mobile/assets/images/men-indian-wear/
 apps/mobile/assets/sunglasses/
+# Kids → Baby clothing and Women → Dresses & Sets studio photos (scripts/
+# seedKidsBabyClothing.js, scripts/seedWomenDressesSets.js). Uploaded to
+# Cloudinary; never committed.
+/Kids/
+Kids/

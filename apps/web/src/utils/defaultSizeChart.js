@@ -34,6 +34,19 @@ export const SIZE_MEASUREMENT_GUIDE = [
   },
 ];
 
+// Baby and kids clothing is sized by age, with height and weight ranges
+// (requirement.md §2 and §6).
+export const CHILD_MEASUREMENT_GUIDE = [
+  {
+    label: "Height",
+    description: "Lay your baby flat on their back with legs straight and measure from the top of the head to the heel.",
+  },
+  {
+    label: "Weight",
+    description: "Use a recent weight. If your baby is between sizes, choose the larger one so there is room to grow.",
+  },
+];
+
 export const GARMENT_MEASUREMENT_GUIDE = [
   {
     label: "Sleeve",

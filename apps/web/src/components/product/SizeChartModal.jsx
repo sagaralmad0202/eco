@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/react";
 import {
+  CHILD_MEASUREMENT_GUIDE,
   GARMENT_MEASUREMENT_GUIDE,
   SIZE_MEASUREMENT_GUIDE,
 } from "../../utils/defaultSizeChart";
@@ -11,16 +12,18 @@ import {
  */
 function displayValue(value, column, fromUnit, toUnit) {
   if (value == null || toUnit === fromUnit) return value ?? "—";
-  const isMeasurement = /(bust|chest|sleeve|shoulder|length|waist|hip|inseam|neck|rise|outseam|hem)/i.test(column);
+  const isMeasurement = /(bust|chest|sleeve|shoulder|length|waist|hip|inseam|neck|rise|outseam|hem|height)/i.test(column);
   if (!isMeasurement) return value;
+  const convert = (n) => (fromUnit === "in" ? n * 2.54 : n / 2.54).toFixed(1);
   const numericValue = typeof value === "number"
     ? value
     : typeof value === "string" && /^\d+(\.\d+)?$/.test(value.trim())
       ? Number(value)
       : null;
-  if (numericValue == null) return value;
-  const converted = fromUnit === "in" ? numericValue * 2.54 : numericValue / 2.54;
-  return converted.toFixed(1);
+  if (numericValue != null) return convert(numericValue);
+  // A range such as a baby's height, "56–62": convert both ends.
+  const range = typeof value === "string" && /^(\d+(?:\.\d+)?)\s*[–-]\s*(\d+(?:\.\d+)?)$/.exec(value.trim());
+  return range ? `${convert(Number(range[1]))}–${convert(Number(range[2]))}` : value;
 }
 
 export default function SizeChartModal({ isOpen, onClose, chart, productName, isGeneric = false }) {
@@ -39,9 +42,12 @@ export default function SizeChartModal({ isOpen, onClose, chart, productName, is
 
   const basis = chart.basis === "body" ? "Body measurements" : "Garment measurements";
   const unitLabel = unit === "in" ? "inches" : "centimetres";
-  const measurementGuide = chart.basis === "garment"
-    ? GARMENT_MEASUREMENT_GUIDE
-    : SIZE_MEASUREMENT_GUIDE;
+  // Baby and kids charts measure height and weight, not an adult's chest.
+  const measurementGuide = chart.columns.some((column) => /height/i.test(column))
+    ? CHILD_MEASUREMENT_GUIDE
+    : chart.basis === "garment"
+      ? GARMENT_MEASUREMENT_GUIDE
+      : SIZE_MEASUREMENT_GUIDE;
 
   return (
     <Dialog open={isOpen} onClose={onClose} className="relative z-[9999]">
