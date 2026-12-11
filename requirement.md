@@ -6,7 +6,7 @@
 
 **Priority.** P0 is required for a public sales launch and an independent owner handover. P1 follows a working launch and is included in a sale only if delivered and demonstrated. P2 depends on an operating need and owner approval. Channels, payment methods and categories are enabled only after their applicable launch checks pass.
 
-**Contents.** [Catalogue and shopper checks](#1-clothing-departments-and-categories) · [Merchant workspace](#7-merchant-setup-and-admin-workspace) · [Fashion merchandising](#8-fashion-merchandising-and-publishing) · [Inventory](#9-suppliers-purchasing-and-inventory) · [Checkout and fulfilment](#10-checkout-orders-and-fulfilment) · [Returns and support](#11-returns-exchanges-and-customer-support) · [Finance and reporting](#12-finance-reconciliation-and-business-reporting) · [Operating requirements](#13-store-trust-reliability-and-daily-operations) · [Owner handover](#14-sale-scope-and-owner-handover) · [Release plan](#15-delivery-plan-and-evidence) · [Acceptance](#16-operating-and-handover-acceptance)
+**Contents.** [Catalogue and shopper checks](#1-clothing-departments-and-categories) · [Merchant workspace](#7-merchant-setup-and-admin-workspace) · [Fashion merchandising](#8-fashion-merchandising-and-publishing) · [Inventory](#9-suppliers-purchasing-and-inventory) · [Checkout and fulfilment](#10-checkout-orders-and-fulfilment) · [Returns and support](#11-returns-exchanges-and-customer-support) · [Finance and reporting](#12-finance-reconciliation-and-business-reporting) · [Operating requirements](#13-store-trust-reliability-and-daily-operations) · [Owner handover](#14-sale-scope-and-owner-handover) · [Release plan](#15-delivery-plan-and-evidence) · [Acceptance](#16-operating-and-handover-acceptance) · [Engineering showcase](#17-engineering-showcase-and-performance)
 
 **Assortment decision.** The opening departments are Women, Men, Accessories, Footwear, Jewellery and Beauty. Bags belong to Accessories and fragrance belongs to Beauty. Keep sports clothing under Activewear. Keep garment components such as a saree blouse or a dupatta in Indian Wear. Enable Kids and specialist ranges when the merchant has stock, product photos and suitable size charts. Innerwear is deferred for this launch.
 
@@ -315,3 +315,46 @@ Cost and stock changes have separate histories. Support barcode scans when the m
 | A shopper makes a delivery complaint and a privacy request in a rehearsal | Each case has an owner, the correct approval and due dates, and recorded acknowledgement and resolution. Required transaction records remain available only to authorized roles. |
 | The buyer recovers after a simulated deployment or data failure | A known release and backup are restored to an isolated environment. The buyer verifies products, media, stock and order totals against the snapshot and records recovery time and data loss. |
 | The buyer runs the complete owner rehearsal | Using buyer-controlled accounts, the buyer deploys staging, publishes a product, receives stock, ships an order, handles a return, reconciles a payout and edits storefront policies using the guide. For a live transfer, the parties also sign the cutoff and open-obligations register. |
+
+## 17. Engineering showcase and performance
+
+These goals demonstrate engineering depth in the code and its documentation. They sit alongside the launch priorities in Sections 1–16 and do not replace them. Items 4, 6 and 7 of the roadmap carry the most weight.
+
+### 17.1 Technical roadmap
+
+| # | Capability | Requirement |
+| --- | --- | --- |
+| 1 | Authentication | JWT access tokens with refresh tokens, and customer, seller and admin roles. |
+| 2 | Catalogue | Size and colour variants, with server-side filters, sorting and pagination. |
+| 3 | Cart and payments | A cart saved in the database, coupons, and Razorpay test payments confirmed by webhooks. |
+| 4 ★ | Orders | Order tracking. Database transactions ensure stock is never oversold. |
+| 5 | Admin dashboard | Simple sales charts. Section 17.2 expands this. |
+| 6 ★ | Performance | Redis caching, database indexes, lazy-loaded images and server-side rendering with Next.js. |
+| 7 ★ | Background jobs and media | BullMQ jobs for emails and image resizing, with images in cloud storage. |
+| 8 | Code quality | TypeScript, unit and end-to-end tests, and API rate limiting. |
+| 9 | Delivery | Docker, AWS deployment and a CI pipeline that runs the tests on every push. |
+| 10 | AI feature | One AI feature, such as smart search or similar products, using embeddings. |
+| 11 | Documentation | A README with an architecture diagram, measured numbers and a live link. |
+
+★ Highest impact. The web app currently uses React with Vite in JavaScript and deploys to Render, so items 6, 8 and 9 involve a migration.
+
+### 17.2 Admin dashboard depth
+
+- **Access control.** Role-based access so admins, sellers and support staff each see only what they should, aligned with the roles in Section 7. An audit log records who changed what.
+- **Sales analytics.** Revenue, top products and conversion, computed with efficient SQL aggregations or a precomputed summary table instead of slow queries on every load.
+- **Live updates.** Real-time order updates over WebSockets, and low-stock alerts.
+- **Large tables.** Server-side pagination, search and filters, CSV export, and bulk product uploads that run as background jobs.
+- **Charts.** Date-range filters, with the heavy numbers cached in Redis.
+- **Evidence.** The README records dashboard load times.
+
+### 17.3 Faster Cloudinary image delivery
+
+Product images are stored on Cloudinary but load slowly. Optimise image delivery across the app:
+
+1. **Find every image.** List every place a Cloudinary image URL is built or rendered, including product cards, the product page, cart, category pages and banners.
+2. **One URL helper.** Create one helper, for example `getCloudinaryUrl(publicIdOrUrl, { width })`, that inserts `f_auto,q_auto,w_<width>,c_limit` immediately after `/upload/`. Use it everywhere instead of raw URLs.
+3. **Right-sized widths.** Match each width to what the spot displays, for example about 400 px for cards, 1000 px for the main product image and 100 px for cart thumbnails.
+4. **Responsive images.** In Next.js, use `next/image` with a custom Cloudinary loader, set `sizes` correctly and mark only the main above-the-fold product image as `priority`. Otherwise, use `srcset` and `sizes` with two or three widths.
+5. **Lazy loading and stable layout.** Lazy-load every image below the fold. Set `width` and `height`, or an aspect ratio, so the layout does not shift.
+6. **Placeholder.** Show a small blurred placeholder for product images, for example `w_20,q_10,e_blur`.
+7. **Scope and evidence.** Leave upload logic and stored data unchanged. Deliver the diff, a list of each changed file, and the before-and-after size of a typical product image.
