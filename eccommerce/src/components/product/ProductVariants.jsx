@@ -31,6 +31,18 @@ export default function ProductVariants({
 
   const sizeCount = groups.reduce((n, g) => n + g.values.length, 0);
   const onlyOneSize = sizeCount === 1 && groups[0]?.system === "ONE_SIZE";
+  // One-size accessories: the measurements stand in for a size chart
+  // (bag dimensions and capacity; eyewear lens, bridge and temple sizes).
+  const attrs = product?.attributes ?? {};
+  const oneSizeNote = [
+    attrs.dimensions,
+    attrs.capacity,
+    attrs.lensWidth && `Lens ${attrs.lensWidth}`,
+    attrs.bridgeWidth && `Bridge ${attrs.bridgeWidth}`,
+    attrs.templeLength && `Temple ${attrs.templeLength}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div className="flex flex-col gap-y-8">
@@ -76,12 +88,19 @@ export default function ProductVariants({
       {/* Nothing to choose, but shoppers still need to know it is one size
           (dhotis, mundus, veshtis, lungis, most accessories). */}
       {onlyOneSize && (
-        <p className="text-[length:var(--type-base)] font-medium">
-          Size
-          <span className="ms-2 font-normal text-neutral-500 dark:text-neutral-400">
-            {groups[0].values[0]?.label || "One Size"}
-          </span>
-        </p>
+        <div>
+          <p className="text-[length:var(--type-base)] font-medium">
+            Size
+            <span className="ms-2 font-normal text-neutral-500 dark:text-neutral-400">
+              {groups[0].values[0]?.label || "One Size"}
+            </span>
+          </p>
+          {oneSizeNote && (
+            <p className="mt-1 text-[length:var(--type-sm)] text-neutral-500 dark:text-neutral-400">
+              {oneSizeNote}
+            </p>
+          )}
+        </div>
       )}
 
       {!onlyOneSize &&

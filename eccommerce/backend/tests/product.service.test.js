@@ -128,10 +128,17 @@ describe("Product, Variant, Category & Cart Architecture Tests", () => {
     });
 
     it("explains an empty list for a retired range", async () => {
+      mockCatalogue([], [{ id: "fragrance", slug: "fragrance", name: "Fragrance", parentId: null, isActive: false, retiredAt: new Date() }]);
+      const result = await productService.listProducts({ page: 1, limit: 12, category: "fragrance" });
+      expect(result.items).toEqual([]);
+      expect(result.notice).toMatchObject({ type: "retired-category", slug: "fragrance", shopPath: "/shop" });
+    });
+
+    it("sends the old bags link to Accessories → Bags instead of the retired notice", async () => {
+      // The legacy root "bags" row is still retired; the alias must win.
       mockCatalogue([], [{ id: "bags", slug: "bags", name: "Bags", parentId: null, isActive: false, retiredAt: new Date() }]);
       const result = await productService.listProducts({ page: 1, limit: 12, category: "bags" });
-      expect(result.items).toEqual([]);
-      expect(result.notice).toMatchObject({ type: "retired-category", slug: "bags", shopPath: "/shop" });
+      expect(result.notice).toBeNull();
     });
 
     it("tells an old link to a retired product it is no longer sold", async () => {
@@ -167,6 +174,41 @@ describe("Product, Variant, Category & Cart Architecture Tests", () => {
         ["women-polos", 1],
         ["women-shirts", 1],
       ]);
+    });
+
+    it("gives every node a cover image from an in-stock product, preferring featured, then newest", async () => {
+      mockCatalogue(
+        [
+          style("old-polo", { categoryId: "p", image: "https://img/old-polo.jpg", variants: [v({ sku: "P1" })] }),
+          style("sold-out-polo", {
+            categoryId: "p",
+            image: "https://img/sold-out-polo.jpg",
+            publishedAt: new Date("2026-12-01"),
+            variants: [v({ sku: "P2", stock: 0 })],
+          }),
+          style("new-shirt", {
+            categoryId: "s",
+            image: "https://img/new-shirt.jpg",
+            publishedAt: new Date("2026-11-20"),
+            variants: [v({ sku: "S1" })],
+          }),
+          style("featured-shirt", {
+            categoryId: "s",
+            image: "https://img/featured-shirt.jpg",
+            isFeatured: true,
+            variants: [v({ sku: "S2" })],
+          }),
+          style("no-image", { categoryId: "w", image: null, publishedAt: new Date("2026-12-05"), variants: [v({ sku: "D" })] }),
+        ],
+        categories,
+      );
+      const [women] = await productService.listCategories();
+      const [tops] = women.children;
+      const bySlug = Object.fromEntries(tops.children.map((c) => [c.slug, c.image]));
+      expect(bySlug["women-polos"]).toBe("https://img/old-polo.jpg");
+      expect(bySlug["women-shirts"]).toBe("https://img/featured-shirt.jpg");
+      expect(tops.image).toBe("https://img/featured-shirt.jpg");
+      expect(women.image).toBe("https://img/featured-shirt.jpg");
     });
 
     it.each([

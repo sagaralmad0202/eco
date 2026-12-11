@@ -4,6 +4,7 @@ const {
   SIZE_SYSTEM_IDS,
   PATTERNS,
   OCCASIONS,
+  ATTRIBUTE_FILTER_KEYS,
 } = require("../../config/catalogue.constants");
 
 // Comma-separated lists arrive as one string ("navy,black").
@@ -63,6 +64,9 @@ const listProductsSchema = z
       .optional(),
     inStock: bool,
     featured: bool,
+    // Category attribute filters (bagType, kurtaShape, rise, ...), each a
+    // comma-separated list of values: ?bagType=tote,backpack&closure=zip
+    ...Object.fromEntries(ATTRIBUTE_FILTER_KEYS.map((key) => [key, csv])),
   })
   .refine((q) => q.minPrice === undefined || q.maxPrice === undefined || q.minPrice <= q.maxPrice, {
     message: "minPrice must not be greater than maxPrice",

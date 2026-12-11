@@ -8,6 +8,7 @@ const {
   SIZE_SYSTEMS,
   RETIRED_MESSAGE,
   CATEGORY_ALIASES,
+  attributeFiltersForSlugs,
 } = require("../config/catalogue.constants");
 const {
   queryCatalogue,
@@ -185,6 +186,7 @@ async function loadCatalogueIndex() {
       brand: true,
       categoryId: true,
       isFeatured: true,
+      image: true,
       fabric: true,
       patterns: true,
       occasions: true,
@@ -234,6 +236,7 @@ async function loadCatalogueIndex() {
       name: p.name,
       brand: p.brand,
       isFeatured: p.isFeatured,
+      image: p.image ?? null,
       fabric: p.fabric ? p.fabric.toLowerCase() : null,
       patterns: p.patterns ?? [],
       occasions: p.occasions ?? [],
@@ -256,12 +259,18 @@ async function loadCatalogue() {
   return { index, graph: buildCategoryGraph(rows) };
 }
 
-// A listing that names a retired range explains why it is empty.
-function retiredNotice(graph, query) {
-  const requested = String(query.categories || query.category || "")
+function requestedCategorySlugs(query) {
+  return String(query.categories || query.category || "")
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
+}
+
+// A listing that names a retired range explains why it is empty. An alias
+// wins over a retired row with the same slug, as in getCategory(): the old
+// "bags" root is retired, but /shop?category=bags opens Accessories → Bags.
+function retiredNotice(graph, query) {
+  const requested = requestedCategorySlugs(query).filter((slug) => !CATEGORY_ALIASES[slug]);
   const hit = graph.retired.find((c) => requested.includes(c.slug));
   return hit
     ? { type: "retired-category", slug: hit.slug, name: hit.name, message: RETIRED_MESSAGE, shopPath: SHOP_PATH }
@@ -353,6 +362,10 @@ async function fetchFacetsFromDb(query) {
     categoryAncestors: graph.ancestors,
     colorFamilies: COLOR_FAMILIES,
     sizeSystems: SIZE_SYSTEMS,
+    attributeKeys: attributeFiltersForSlugs(
+      [...requestedCategorySlugs(query), ...String(query.department || "").toLowerCase().split(",").filter(Boolean)],
+      CATEGORY_ALIASES,
+    ),
   });
 
   // Category facet as a tree, keeping only nodes with matching styles.
@@ -416,7 +429,7 @@ async function fetchProductBySlugFromDb(slugOrId) {
   // inactive is simply missing: revealing "this exists but is disabled" tells
   // competitors what you have delisted.
   if (product && !product.isActive && product.retiredAt) {
-    throw new ApiError(410, "This item is no longer sold. Eco now sells clothing only.", {
+    throw new ApiError(410, "This item is no longer sold.", {
       retired: true,
       shopPath: SHOP_PATH,
     });
@@ -451,23 +464,42 @@ async function getProductBySlug(slugOrId) {
 // Categories
 // ---------------------------------------------------------------------------
 
+// Which product pictures a collection: in stock beats sold out, featured
+// beats not, then the newest, with the id as a stable tie-break.
+function isBetterCover(candidate, current) {
+  if (!current) return true;
+  const stocked = (p) => p.variants.some((v) => v.stock > 0);
+  if (stocked(candidate) !== stocked(current)) return stocked(candidate);
+  if (candidate.isFeatured !== current.isFeatured) return candidate.isFeatured;
+  const age = new Date(candidate.publishedAt) - new Date(current.publishedAt);
+  if (age !== 0) return age > 0;
+  return candidate.id < current.id;
+}
+
 // The public menu: departments → categories → product types, each with its
-// distinct active style count. Empty nodes are left out so menus only offer
-// what can be bought.
+// distinct active style count and a cover image from one of its products.
+// Empty nodes are left out so menus only offer what can be bought.
 async function fetchCategoriesFromDb() {
   const { index, graph } = await loadCatalogue();
   const styles = new Map();
+  const covers = new Map();
   for (const product of index) {
     for (const id of new Set(product.categoryIds.flatMap(graph.ancestors))) {
       const set = styles.get(id) ?? new Set();
       set.add(product.id);
       styles.set(id, set);
+      if (product.image && isBetterCover(product, covers.get(id))) covers.set(id, product);
     }
   }
   function prune(node) {
     const productCount = styles.get(node.id)?.size ?? 0;
     if (!productCount) return null;
-    return { ...node, productCount, children: node.children.map(prune).filter(Boolean) };
+    return {
+      ...node,
+      productCount,
+      image: covers.get(node.id)?.image ?? null,
+      children: node.children.map(prune).filter(Boolean),
+    };
   }
   return graph.roots.map(prune).filter(Boolean);
 }

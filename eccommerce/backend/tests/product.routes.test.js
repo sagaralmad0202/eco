@@ -26,6 +26,13 @@ describe("product routes", () => {
     expect(res.body.data).toEqual({ slug: "bags", status: "retired" });
   });
 
+  it("passes category attribute filters through validation", async () => {
+    await request(app).get("/api/products?category=accessories-bags&bagType=tote,backpack&laptopFit=15.6-inch").expect(200);
+    expect(productService.listProducts).toHaveBeenCalledWith(
+      expect.objectContaining({ bagType: "tote,backpack", laptopFit: "15.6-inch" }),
+    );
+  });
+
   it("applies no default price bounds or sort", async () => {
     await request(app).get("/api/products").expect(200);
     const query = productService.listProducts.mock.calls[0][0];

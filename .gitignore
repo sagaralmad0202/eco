@@ -7,3 +7,9 @@ node_modules/
 .env
 .env.*
 !.env.example
+
+# Local product-photo staging folders. These photos are served from
+# Cloudinary and must never be committed.
+eccommerce/eco-mobile/assets/images/Accessories*/
+eccommerce/eco-mobile/assets/images/men-indian-wear/
+eccommerce/eco-mobile/assets/sunglasses/

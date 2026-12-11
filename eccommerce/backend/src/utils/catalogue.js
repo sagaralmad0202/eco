@@ -22,6 +22,7 @@ const {
   OCCASION_COLLECTIONS,
   PRICE_BUCKETS,
   DISCOUNT_THRESHOLDS,
+  ATTRIBUTE_FILTER_KEYS,
 } = require("../config/catalogue.constants");
 
 // ---------------------------------------------------------------------------
@@ -222,7 +223,24 @@ function buildFilters(query, { resolveCategories, now = new Date() } = {}) {
     waists: list(query.waist).map(Number).filter(Number.isFinite),
     inseams: list(query.inseam).map(Number).filter(Number.isFinite),
     minDiscount: query.minDiscount ?? null,
+    // Category attribute filters, e.g. { bagType: ["tote", "backpack"] }.
+    attributes: Object.fromEntries(
+      ATTRIBUTE_FILTER_KEYS.map((key) => [key, lower(query[key])]).filter(([, values]) => values.length),
+    ),
   };
+}
+
+/**
+ * A product's values for one attribute, lower-cased for matching. Strings,
+ * numbers and lists of them count; nested objects (dimensions) do not.
+ */
+function attributeValues(attributes, key) {
+  const raw = attributes?.[key];
+  const values = Array.isArray(raw) ? raw : [raw];
+  return values
+    .filter((v) => typeof v === "string" || typeof v === "number")
+    .map((v) => String(v).trim().toLowerCase())
+    .filter(Boolean);
 }
 
 // Each facet is computed with every filter except its own, so choosing "M"
@@ -239,6 +257,13 @@ const PRODUCT_PREDICATES = {
   fabric: (p, f) => !f.fabrics.length || f.fabrics.includes(p.fabric),
   pattern: (p, f) => !f.patterns.length || p.patterns.some((x) => f.patterns.includes(x)),
   occasion: (p, f) => !f.occasions.length || p.occasions.some((x) => f.occasions.includes(x)),
+  // One predicate per attribute, so each attribute facet can skip its own.
+  ...Object.fromEntries(
+    ATTRIBUTE_FILTER_KEYS.map((key) => [
+      `attr:${key}`,
+      (p, f) => !f.attributes?.[key] || attributeValues(p.attributes, key).some((v) => f.attributes[key].includes(v)),
+    ]),
+  ),
 };
 
 const VARIANT_PREDICATES = {
@@ -351,7 +376,11 @@ function countBy(matches, keysOf) {
  * filters applied. Only values present in the matching assortment appear.
  * `categoryAncestors(id)` returns a category's ID and all its ancestors' IDs.
  */
-function catalogueFacets(index, query, { resolveCategories, categoryAncestors, now, colorFamilies, sizeSystems }) {
+function catalogueFacets(
+  index,
+  query,
+  { resolveCategories, categoryAncestors, now, colorFamilies, sizeSystems, attributeKeys = [] },
+) {
   const filters = buildFilters(query, { resolveCategories, now });
   const without = (...skip) => matchCatalogue(index, filters, skip);
   const all = matchCatalogue(index, filters);
@@ -429,6 +458,11 @@ function catalogueFacets(index, query, { resolveCategories, categoryAncestors, n
     fabrics: tally("fabric", (m) => [m.product.fabric]),
     patterns: tally("pattern", (m) => m.product.patterns),
     occasions: tally("occasion", (m) => m.product.occasions),
+    // Only the attributes the requested categories filter on (bags: bagType,
+    // bagSize, material, closure, strapType, laptopFit), and only with values.
+    attributes: attributeKeys
+      .map((key) => ({ key, values: tally(`attr:${key}`, (m) => attributeValues(m.product.attributes, key)) }))
+      .filter((facet) => facet.values.length > 0),
   };
 }
 
@@ -440,6 +474,7 @@ module.exports = {
   sizeKey,
   discountPercent,
   buildFilters,
+  attributeValues,
   matchCatalogue,
   queryCatalogue,
   catalogueFacets,

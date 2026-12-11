@@ -128,6 +128,28 @@ export default function SaleCollection() {
   // ── Browse tree ──
   const tree = useMemo(() => categoriesRail.items ?? [], [categoriesRail.items]);
   const path = useMemo(() => (category ? findCategoryPath(tree, category) : []), [tree, category]);
+
+  // An old link such as /shop?category=bags names a slug that is now an alias.
+  // When it points at one live category, switch the URL to it so the heading,
+  // breadcrumbs and filters match what is listed.
+  const unknownCategory = categoriesRail.status === "succeeded" && category && path.length === 0 ? category : null;
+  useEffect(() => {
+    if (!unknownCategory) return undefined;
+    let cancelled = false;
+    productsApi
+      .getCategory(unknownCategory)
+      .then((res) => {
+        const target = res?.data?.status === "alias" && res.data.categories?.length === 1 ? res.data.categories[0] : null;
+        if (cancelled || !target) return;
+        setParams((current) => {
+          const next = new URLSearchParams(current);
+          if (next.get("category") === unknownCategory) next.set("category", target);
+          return next;
+        }, { replace: true });
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [unknownCategory, setParams]);
   const [department, cat, type] = path;
   const departmentNavigation = {
     label: "Departments",
@@ -166,6 +188,7 @@ export default function SaleCollection() {
       // A different part of the tree has different sizes and colours, so
       // filters are cleared along with the page.
       for (const key of ["category", "categories", "page", "sizes", "colors", "minPrice", "maxPrice", "price", "discount"]) next.delete(key);
+      for (const key of [...next.keys()]) if (key.startsWith("attr.")) next.delete(key);
       if (slug) next.set("category", slug);
     });
   const setSelection = (nextSelection) => setParams(writeSelection(params, nextSelection));
@@ -185,7 +208,7 @@ export default function SaleCollection() {
 
   // ── Heading ──
   const node = type ?? cat ?? department;
-  let title = "Shop clothing";
+  let title = "Shop all";
   if (search) title = `Results for “${search}”`;
   else if (node) title = node.name;
   else if (collection) title = COLLECTION_LABELS[collection] ?? "Collection";
@@ -338,7 +361,7 @@ export default function SaleCollection() {
               <EmptyState
                 title={`${notice.name} is no longer sold`}
                 body={notice.message}
-                action={<Link to="/shop" className="rounded-full bg-neutral-900 px-6 py-3 text-sm font-medium text-white dark:bg-white dark:text-neutral-900">Shop clothing</Link>}
+                action={<Link to="/shop" className="rounded-full bg-neutral-900 px-6 py-3 text-sm font-medium text-white dark:bg-white dark:text-neutral-900">Shop all</Link>}
               />
             ) : !loading && catalogue.items.length === 0 ? (
               <EmptyState

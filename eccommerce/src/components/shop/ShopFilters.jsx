@@ -1,6 +1,15 @@
 import { useEffect, useState } from "react";
 import FilterChip from "../collection/FilterChip";
-import { DISCOUNT_STEPS, EMPTY_SELECTION, selectionCount, toggle } from "./filterState";
+import {
+  DISCOUNT_STEPS,
+  EMPTY_SELECTION,
+  attributeLabel,
+  attributeValueLabel,
+  orderedAttributeValues,
+  selectionCount,
+  toggle,
+  toggleAttribute,
+} from "./filterState";
 
 // Filter choices stay in a draft until the shopper presses Apply.
 
@@ -110,6 +119,38 @@ function ColourOptions({ facets, selection, onChange }) {
     </div>
   );
 }
+
+/** One category-specific attribute (bag type, laptop fit, …) as checkboxes. */
+function AttributeOptions({ facet, selection, onChange }) {
+  const selected = selection.attrs?.[facet.key] ?? [];
+  return (
+    <div className="flex flex-col gap-1">
+      {orderedAttributeValues(facet.key, facet.values).map((v) => (
+        <CheckboxOption
+          key={v.value}
+          label={attributeValueLabel(v.value)}
+          checked={selected.includes(v.value)}
+          onToggle={() => onChange({ ...selection, attrs: toggleAttribute(selection.attrs, facet.key, v.value) })}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Facets for the attributes this listing can filter on, keeping any value already selected. */
+function attributeFacets(facets, selection) {
+  const known = facets?.attributes ?? [];
+  const keys = new Set([...known.map((f) => f.key), ...Object.keys(selection.attrs ?? {})]);
+  return [...keys].map((key) => {
+    const facet = known.find((f) => f.key === key) ?? { key, values: [] };
+    const shown = new Set(facet.values.map((v) => v.value));
+    const missing = (selection.attrs?.[key] ?? []).filter((value) => !shown.has(value)).map((value) => ({ value, count: 0 }));
+    return { key, values: [...facet.values, ...missing] };
+  });
+}
+
+const attributeSelectionCount = (selection) =>
+  Object.values(selection.attrs ?? {}).reduce((n, values) => n + values.length, 0);
 
 function RadioList({ items, selected, onSelect }) {
   if (!items.length) return <Empty />;
@@ -250,6 +291,7 @@ function cloneSelection(selection) {
     categories: [...(selection.categories ?? [])],
     colors: [...(selection.colors ?? [])],
     sizes: [...(selection.sizes ?? [])],
+    attrs: Object.fromEntries(Object.entries(selection.attrs ?? {}).map(([key, values]) => [key, [...values]])),
   };
 }
 
@@ -364,20 +406,31 @@ export function ShopFilterBar({ facets, selection, onChange, categoryItems = [] 
     },
   ];
   const discounts = discountItems(facets, selection);
-  if (discounts.length > 0) {
+  const attributes = attributeFacets(facets, selection);
+  if (discounts.length > 0 || attributes.length > 0) {
     panels.push({
       id: "more",
       label: "More filters",
-      count: selection.minDiscount ? 1 : 0,
+      count: (selection.minDiscount ? 1 : 0) + attributeSelectionCount(selection),
       icon: icons.more,
-      content: <section className="px-5 py-5">
-        <h3 className="mb-2 text-sm font-semibold">Discount</h3>
-        <RadioList
-          items={discountItems(facets, draft)}
-          selected={draft.minDiscount}
-          onSelect={(minDiscount) => setDraft({ ...draft, minDiscount })}
-        />
-      </section>,
+      content: <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
+        {attributes.map((facet) => (
+          <section key={facet.key} className="px-5 py-5">
+            <h3 className="mb-2 text-sm font-semibold">{attributeLabel(facet.key)}</h3>
+            <AttributeOptions facet={facet} selection={draft} onChange={setDraft} />
+          </section>
+        ))}
+        {discounts.length > 0 && (
+          <section className="px-5 py-5">
+            <h3 className="mb-2 text-sm font-semibold">Discount</h3>
+            <RadioList
+              items={discountItems(facets, draft)}
+              selected={draft.minDiscount}
+              onSelect={(minDiscount) => setDraft({ ...draft, minDiscount })}
+            />
+          </section>
+        )}
+      </div>,
     });
   }
 
@@ -457,6 +510,7 @@ export function ShopFilterDrawer({ open, onClose, facets, selection, onChange, c
   if (!open) return null;
   const total = facets?.total;
   const discounts = discountItems(facets, draft);
+  const attributes = attributeFacets(facets, draft);
   const clearDraft = () => setDraft(cloneSelection(EMPTY_SELECTION));
   const applyDraft = () => {
     onChange(cloneSelection(draft));
@@ -493,6 +547,12 @@ export function ShopFilterDrawer({ open, onClose, facets, selection, onChange, c
           <section>
             <PriceRangeOptions facets={facets} selection={draft} onChange={setDraft} />
           </section>
+          {attributes.map((facet) => (
+            <section key={facet.key}>
+              <h3 className="mb-3 font-semibold">{attributeLabel(facet.key)}</h3>
+              <AttributeOptions facet={facet} selection={draft} onChange={setDraft} />
+            </section>
+          ))}
           {discounts.length > 0 && (
             <section>
               <h3 className="mb-3 font-semibold">Discount</h3>

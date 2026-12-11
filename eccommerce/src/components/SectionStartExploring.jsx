@@ -1,13 +1,8 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-
-/* ─── Asset Imports: Product Icons ─── */
-import iconAccessories from "../assets/icon-accessories.png";
-import iconJeans from "../assets/icon-jeans.png";
-import iconTshirts from "../assets/icon-tshirts.png";
-import iconShoes from "../assets/icon-shoes.png";
-import iconCoats from "../assets/icon-coats.png";
-import iconSweater from "../assets/1.webp";
+import { useAppDispatch, useAppSelector } from "../redux/hooks";
+import { fetchCategories, selectCategoriesRail } from "../redux/slices/productsSlice";
+import { productImageSources } from "../utils/productImageSources";
 
 /* ─── Asset Imports: Decorative SVGs (position-based) ─── */
 import explore1SVG from "../assets/explore1.bf5d4097.svg";
@@ -17,11 +12,10 @@ import explore4SVG from "../assets/explore4.4e804f1b.svg";
 import explore5SVG from "../assets/explore5.4c9535e0.svg";
 import explore6SVG from "../assets/explore6.77f242e1.svg";
 
-/* ─── Tab Data ─── */
-const TABS = [
+/* ─── Department tabs (requirement.md §1: Women, Men, Accessories, Footwear, Jewellery, Beauty) ─── */
+const DEPARTMENT_TABS = [
   {
     id: "women",
-    label: "Women",
     icon: (
       <svg className="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         <circle cx="12" cy="8" r="5" />
@@ -31,9 +25,7 @@ const TABS = [
     ),
   },
   {
-    id: "man",
-    label: "Man",
-    width: "108.94px",
+    id: "men",
     icon: (
       <svg className="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         <circle cx="10" cy="14" r="5" />
@@ -44,8 +36,6 @@ const TABS = [
   },
   {
     id: "accessories",
-    label: "Accessories",
-    width: "162.28px",
     icon: (
       <svg className="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         <path d="M3.74 18.55C4.94 20 7.17 20 11.64 20h.72c4.47 0 6.7 0 7.9-1.45M3.74 18.55C2.54 17.11 2.95 14.91 3.78 10.53 4.36 7.4 4.65 5.84 5.76 4.92M3.74 18.55s0 0 0 0m16.52 0c1.2-1.45.79-3.64-.04-8.03-.58-3.12-.88-4.68-1.99-5.6M20.26 18.55s0 0 0 0M18.24 4.92C17.12 4 15.54 4 12.36 4h-.72c-3.18 0-4.77 0-5.88.92" />
@@ -55,8 +45,6 @@ const TABS = [
   },
   {
     id: "footwear",
-    label: "Footwear",
-    width: "143.35px",
     icon: (
       <svg className="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M17.1801 18C19.5801 18 20.1801 16.65 20.1801 15V9C20.1801 7.35 19.5801 6 17.1801 6C14.7801 6 14.1801 7.35 14.1801 9V15C14.1801 16.65 14.7801 18 17.1801 18Z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -68,9 +56,7 @@ const TABS = [
     ),
   },
   {
-    id: "jewelry",
-    label: "Jewelry",
-    width: "131.95px",
+    id: "jewellery",
     icon: (
       <svg className="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M16.7 18.98H7.30002C6.88002 18.98 6.41002 18.65 6.27002 18.25L2.13002 6.66999C1.54002 5.00999 2.23002 4.49999 3.65002 5.51999L7.55002 8.30999C8.20002 8.75999 8.94002 8.52999 9.22002 7.79999L10.98 3.10999C11.54 1.60999 12.47 1.60999 13.03 3.10999L14.79 7.79999C15.07 8.52999 15.81 8.75999 16.45 8.30999L20.11 5.69999C21.67 4.57999 22.42 5.14999 21.78 6.95999L17.74 18.27C17.59 18.65 17.12 18.98 16.7 18.98Z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -81,8 +67,6 @@ const TABS = [
   },
   {
     id: "beauty",
-    label: "Beauty",
-    width: "127.4px",
     icon: (
       <svg className="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M16.7 18.98H7.30002C6.88002 18.98 6.41002 18.65 6.27002 18.25L2.13002 6.66999C1.54002 5.00999 2.23002 4.49999 3.65002 5.51999L7.55002 8.30999C8.20002 8.75999 8.94002 8.52999 9.22002 7.79999L10.98 3.10999C11.54 1.60999 12.47 1.60999 13.03 3.10999L14.79 7.79999C15.07 8.52999 15.81 8.75999 16.45 8.30999L20.11 5.69999C21.67 4.57999 22.42 5.14999 21.78 6.95999L17.74 18.27C17.59 18.65 17.12 18.98 16.7 18.98Z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -93,57 +77,68 @@ const TABS = [
   },
 ];
 
-/* ─── Card Data (per tab) ─── */
-const CARDS_BY_TAB = {
-  women: [
-    { icon: iconSweater, iconBg: "bg-indigo-50", badge: "Newest arrivals", name: "Jackets", count: "77 products", pattern: explore1SVG, href: "/shop" },
-    { icon: iconTshirts, iconBg: "bg-indigo-50", badge: "Best sellers", name: "T-Shirts", count: "155 products", pattern: explore2SVG, href: "/shop" },
-    { icon: iconJeans, iconBg: "bg-indigo-50", badge: "Best sellers", name: "Jeans", count: "35 products", pattern: explore3SVG, href: "/shop" },
-    { icon: iconCoats, iconBg: "bg-indigo-50", badge: "Best seasonal", name: "Coats", count: "87 products", pattern: explore4SVG, href: "/shop" },
-    { icon: iconShoes, iconBg: "bg-indigo-50", badge: "Top rated", name: "Shoes", count: "114 products", pattern: explore5SVG, href: "/shop" },
-    { icon: iconAccessories, iconBg: "bg-indigo-50", badge: "Top transparent", name: "Accessories", count: "55 products", pattern: explore6SVG, href: "/shop" },
-  ],
-  man: [
-    { icon: iconAccessories, iconBg: "bg-indigo-50", badge: "Top transparent", name: "Accessories", count: "55 products", pattern: explore1SVG, href: "/shop" },
-    { icon: iconJeans, iconBg: "bg-sky-50", badge: "Best sellers", name: "Jeans", count: "35 products", pattern: explore2SVG, href: "/shop" },
-    { icon: iconSweater, iconBg: "bg-indigo-50", badge: "Newest arrivals", name: "Jackets", count: "77 products", pattern: explore3SVG, href: "/shop" },
-    { icon: iconTshirts, iconBg: "bg-indigo-50", badge: "Best sellers", name: "T-Shirts", count: "155 products", pattern: explore4SVG, href: "/shop" },
-    { icon: iconShoes, iconBg: "bg-indigo-50", badge: "Top rated", name: "Shoes", count: "114 products", pattern: explore5SVG, href: "/shop" },
-    { icon: iconCoats, iconBg: "bg-indigo-50", badge: "Best seasonal", name: "Coats", count: "87 products", pattern: explore6SVG, href: "/shop" },
-  ],
-  accessories: [
-    { icon: iconCoats, iconBg: "bg-indigo-50", badge: "Best seasonal", name: "Coats", count: "87 products", pattern: explore1SVG, href: "/shop" },
-    { icon: iconTshirts, iconBg: "bg-indigo-50", badge: "Best sellers", name: "T-Shirts", count: "155 products", pattern: explore2SVG, href: "/shop" },
-    { icon: iconAccessories, iconBg: "bg-indigo-50", badge: "Top transparent", name: "Accessories", count: "55 products", pattern: explore3SVG, href: "/shop" },
-    { icon: iconSweater, iconBg: "bg-indigo-50", badge: "Newest arrivals", name: "Jackets", count: "77 products", pattern: explore4SVG, href: "/shop" },
-    { icon: iconShoes, iconBg: "bg-indigo-50", badge: "Top rated", name: "Shoes", count: "114 products", pattern: explore5SVG, href: "/shop" },
-    { icon: iconJeans, iconBg: "bg-sky-50", badge: "Best sellers", name: "Jeans", count: "35 products", pattern: explore6SVG, href: "/shop" },
-  ],
-  footwear: [
-    { icon: iconTshirts, iconBg: "bg-indigo-50", badge: "Best sellers", name: "T-Shirts", count: "155 products", pattern: explore1SVG, href: "/shop" },
-    { icon: iconCoats, iconBg: "bg-indigo-50", badge: "Best seasonal", name: "Coats", count: "87 products", pattern: explore2SVG, href: "/shop" },
-    { icon: iconSweater, iconBg: "bg-indigo-50", badge: "Newest arrivals", name: "Jackets", count: "77 products", pattern: explore3SVG, href: "/shop" },
-    { icon: iconJeans, iconBg: "bg-sky-50", badge: "Best sellers", name: "Jeans", count: "35 products", pattern: explore4SVG, href: "/shop" },
-    { icon: iconShoes, iconBg: "bg-indigo-50", badge: "Top rated", name: "Shoes", count: "114 products", pattern: explore5SVG, href: "/shop" },
-    { icon: iconAccessories, iconBg: "bg-indigo-50", badge: "Top transparent", name: "Accessories", count: "55 products", pattern: explore6SVG, href: "/shop" },
-  ],
-  jewelry: [
-    { icon: iconSweater, iconBg: "bg-indigo-50", badge: "Newest arrivals", name: "Jackets", count: "77 products", pattern: explore1SVG, href: "/shop" },
-    { icon: iconTshirts, iconBg: "bg-indigo-50", badge: "Best sellers", name: "T-Shirts", count: "155 products", pattern: explore2SVG, href: "/shop" },
-    { icon: iconShoes, iconBg: "bg-indigo-50", badge: "Top rated", name: "Shoes", count: "114 products", pattern: explore3SVG, href: "/shop" },
-    { icon: iconCoats, iconBg: "bg-indigo-50", badge: "Best seasonal", name: "Coats", count: "87 products", pattern: explore4SVG, href: "/shop" },
-    { icon: iconAccessories, iconBg: "bg-indigo-50", badge: "Top transparent", name: "Accessories", count: "55 products", pattern: explore5SVG, href: "/shop" },
-    { icon: iconJeans, iconBg: "bg-sky-50", badge: "Best sellers", name: "Jeans", count: "35 products", pattern: explore6SVG, href: "/shop" },
-  ],
-  beauty: [
-    { icon: iconShoes, iconBg: "bg-indigo-50", badge: "Top rated", name: "Shoes", count: "114 products", pattern: explore1SVG, href: "/shop" },
-    { icon: iconJeans, iconBg: "bg-sky-50", badge: "Best sellers", name: "Jeans", count: "35 products", pattern: explore2SVG, href: "/shop" },
-    { icon: iconCoats, iconBg: "bg-indigo-50", badge: "Best seasonal", name: "Coats", count: "87 products", pattern: explore3SVG, href: "/shop" },
-    { icon: iconTshirts, iconBg: "bg-indigo-50", badge: "Best sellers", name: "T-Shirts", count: "155 products", pattern: explore4SVG, href: "/shop" },
-    { icon: iconSweater, iconBg: "bg-indigo-50", badge: "Newest arrivals", name: "Jackets", count: "77 products", pattern: explore5SVG, href: "/shop" },
-    { icon: iconAccessories, iconBg: "bg-indigo-50", badge: "Top transparent", name: "Accessories", count: "55 products", pattern: explore6SVG, href: "/shop" },
-  ],
-};
+const DECORATIONS = [explore1SVG, explore2SVG, explore3SVG, explore4SVG, explore5SVG, explore6SVG];
+const MAX_TILES = 6;
+const DEFAULT_TAB = "men";
+
+// requirement.md §1 "Home page collections": the featured tiles and what they
+// open. Inside a department tab each tile is scoped to that department.
+const FEATURED_COLLECTIONS = [
+  { name: "Accessories", department: "accessories" },
+  { name: "Jeans", types: ["women-jeans", "men-jeans"] },
+  { name: "Jackets", types: ["women-jackets", "men-jackets"] },
+  { name: "T-Shirts", types: ["women-t-shirts", "men-t-shirts"] },
+  { name: "Shoes", department: "footwear" },
+  { name: "Coats", types: ["women-coats", "men-coats"] },
+];
+
+/** Every node below `node`, each with its parent, depth first. */
+function descendants(node, parent = node) {
+  return (node.children ?? []).flatMap((child) => [{ node: child, parent }, ...descendants(child, child)]);
+}
+
+/**
+ * Up to six collections for one department: its featured tiles first, then
+ * its categories, then its biggest product types. A collection holding the
+ * same styles as one already shown (a category with a single type, say) is
+ * skipped. The category tree only contains nodes with something to sell, so
+ * an empty collection never gets a tile.
+ */
+function collectionTiles(department) {
+  const below = descendants(department);
+  const chosen = [];
+  const sameStyles = (a, b) =>
+    a.productCount === b.productCount &&
+    (descendants(a).some((d) => d.node.slug === b.slug) || descendants(b).some((d) => d.node.slug === a.slug));
+  const add = (node, name, badge) => {
+    if (chosen.length >= MAX_TILES) return;
+    if (chosen.some((tile) => tile.node.slug === node.slug || sameStyles(tile.node, node))) return;
+    chosen.push({ node, name, badge });
+  };
+
+  for (const featured of FEATURED_COLLECTIONS) {
+    if (featured.department) {
+      if (featured.department === department.slug) add(department, featured.name, "All categories");
+      continue;
+    }
+    const hit = below.find(({ node }) => featured.types.includes(node.slug));
+    if (hit) add(hit.node, featured.name, hit.parent.name);
+  }
+  for (const category of department.children ?? []) add(category, category.name, department.name);
+  const types = below
+    .filter(({ node }) => !node.children?.length && node.parentId !== department.id)
+    .sort((a, b) => b.node.productCount - a.node.productCount);
+  for (const { node, parent } of types) add(node, node.name, parent.name);
+
+  return chosen.map(({ node, name, badge }) => ({
+    slug: node.slug,
+    name,
+    badge,
+    image: node.image,
+    count: `${node.productCount} ${node.productCount === 1 ? "product" : "products"}`,
+    href: `/shop?category=${encodeURIComponent(node.slug)}`,
+  }));
+}
 
 /* ─── Arrow Up-Right Icon (Heroicons solid) ─── */
 const ArrowUpRightIcon = () => (
@@ -164,58 +159,94 @@ const ArrowUpRightIcon = () => (
 );
 
 /* ─── Exploring Card Component ─── */
-const ExploringCard = ({ card, index }) => (
-  <div style={{ "--card-index": index }} className="group relative overflow-hidden rounded-3xl bg-white p-5 transition-shadow sm:p-8 dark:bg-neutral-900 text-left exploring-card cursor-pointer">
-    <div className="absolute end-0 bottom-0 size-52 sm:size-64 xl:size-72">
-      <img
-        alt=""
-        src={card.pattern}
-        className="h-full w-full object-contain object-right-bottom opacity-60"
-      />
-    </div>
+const ExploringCard = ({ card, index, fallbackIcon }) => {
+  const sources = productImageSources(card.image);
+  return (
+    <div style={{ "--card-index": index }} className="group relative overflow-hidden rounded-3xl bg-white p-5 transition-shadow sm:p-8 dark:bg-neutral-900 text-left exploring-card cursor-pointer">
+      <div className="absolute end-0 bottom-0 size-52 sm:size-64 xl:size-72">
+        <img
+          alt=""
+          src={DECORATIONS[index % DECORATIONS.length]}
+          className="h-full w-full object-contain object-right-bottom opacity-60"
+        />
+      </div>
 
-    <div className="flex flex-col justify-between" style={{ height: "292px" }}>
-      <div className="flex items-center justify-between gap-x-2.5">
-        <div
-          className={`flex h-20 w-20 flex-shrink-0 items-center justify-center rounded-full ${card.iconBg} dark:bg-neutral-800`}
-        >
-          <img
-            src={card.icon}
-            alt={card.name}
-            className="h-12 w-12 object-cover"
-          />
+      <div className="flex flex-col justify-between" style={{ height: "292px" }}>
+        <div className="flex items-center justify-between gap-x-2.5">
+          <div className="flex h-20 w-20 flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-neutral-100 text-neutral-500 dark:bg-neutral-800">
+            {card.image ? (
+              <img
+                src={sources?.card ?? card.image}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <span className="[&_svg]:h-8 [&_svg]:w-8">{fallbackIcon}</span>
+            )}
+          </div>
+
+          <ArrowUpRightIcon />
         </div>
 
-        <ArrowUpRightIcon />
-      </div>
+        <div className="mt-12" style={{ height: "64px" }}>
+          <p className="truncate text-sm text-neutral-500 dark:text-neutral-400">
+            {card.badge}
+          </p>
+          <h2 className="mt-2 text-2xl font-semibold sm:text-3xl">
+            {card.name}
+          </h2>
+        </div>
 
-      <div className="mt-12" style={{ height: "64px" }}>
-        <p className="text-sm text-neutral-500 dark:text-neutral-400">
-          {card.badge}
+        <p className="mt-10 text-sm text-neutral-500 sm:mt-20 dark:text-neutral-400">
+          {card.count}
         </p>
-        <h2 className="mt-2 text-2xl font-semibold sm:text-3xl">
-          {card.name}
-        </h2>
+
+        <Link
+          className="absolute inset-0 z-10"
+          to={card.href}
+          aria-label={`Explore ${card.name}, ${card.count}`}
+        />
       </div>
-
-      <p className="mt-10 text-sm text-neutral-500 sm:mt-20 dark:text-neutral-400">
-        {card.count}
-      </p>
-
-      <Link
-        className="absolute inset-0 z-10"
-        to={card.href || "/shop"}
-        aria-label={`Explore ${card.name}`}
-      />
     </div>
-  </div>
+  );
+};
+
+const SkeletonCard = () => (
+  <div className="h-[332px] animate-pulse rounded-3xl bg-white sm:h-[356px] dark:bg-neutral-900" aria-hidden="true" />
 );
 
 /* ─── Main Component ─── */
 const SectionStartExploring = () => {
-  const [activeTab, setActiveTab] = useState("man");
+  const dispatch = useAppDispatch();
+  const categoriesRail = useAppSelector(selectCategoriesRail);
+  const [activeTab, setActiveTab] = useState(DEFAULT_TAB);
 
-  const cards = CARDS_BY_TAB[activeTab] || CARDS_BY_TAB.man;
+  useEffect(() => {
+    if (categoriesRail.status === "idle") dispatch(fetchCategories());
+  }, [dispatch, categoriesRail.status]);
+
+  // One tab per stocked department, in the order requirement.md lists them;
+  // any other department follows in menu order.
+  const tabs = useMemo(() => {
+    const order = DEPARTMENT_TABS.map((tab) => tab.id);
+    const rank = (slug) => (order.includes(slug) ? order.indexOf(slug) : order.length);
+    return [...(categoriesRail.items ?? [])]
+      .map((department, menuIndex) => ({ department, menuIndex }))
+      .sort((a, b) => rank(a.department.slug) - rank(b.department.slug) || a.menuIndex - b.menuIndex)
+      .map(({ department }) => ({
+        id: department.slug,
+        label: department.name,
+        icon: DEPARTMENT_TABS.find((tab) => tab.id === department.slug)?.icon ?? DEPARTMENT_TABS[2].icon,
+        cards: collectionTiles(department),
+      }))
+      .filter((tab) => tab.cards.length > 0);
+  }, [categoriesRail.items]);
+
+  const active = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
+  const loading = !tabs.length && (categoriesRail.status === "idle" || categoriesRail.status === "loading");
+  if (!tabs.length && !loading) return null;
 
   return (
     <div className="relative pt-24 pb-20 lg:pt-28">
@@ -246,10 +277,10 @@ const SectionStartExploring = () => {
           <ul
             className="hidden-scrollbar flex overflow-x-auto rounded-full bg-white p-1 shadow-lg dark:bg-neutral-800"
           >
-            {TABS.map((tab) => {
-              const isActive = activeTab === tab.id;
+            {tabs.map((tab) => {
+              const isActive = active?.id === tab.id;
               return (
-                <li key={tab.id} className="relative" style={tab.width ? { width: tab.width } : {}}>
+                <li key={tab.id} className="relative">
                   <button
                     type="button"
                     aria-pressed={isActive}
@@ -262,7 +293,6 @@ const SectionStartExploring = () => {
                       border: "none",
                       fontFamily: 'Poppins, "Poppins Fallback"',
                       fontSize: "14px",
-                      ...(tab.width && { width: tab.width })
                     }}
                   >
                     <div className="flex items-center justify-center gap-x-2 sm:gap-x-3">
@@ -278,13 +308,16 @@ const SectionStartExploring = () => {
 
         {/* ─ Grid of Cards ─ */}
         <div className="home-collection-grid grid gap-4 md:gap-7 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
-          {cards.map((card, index) => (
-            <ExploringCard
-              key={`${activeTab}-${card.name}`}
-              card={card}
-              index={index}
-            />
-          ))}
+          {loading
+            ? Array.from({ length: MAX_TILES }, (_, index) => <SkeletonCard key={index} />)
+            : active.cards.map((card, index) => (
+                <ExploringCard
+                  key={`${active.id}-${card.slug}`}
+                  card={card}
+                  index={index}
+                  fallbackIcon={active.icon}
+                />
+              ))}
         </div>
 
         {/* ─ Explore All Button ─ */}

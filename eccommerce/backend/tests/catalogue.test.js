@@ -242,10 +242,60 @@ describe("facets", () => {
   });
 });
 
+describe("category attribute filters (bags)", () => {
+  const bag = (id, attributes) =>
+    product(id, [variant({ size: "One Size", sizeSystem: "ONE_SIZE", sizeSort: 0 })], { attributes, categoryIds: ["bags"] });
+  const index = [
+    bag("tote", { bagType: "tote", bagSize: "large", closure: "zip", laptopFit: "14-inch" }),
+    bag("backpack", { bagType: "backpack", bagSize: "large", closure: "zip", laptopFit: "15.6-inch" }),
+    bag("wallet", { bagType: "wallet", bagSize: "mini", closure: "open", dimensions: { widthCm: 11 } }),
+  ];
+  const facets = (query) =>
+    catalogueFacets(index, { page: 1, limit: 12, ...query }, {
+      resolveCategories,
+      categoryAncestors: (id) => [id],
+      colorFamilies: COLOR_FAMILIES,
+      sizeSystems: SIZE_SYSTEMS,
+      attributeKeys: ["bagType", "bagSize", "closure", "laptopFit"],
+    });
+
+  it("ORs values within an attribute and ANDs across attributes, case-insensitively", () => {
+    expect(run(index, { bagType: "Tote,backpack" }).page.map((p) => p.id)).toEqual(expect.arrayContaining(["tote", "backpack"]));
+    expect(run(index, { bagType: "tote,backpack" }).total).toBe(2);
+    expect(run(index, { bagType: "tote,backpack", laptopFit: "15.6-inch" }).page.map((p) => p.id)).toEqual(["backpack"]);
+    expect(run(index, { bagSize: "medium" }).total).toBe(0);
+  });
+
+  it("counts each attribute without its own selection and skips non-filter keys", () => {
+    const f = facets({ bagType: "wallet" });
+    expect(f.total).toBe(1);
+    const byKey = Object.fromEntries(f.attributes.map((a) => [a.key, a.values]));
+    expect(byKey.bagType).toEqual([
+      { value: "backpack", count: 1 },
+      { value: "tote", count: 1 },
+      { value: "wallet", count: 1 },
+    ]);
+    expect(byKey.bagSize).toEqual([{ value: "mini", count: 1 }]);
+    expect(byKey.dimensions).toBeUndefined();
+  });
+
+  it("offers no attribute facets when the listing names no category", () => {
+    const f = catalogueFacets(index, { page: 1, limit: 12 }, {
+      resolveCategories, categoryAncestors: (id) => [id], colorFamilies: COLOR_FAMILIES, sizeSystems: SIZE_SYSTEMS,
+    });
+    expect(f.attributes).toEqual([]);
+  });
+});
+
 describe("taxonomy", () => {
   it("gives every category a unique stable slug", () => {
     const slugs = taxonomyRows().map((r) => r.slug);
     expect(new Set(slugs).size).toBe(slugs.length);
     expect(slugs).toEqual(expect.arrayContaining(["women-kurta-sets", "women-dresses", "men-blazers", "women-t-shirts"]));
+    expect(slugs).toEqual(expect.arrayContaining([
+      "accessories", "accessories-bags", "accessories-handbags", "accessories-tote-bags", "accessories-backpacks",
+      "accessories-sling-and-crossbody-bags", "accessories-laptop-bags", "accessories-wallets",
+      "accessories-eyewear", "accessories-sunglasses", "accessories-blue-light-glasses",
+    ]));
   });
 });

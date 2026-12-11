@@ -207,6 +207,8 @@ export default function App() {
           <Route path="/collection" element={<Navigate to="/shop" replace />} />
           <Route path="/collection/*" element={<Navigate to="/shop" replace />} />
           <Route path="/sale-collection" element={<Navigate to="/shop" replace />} />
+          {/* Legacy bag links (requirement §6) open Accessories → Bags. */}
+          <Route path="/bags" element={<Navigate to="/shop?category=accessories-bags" replace />} />
           <Route path="/products/:slug" element={<ProductPage />} />
           <Route path="/search" element={<SearchRedirect />} />
           <Route path="/contact" element={<Contact />} />

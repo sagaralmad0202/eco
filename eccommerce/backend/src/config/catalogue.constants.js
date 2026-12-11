@@ -140,6 +140,33 @@ const DEPARTMENTS = [
     ],
   },
   {
+    // Bags and eyewear belong to Accessories (requirement "Assortment
+    // decision", §1). Both are One Size; a bag's dimensions and capacity, and
+    // a frame's lens width, bridge and temple length, live in Product.attributes.
+    slug: "accessories",
+    name: "Accessories",
+    isActive: true,
+    categories: [
+      {
+        slug: "accessories-bags",
+        name: "Bags",
+        sizeSystems: ["ONE_SIZE"],
+        filters: ["bagType", "bagSize", "material", "closure", "strapType", "laptopFit"],
+        types: types("accessories", [
+          "Handbags", "Tote Bags", "Backpacks", "Sling & Crossbody Bags", "Laptop Bags", "Wallets",
+        ]),
+      },
+      {
+        slug: "accessories-eyewear",
+        name: "Eyewear",
+        sizeSystems: ["ONE_SIZE"],
+        // requirement §4: lens type and UV protection for eyewear.
+        filters: ["lensType", "uvProtection", "frameMaterial", "frameShape"],
+        types: types("accessories", ["Sunglasses", "Blue-Light Glasses"]),
+      },
+    ],
+  },
+  {
     // Opened when the merchant has stock, photos and size charts (requirement §0).
     slug: "kids",
     name: "Kids",
@@ -190,11 +217,34 @@ function taxonomyRows() {
   return rows;
 }
 
+// Every attribute key some category filters on, and the keys that apply to a
+// set of department / category / product-type slugs (aliases expanded). A
+// product type uses its category's filters; a department, all of its own.
+const ATTRIBUTE_FILTER_KEYS = [
+  ...new Set(DEPARTMENTS.flatMap((dept) => dept.categories.flatMap((cat) => cat.filters))),
+];
+
+function attributeFiltersForSlugs(slugs, aliases = {}) {
+  const wanted = new Set(slugs.flatMap((slug) => aliases[slug] ?? [slug]));
+  const keys = new Set();
+  for (const dept of DEPARTMENTS) {
+    for (const cat of dept.categories) {
+      const hit = wanted.has(dept.slug) || wanted.has(cat.slug) || cat.types.some((t) => wanted.has(t.slug));
+      if (hit) cat.filters.forEach((key) => keys.add(key));
+    }
+  }
+  return [...keys];
+}
+
 // Merchandise retired from sale (requirement "Assortment decision"). Their
 // category URLs keep working and explain the change instead of 404ing.
-const RETIRED_CATEGORY_SLUGS = ["bags", "fragrance", "beauty", "footwear", "jewellery", "accessories"];
+// Accessories and Bags were reopened on 2026-12-10 (requirement §5.2): the old
+// root "bags" row stays retired with its discontinued styles, so earlier orders
+// keep their details, and the "bags" alias below sends shoppers to
+// Accessories → Bags.
+const RETIRED_CATEGORY_SLUGS = ["fragrance", "beauty", "footwear", "jewellery"];
 const RETIRED_MESSAGE =
-  "Eco now sells clothing only, so this range is no longer available. Your earlier orders are unaffected.";
+  "This range is no longer available. Your earlier orders are unaffected.";
 
 // Shortcut slugs used by banners and menus ("Sport" opens Activewear).
 const CATEGORY_ALIASES = {
@@ -202,6 +252,8 @@ const CATEGORY_ALIASES = {
   sports: ["women-activewear", "men-activewear"],
   activewear: ["women-activewear", "men-activewear"],
   jackets: ["women-jackets", "men-jackets"],
+  // Legacy /bags links (requirement §6) open Accessories → Bags.
+  bags: ["accessories-bags"],
 };
 
 // Existing garments → their new product type (requirement §5.1). The merchant
@@ -331,6 +383,8 @@ const DISCOUNT_THRESHOLDS = [10, 20, 30, 40, 50];
 module.exports = {
   DEPARTMENTS,
   taxonomyRows,
+  ATTRIBUTE_FILTER_KEYS,
+  attributeFiltersForSlugs,
   RETIRED_CATEGORY_SLUGS,
   RETIRED_MESSAGE,
   CATEGORY_ALIASES,

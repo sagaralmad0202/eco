@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
 import { useCart } from "../hooks/useCart";
 import useWishlistToggle from "../hooks/useWishlistToggle";
 import { showAddedToCartToast } from "./cartToast";
@@ -52,6 +53,8 @@ const ProductCard = ({ data, gridMode = false, onQuickView, imagePriority = fals
     if (isAdding) return;
     setIsAdding(true);
     try {
+      // Quick add prefers size M and otherwise takes the cheapest variant in
+      // stock (a bag's One Size, say); the toast names what was really added.
       const result = await addToCart(
         data,
         1,
@@ -59,11 +62,16 @@ const ProductCard = ({ data, gridMode = false, onQuickView, imagePriority = fals
         "M",
         false,
       );
+      if (!result?.ok) {
+        toast.error(result?.error ?? "Could not add this to your cart.");
+        return;
+      }
+      const added = data.variants?.find((variant) => variant.id === result.variantId);
       showAddedToCartToast({
         product: data,
-        quantity: result?.totalQuantity || 1,
-        color: data.desc || "Standard",
-        size: "M",
+        quantity: result.totalQuantity || 1,
+        color: added?.colorName || data.desc || "Standard",
+        size: added?.size || "One Size",
       });
     } catch (err) {
       console.error("[ProductCard] Failed to add to cart:", err);

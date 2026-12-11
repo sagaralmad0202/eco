@@ -74,6 +74,16 @@ export const productsApi = {
     const response = await api.get("/products/categories", config);
     return response.data;
   },
+
+  /**
+   * One category by slug. An old slug that now points elsewhere comes back as
+   * `{ status: "alias", categories: [...] }` (e.g. "bags" → Accessories →
+   * Bags); a retired range as `{ status: "retired", message }`.
+   */
+  async getCategory(slug, config = {}) {
+    const response = await api.get(`/products/categories/${encodeURIComponent(slug)}`, config);
+    return response.data;
+  },
 };
 
 export default productsApi;

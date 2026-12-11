@@ -125,14 +125,14 @@ export default function ProductPage() {
             </h2>
             <p className="text-neutral-500 mb-6 max-w-md mx-auto">
               {error === "retired"
-                ? "Eco now sells clothing only, so this item is no longer available. Your earlier orders are unaffected."
+                ? "This item is no longer available. Your earlier orders are unaffected."
                 : "We couldn't find this product. It may have been removed."}
             </p>
             <Link
               to="/shop"
               className="inline-flex items-center justify-center rounded-full bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 px-6 py-3 text-[length:var(--type-base)] font-medium hover:bg-neutral-800 transition-colors"
             >
-              Shop clothing
+              Shop all
             </Link>
           </div>
         ) : product ? (

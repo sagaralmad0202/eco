@@ -47,7 +47,7 @@ export default function ProductAccordion({ product, selectedColor, selectedVaria
     },
     {
       // The fabric facts, then the merchant's care instructions or the label.
-      title: "Fabric & care",
+      title: fabric?.title ?? "Fabric & care",
       content: (
         <div className={`space-y-3 ${panelText}`}>
           {fabric && <SpecList fields={fabric.fields} colourOptions={colourOptions} />}

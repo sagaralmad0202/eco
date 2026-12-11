@@ -83,6 +83,37 @@ const construction = [
   ["modelSize", "Model wears"],
 ];
 
+// Bags (requirement.md §2: One Size, with dimensions and capacity shown).
+const sizeAndCapacity = [
+  ["bagSize", "Bag size"],
+  ["dimensions", "Dimensions"],
+  ["capacity", "Capacity"],
+  ["laptopFit", "Laptop fit"],
+];
+
+const bagConstruction = [
+  ["bagType", "Bag type"],
+  ["closure", "Fastening"],
+  ["strapType", "Straps & handles"],
+  ["compartments", "Compartments"],
+  ["hardware", "Hardware"],
+];
+
+// Eyewear (requirement §4: One Size, with lens width and frame measurements).
+const frameSize = [
+  ["lensWidth", "Lens width"],
+  ["bridgeWidth", "Bridge width"],
+  ["templeLength", "Temple length"],
+];
+
+const eyewearConstruction = [
+  ["lensType", "Lens type"],
+  ["uvProtection", "UV protection"],
+  ["frameShape", "Frame shape"],
+  ["frameMaterial", "Frame material"],
+  ["hinges", "Hinges"],
+];
+
 const manufacturer = [
   ["manufacturerName", "Manufacturer", ["manufacturer"]],
   ["manufacturerAddress", "Manufacturer address"],
@@ -96,7 +127,9 @@ const manufacturer = [
 const displayValues = {
   sleeveLength: { long: "Long sleeves", short: "Short sleeves", "three-quarter": "Three-quarter sleeves" },
   neckline: { crew: "Crew neck", polo: "Polo collar", "tie-neck": "Tie neck" },
-  closure: { button: "Button fastening", zip: "Zip fastening" },
+  closure: { button: "Button fastening", zip: "Zip fastening", "twist-lock": "Twist-lock", "fold-over": "Fold-over" },
+  lensType: { "blue-light-filter": "Blue-light filter" },
+  uvProtection: { uv400: "UV400 (blocks UVA and UVB)" },
 };
 
 function field(label, value, extra) {
@@ -110,7 +143,10 @@ function formatValue(key, value) {
   const text = String(value).trim();
   if (!text) return "";
   if (key === "gsm" && /^\d+(\.\d+)?$/.test(text)) return `${text} g/m²`;
-  const formatted = displayValues[key]?.[text.toLowerCase()] ?? text.replace(/(?<=[a-z])-(?=[a-z])/gi, " ");
+  // Slug values ("three-quarter") read as words; prose ("Gold-tone hinges") keeps its hyphens.
+  const slug = !/\s/.test(text);
+  const formatted =
+    displayValues[key]?.[text.toLowerCase()] ?? (slug ? text.replace(/(?<=[a-z])-(?=[a-z])/gi, " ") : text);
   return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
@@ -161,10 +197,16 @@ export function getProductDetails(product, selectedColor, selectedVariant) {
     field("Pack quantity", attributes.packQuantity),
     field("Net quantity", attributes.netQuantity),
   ]);
-  const fit = clean(attributeFields(attributes, construction));
+  const isBag = attributes.bagType != null;
+  const isEyewear = attributes.lensType != null || attributes.frameShape != null;
+  const lead = isBag ? bagConstruction : isEyewear ? eyewearConstruction : [];
+  const design = [...lead, ...construction.filter(([key]) => !lead.some(([leadKey]) => leadKey === key))];
+  const capacity = clean(attributeFields(attributes, isEyewear ? frameSize : sizeAndCapacity));
+  const fit = clean(attributeFields(attributes, design));
   const material = clean([
+    field("Material", formatValue("material", attributes.material)),
     field("Fabric", formatValue("fabric", product.fabric)),
-    field("Fibre composition", product.fibreComposition?.trim()),
+    field(isEyewear ? "Materials" : "Fibre composition", product.fibreComposition?.trim()),
     field("Texture", formatValue("texture", attributes.texture)),
     field("Finish", formatValue("finish", attributes.finish)),
     field("Fabric weight", formatValue("gsm", attributes.gsm)),
@@ -176,8 +218,13 @@ export function getProductDetails(product, selectedColor, selectedVariant) {
     description,
     sections: [
       { key: "general", title: "General", fields: about },
-      { key: "fit", title: "Fit & construction", fields: fit },
-      { key: "fabric", title: "Fabric & care", fields: material },
+      { key: "size", title: isEyewear ? "Frame size" : "Size & capacity", fields: capacity },
+      {
+        key: "fit",
+        title: isEyewear ? "Lenses & frame" : isBag ? "Design & construction" : "Fit & construction",
+        fields: fit,
+      },
+      { key: "fabric", title: isBag || isEyewear ? "Material & care" : "Fabric & care", fields: material },
       { key: "maker", title: "Manufacturer information", fields: maker },
     ].filter(({ fields }) => fields.length > 0),
   };

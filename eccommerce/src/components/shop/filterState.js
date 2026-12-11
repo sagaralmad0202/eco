@@ -27,7 +27,81 @@ export const COLLECTION_LABELS = {
   "office-wear": "Office wear",
 };
 
+// Category-specific attribute filters, such as the bag filters (bag type,
+// size, material, closure, strap type, laptop fit). The backend only returns
+// facets for the attributes the requested categories filter on. In the URL
+// each one is "attr.<key>=a,b"; the API takes "<key>=a,b".
+const ATTR_PREFIX = "attr.";
+
+const ATTRIBUTE_LABELS = {
+  bagType: "Bag type",
+  bagSize: "Bag size",
+  material: "Material",
+  closure: "Closure",
+  strapType: "Strap type",
+  laptopFit: "Laptop fit",
+  lensType: "Lens type",
+  uvProtection: "UV protection",
+  frameMaterial: "Frame material",
+  frameShape: "Frame shape",
+};
+
+// Values whose display form is not simply the hyphens turned into spaces.
+const ATTRIBUTE_VALUE_LABELS = {
+  uv400: "UV400",
+  "blue-light-filter": "Blue-light filter",
+};
+
+const ATTRIBUTE_VALUE_ORDER = {
+  bagSize: ["mini", "small", "medium", "large"],
+  laptopFit: ["13-inch", "14-inch", "15.6-inch", "no-laptop-sleeve"],
+};
+
+/** "strapType" → "Strap type". */
+export function attributeLabel(key) {
+  if (ATTRIBUTE_LABELS[key]) return ATTRIBUTE_LABELS[key];
+  const words = key.replace(/([A-Z])/g, " $1").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** "faux-leather" → "Faux leather"; measurements such as "15.6-inch" stay as they are. */
+export function attributeValueLabel(value) {
+  const text = String(value);
+  if (ATTRIBUTE_VALUE_LABELS[text]) return ATTRIBUTE_VALUE_LABELS[text];
+  if (/^\d/.test(text)) return text;
+  const words = text.replace(/-/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** Facet values in their natural order where there is one (mini → large), else as counted. */
+export function orderedAttributeValues(key, values = []) {
+  const order = ATTRIBUTE_VALUE_ORDER[key];
+  if (!order) return values;
+  const rank = (v) => (order.includes(v.value) ? order.indexOf(v.value) : order.length);
+  return [...values].sort((a, b) => rank(a) - rank(b));
+}
+
+export function toggleAttribute(attrs = {}, key, value) {
+  const values = toggle(attrs[key] ?? [], value);
+  const next = { ...attrs };
+  if (values.length) next[key] = values;
+  else delete next[key];
+  return next;
+}
+
+const attributeCount = (attrs = {}) => Object.values(attrs).reduce((n, values) => n + values.length, 0);
+
 const list = (value) => (value ? value.split(",").filter(Boolean) : []);
+
+function readAttributes(params) {
+  const attrs = {};
+  for (const [name, value] of params) {
+    const key = name.startsWith(ATTR_PREFIX) ? name.slice(ATTR_PREFIX.length) : "";
+    const values = list(value);
+    if (/^[a-zA-Z]+$/.test(key) && values.length) attrs[key] = values;
+  }
+  return attrs;
+}
 
 /** Filter selection from the URL's search params. */
 export function readSelection(params) {
@@ -44,6 +118,7 @@ export function readSelection(params) {
     minPrice: numberParam("minPrice") ?? (legacyPrice ? legacyPrice.min : null),
     maxPrice: numberParam("maxPrice") ?? (legacyPrice?.max != null ? legacyPrice.max - 0.01 : null),
     minDiscount: DISCOUNT_STEPS.includes(discount) ? discount : null,
+    attrs: readAttributes(params),
   };
 }
 
@@ -58,6 +133,10 @@ export function writeSelection(params, selection) {
   set("maxPrice", selection.maxPrice);
   next.delete("price");
   set("discount", selection.minDiscount ? String(selection.minDiscount) : "");
+  for (const name of [...next.keys()]) if (name.startsWith(ATTR_PREFIX)) next.delete(name);
+  for (const [key, values] of Object.entries(selection.attrs ?? {})) {
+    if (values.length) next.set(`${ATTR_PREFIX}${key}`, values.join(","));
+  }
   next.delete("inStock");
   next.delete("page");
   return next;
@@ -67,14 +146,25 @@ export function selectionCount(s, categoryItems) {
   const categories = categoryItems
     ? categoryItems.filter((item) => (item.slugs ?? [item.slug]).some((slug) => s.categories.includes(slug))).length
     : s.categories.length;
-  return categories + s.sizes.length + s.colors.length + (s.minPrice != null || s.maxPrice != null ? 1 : 0) + (s.minDiscount ? 1 : 0);
+  return (
+    categories +
+    s.sizes.length +
+    s.colors.length +
+    (s.minPrice != null || s.maxPrice != null ? 1 : 0) +
+    (s.minDiscount ? 1 : 0) +
+    attributeCount(s.attrs)
+  );
 }
 
-export const EMPTY_SELECTION = { categories: [], sizes: [], colors: [], minPrice: null, maxPrice: null, minDiscount: null };
+export const EMPTY_SELECTION = { categories: [], sizes: [], colors: [], minPrice: null, maxPrice: null, minDiscount: null, attrs: {} };
 
 /** API query parameters for a selection. */
 export function selectionQuery(s) {
+  const attributes = Object.entries(s.attrs ?? {})
+    .filter(([, values]) => values.length)
+    .map(([key, values]) => [key, values.join(",")]);
   return {
+    ...Object.fromEntries(attributes),
     categories: s.categories.length ? s.categories.join(",") : undefined,
     sizes: s.sizes.length ? s.sizes.join(",") : undefined,
     colors: s.colors.length ? s.colors.join(",") : undefined,
@@ -125,6 +215,15 @@ export function appliedChips(s, facets, categoryItems = []) {
   }
   if (s.minDiscount) {
     chips.push({ key: "discount", label: `${s.minDiscount}% off or more`, remove: (x) => ({ ...x, minDiscount: null }) });
+  }
+  for (const [key, values] of Object.entries(s.attrs ?? {})) {
+    for (const value of values) {
+      chips.push({
+        key: `attr:${key}:${value}`,
+        label: `${attributeLabel(key)}: ${attributeValueLabel(value)}`,
+        remove: (x) => ({ ...x, attrs: toggleAttribute(x.attrs, key, value) }),
+      });
+    }
   }
   return chips;
 }
