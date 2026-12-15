@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
-// Men → Indian Wear: 8 products (Kurtas, Kurta-Pyjama Sets, Nehru Jackets,
-// Sherwanis, Dhotis, Mundus, Veshtis, Lungis), 96 variants and 128 photos.
+// Men → Indian Wear: 7 products (Kurtas, Kurta-Pyjama Sets, Nehru Jackets,
+// Sherwanis, Dhotis, Mundus, Veshtis), 92 variants and 112 photos.
+// The Lungi was retired on 2026-12-15 and is no longer seeded.
 //
 // Photos come from the repo-root staging folder eco/MenIndianWear/ (git-ignored),
 // named "<style-key>-<colour-slug>-<view>.png" with view front|back|side|detail,
@@ -173,25 +174,6 @@ const STYLES = [
     price: 949,
     compareAtPrice: 1799,
   },
-  {
-    key: "cotton-lungi",
-    productSlug: "mens-handloom-checked-cotton-lungi",
-    name: "Men's Handloom Checked Cotton Lungi",
-    categorySlug: "men-lungis",
-    description:
-      "Lightweight everyday lungi in 100% combed handloom cotton with classic yarn-dyed checks for breathable all-day comfort.",
-    fabric: "cotton",
-    fibreComposition: "100% combed cotton",
-    patterns: ["checked"],
-    occasions: ["lounge", "everyday"],
-    attributes: { length: "full", work: "woven" },
-    sizeSystem: "ONE_SIZE",
-    sizes: ["One Size"],
-    colors: ["Blue", "Green", "Maroon", "Brown"],
-    skuPrefix: "ECO-MIW-LNGI",
-    price: 499,
-    compareAtPrice: 899,
-  },
 ];
 
 // SKU colour codes. Unchanged from the first import so existing SKUs (and
@@ -212,9 +194,6 @@ const COLOR_CODES = {
   White: "WHT",
   Cream: "CRM",
   "Off-White": "OFW",
-  Blue: "BLU",
-  Green: "GRN",
-  Brown: "BRN",
 };
 
 const seeder = createCatalogueSeeder({
@@ -233,8 +212,10 @@ const seeder = createCatalogueSeeder({
     "men-dhotis",
     "men-mundus",
     "men-veshtis",
-    "men-lungis",
   ],
+  // Retired 2026-12-15 (product mens-handloom-checked-cotton-lungi). Its photos
+  // may stay in the staging folder; they are skipped, never uploaded.
+  ignoreFilePrefixes: ["cotton-lungi-"],
   styles: STYLES,
   colorCodes: COLOR_CODES,
 });

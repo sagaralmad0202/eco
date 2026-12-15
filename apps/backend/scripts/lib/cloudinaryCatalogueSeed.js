@@ -136,6 +136,7 @@ function uploadBuffer(buffer, options) {
  * @param {string[]} cfg.categorySlugs   taxonomy slugs to upsert (parents first)
  * @param {object[]} cfg.styles          product definitions
  * @param {Record<string,string>} cfg.colorCodes  colour → 3-letter SKU code
+ * @param {string[]} [cfg.ignoreFilePrefixes]    photos to skip (retired styles)
  */
 function createCatalogueSeeder(cfg) {
   const categorySlugs = new Set(cfg.categorySlugs);
@@ -160,7 +161,8 @@ function createCatalogueSeeder(cfg) {
     const files = fs
       .readdirSync(cfg.mediaDir, { withFileTypes: true })
       .filter((entry) => entry.isFile() && /\.png$/i.test(entry.name))
-      .map((entry) => entry.name);
+      .map((entry) => entry.name)
+      .filter((name) => !(cfg.ignoreFilePrefixes ?? []).some((prefix) => name.toLowerCase().startsWith(prefix)));
     const byName = new Map(files.map((name) => [name.toLowerCase(), name]));
     const used = new Set();
     const assets = [];

@@ -114,8 +114,15 @@ async function main() {
     if (!flat.includes(`"${slug}"`)) problems.push(`categories tree has no ${slug}`);
   }
 
+  const all = GROUPS.flatMap((g) => g.styles);
+  const wantImages = all.reduce((n, s) => n + s.colors.length * 4, 0);
+  const lungi = await prisma.product.findUnique({
+    where: { slug: "mens-handloom-checked-cotton-lungi" },
+    select: { isActive: true, retiredAt: true },
+  });
+  if (lungi && (lungi.isActive || !lungi.retiredAt)) problems.push("retired lungi is still active");
   console.log(
-    `\nSUMMARY: ${summary.products}/13 products, ${summary.variants} variants, ${summary.images}/208 image rows, ` +
+    `\nSUMMARY: ${summary.products}/${all.length} products, ${summary.variants} variants, ${summary.images}/${wantImages} image rows, ` +
       `${summary.urlsOk}/${summary.urlsChecked} Cloudinary URLs OK`,
   );
   console.log(problems.length ? `PROBLEMS (${problems.length}):\n  ${problems.join("\n  ")}` : "NO PROBLEMS");
