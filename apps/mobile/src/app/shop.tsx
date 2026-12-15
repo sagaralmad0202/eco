@@ -16,9 +16,9 @@ import {
 import { Text } from '@/components/ui/text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter, useScrollToTop } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { ActionSheet, Card, InputItem } from '@ant-design/react-native';
+import { ActionSheet, Card, InputItem, Toast } from '@ant-design/react-native';
 
 import { useCart } from '@/context/cart-context';
 import { useAuth } from '@/context/auth-context';
@@ -35,7 +35,8 @@ import { FilterSheet } from '@/components/shop/filter-sheet';
 import { appliedChips, EMPTY_SELECTION, selectionCount, selectionQuery, type FilterSelection } from '@/components/shop/filters';
 import { ColorDot } from '@/components/ui/color-dot';
 import { ProductCardSkeleton, Skeleton } from '@/components/ui/skeleton';
-import { QuickAddButton } from '@/components/product/QuickAddButton';
+import { QuickAddButton, quickAddCompact } from '@/components/product/QuickAddButton';
+import { wishlistApi } from '@/services/wishlist-api';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
 import { HeartButton } from '@/components/ui/heart-button';
@@ -44,7 +45,7 @@ import { PressableScale } from '@/components/ui/pressable';
 import { FadeImage } from '@/components/ui/fade-image';
 import { Reveal, staggerDelay } from '@/components/ui/motion';
 import { Touchable } from '@/components/ui/touchable';
-import { font, pressScale, shape, typography, useAppTheme } from '@/theme';
+import { font, haptics, pressScale, shape, typography, useAppTheme } from '@/theme';
 
 // The installed Ant Design declaration omits the children rendered by Card.Body.
 const CardBody = Card.Body as React.ComponentType<
@@ -74,9 +75,11 @@ function ProductImage({ imageUrl, style }: {
   return <FadeImage source={source} style={style} resizeMode="cover" onError={() => setFailed(true)} />;
 }
 
-function ShopProductCard({ product, width, saved, onSave }: {
+function ShopProductCard({ product, width, compactAdd, saved, onSave }: {
   product: CardProduct;
   width: number;
+  /** Narrow cards (iPhone SE / mini, 360 dp Android) get the round "+" so the price stays on one line. */
+  compactAdd: boolean;
   saved: boolean;
   onSave: () => void;
 }) {
@@ -120,17 +123,18 @@ function ShopProductCard({ product, width, saved, onSave }: {
         />
         <View style={styles.productFooter}>
           <View style={styles.productPrices}>
-            <Text style={[styles.price, { color: colors.text.primary }]}>{product.price}</Text>
-            {!!product.oldPrice && <Text style={[styles.oldPrice, { color: colors.text.tertiary }]}>{product.oldPrice}</Text>}
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.price, { color: colors.text.primary }]}>{product.price}</Text>
+            {!!product.oldPrice && <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.oldPrice, { color: colors.text.tertiary }]}>{product.oldPrice}</Text>}
           </View>
-          <QuickAddButton product={product} />
+          <QuickAddButton product={product} compact={compactAdd} />
         </View>
       </CardBody>
     </Card>
   );
 }
 
-type Params = { category?: string; collection?: string; search?: string };
+// `searchAt` comes with a search from Home, so the same words searched again still apply.
+type Params = { category?: string; collection?: string; search?: string; searchAt?: string };
 
 export default function ShopScreen() {
   const router = useRouter();
@@ -140,7 +144,10 @@ export default function ShopScreen() {
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(width, 720);
   const cardWidth = (contentWidth - 56) / 2;
+  const compactAdd = quickAddCompact(cardWidth);
   const productList = useRef<FlatList<CardProduct>>(null);
+  // Tapping the Shop tab while on Shop scrolls back to the top.
+  useScrollToTop(productList);
 
   // `/shop?category=women-kurta-sets` (from the home page or menu) opens that
   // department, category or product type; `collection=new-arrivals` a collection.
@@ -152,10 +159,10 @@ export default function ShopScreen() {
   useEffect(() => {
     if (params.category) setCategorySlug(params.category);
     if (params.category || params.collection) setCollection(params.collection || '');
-  }, [params.category, params.collection]);
+  }, [params.category, params.collection, params.searchAt]);
   useEffect(() => {
     if (params.search !== undefined) { setSearchInput(params.search); setSearch(params.search); }
-  }, [params.search]);
+  }, [params.search, params.searchAt]);
 
   // Search runs on the server, a moment after typing stops.
   useEffect(() => {
@@ -170,7 +177,10 @@ export default function ShopScreen() {
   const [selection, setSelection] = useState<FilterSelection>(EMPTY_SELECTION);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
+  // Product ids in the shopper's wishlist, so every heart shows its real state.
   const [likedItems, setLikedItems] = useState<Record<string, boolean>>({});
+  // Hearts waiting on the server: further taps on them are ignored until it answers.
+  const pendingLikes = useRef(new Set<string>());
 
   const [tree, setTree] = useState<CategoryNode[]>([]);
   const [products, setProducts] = useState<CardProduct[]>([]);
@@ -181,6 +191,9 @@ export default function ShopScreen() {
   const [facets, setFacets] = useState<Facets | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState(false);
+  // A new department, filter, sort or search is loading: the current products stay, dimmed.
+  const [fetching, setFetching] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const request = useRef(0);
 
@@ -198,8 +211,9 @@ export default function ShopScreen() {
   );
 
   // First page for the current query. Facets give the applied-filter labels.
-  const loadFirstPage = useCallback(async () => {
+  const loadFirstPage = useCallback(async (dim = true) => {
     const id = ++request.current;
+    if (dim) setFetching(true);
     try {
       const [res, nextFacets] = await Promise.all([
         productsApi.list({ ...query, page: 1, limit: PAGE_SIZE }),
@@ -212,11 +226,14 @@ export default function ShopScreen() {
       setPage(1);
       setNotice(res.notice ?? null);
       setFacets(nextFacets);
+      setMoreError(false);
       setStatus('ready');
       return true;
     } catch {
       if (id === request.current) setStatus((current) => (current === 'ready' ? current : 'error'));
       return false;
+    } finally {
+      if (id === request.current) setFetching(false);
     }
   }, [query]);
 
@@ -236,8 +253,10 @@ export default function ShopScreen() {
       setProducts((current) => [...current, ...res.items.filter((p) => !current.some((c) => c.id === p.id))]);
       setPage(page + 1);
       setHasNext(!!res.pagination?.hasNext);
+      setMoreError(false);
     } catch {
-      // Scrolling again retries.
+      // Shown under the list with Try again; scrolling to the end retries too.
+      if (id === request.current) setMoreError(true);
     } finally {
       setLoadingMore(false);
     }
@@ -245,7 +264,7 @@ export default function ShopScreen() {
 
   const refresh = async () => {
     setIsRefreshing(true);
-    await Promise.all([loadFirstPage(), loadTree()]);
+    await Promise.all([loadFirstPage(false), loadTree(), loadWishlist()]);
     setIsRefreshing(false);
   };
 
@@ -274,7 +293,52 @@ export default function ShopScreen() {
     });
   };
 
-  const toggleLike = (id: string) => setLikedItems((current) => ({ ...current, [id]: !current[id] }));
+  // Hearts show what's really in the wishlist, read again whenever Shop comes back into view.
+  const loadWishlist = useCallback(async () => {
+    if (!isAuthenticated) {
+      setLikedItems({});
+      return;
+    }
+    try {
+      const res = await wishlistApi.list();
+      const saved: Record<string, boolean> = {};
+      for (const entry of res.data ?? []) saved[entry.productId] = true;
+      setLikedItems(saved);
+    } catch {
+      // Keep what's showing; the next visit asks again.
+    }
+  }, [isAuthenticated]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!authLoading) void loadWishlist();
+    }, [authLoading, loadWishlist]),
+  );
+
+  const toggleLike = async (product: CardProduct) => {
+    if (authLoading || pendingLikes.current.has(product.id)) return;
+    if (!isAuthenticated) {
+      Toast.info('Please log in to add items to your wishlist', 2);
+      router.push('/login');
+      return;
+    }
+    const wasLiked = !!likedItems[product.id];
+    pendingLikes.current.add(product.id);
+    // The heart answers at once and goes back if the server says no.
+    setLikedItems((current) => ({ ...current, [product.id]: !wasLiked }));
+    try {
+      const res = await wishlistApi.toggle(product.id);
+      const added = res.action === 'added';
+      setLikedItems((current) => ({ ...current, [product.id]: added }));
+      Toast.success(added ? 'Added to wishlist' : 'Removed from wishlist', 1.5);
+    } catch {
+      setLikedItems((current) => ({ ...current, [product.id]: wasLiked }));
+      haptics.error();
+      Toast.fail('Could not update wishlist', 1.5);
+    } finally {
+      pendingLikes.current.delete(product.id);
+    }
+  };
   const chips = appliedChips(selection, facets);
   const activeFilters = selectionCount(selection);
   const clearAll = () => {
@@ -352,7 +416,7 @@ export default function ShopScreen() {
 
         <View style={styles.resultsHeader}>
           <View style={styles.resultStatus}>
-            <Text accessibilityLiveRegion="polite" style={[styles.resultsCount, { color: colors.text.secondary }]}>
+            <Text numberOfLines={1} accessibilityLiveRegion="polite" style={[styles.resultsCount, { color: colors.text.secondary }]}>
               {total === null ? ' ' : `${total} ${total === 1 ? 'product' : 'products'}`}{collectionLabel ? ` · ${collectionLabel}` : ''}
             </Text>
           </View>
@@ -397,13 +461,19 @@ export default function ShopScreen() {
             renderItem={({ item, index }) => (
               // Cards rise in row by row; new results fade in when the filter or search changes.
               <Reveal delay={staggerDelay(Math.floor(index / 2) % 4, 60)}>
-                <ShopProductCard product={item} width={cardWidth} saved={!!likedItems[item.id]} onSave={() => toggleLike(item.id)} />
+                <ShopProductCard product={item} width={cardWidth} compactAdd={compactAdd} saved={!!likedItems[item.id]} onSave={() => void toggleLike(item)} />
               </Reveal>
             )}
             onEndReached={loadMore}
             onEndReachedThreshold={0.6}
-            ListFooterComponent={loadingMore ? <ActivityIndicator style={styles.more} color={colors.icon.secondary} accessibilityLabel="Loading more products" /> : null}
+            ListFooterComponent={loadingMore ? <ActivityIndicator style={styles.more} color={colors.icon.secondary} accessibilityLabel="Loading more products" /> : moreError ? (
+              <View style={styles.moreError}>
+                <Text style={[styles.moreErrorText, { color: colors.text.secondary }]}>Couldn’t load more products.</Text>
+                <Button title="Try again" variant="outline" size="sm" onPress={() => void loadMore()} />
+              </View>
+            ) : null}
             contentContainerStyle={styles.listContent}
+            style={fetching && status === 'ready' ? styles.dimmed : undefined}
             columnWrapperStyle={styles.productRow}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
@@ -456,13 +526,17 @@ const styles = StyleSheet.create({
   searchFrame: { minHeight: 52, borderWidth: 1, borderRadius: shape.input, overflow: 'hidden' },
   searchInputContainer: { height: 52, borderBottomWidth: 0, marginLeft: 0, paddingLeft: 16, paddingRight: 16 },
   filterArea: { marginBottom: 10, gap: 6 },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 16, flexShrink: 0 },
   appliedRow: { flexGrow: 0, marginBottom: 12 },
   skeletonGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, paddingHorizontal: 20 },
   more: { paddingVertical: 20 },
+  moreError: { alignItems: 'center', gap: 10, paddingVertical: 20 },
+  moreErrorText: { ...typography.bodySmall },
+  dimmed: { opacity: 0.55 },
   filterRow: { paddingHorizontal: 20, paddingVertical: 4, alignItems: 'center', gap: 8 },
   resultsHeader: { minHeight: 50, paddingHorizontal: 20, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  resultStatus: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // Takes what's left of the row and shortens its text, so Filters and Sort always fit.
+  resultStatus: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
   resultsCount: { ...typography.caption },
   sortButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7 },
   sortLabel: { ...typography.labelSmall },

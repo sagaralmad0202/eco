@@ -11,11 +11,17 @@ type InputRef = ComponentRef<typeof Input>;
 export const FIELD_HEIGHT = 52;
 
 /**
+ * Input text follows the phone's text size up to this factor (Android "Larger", iOS xxLarge), so
+ * the value and placeholder always fit the 52 pt field instead of clipping on big text settings.
+ */
+const MAX_INPUT_FONT_SCALE = 1.3;
+
+/**
  * Outlined Ant Design `Input` for use as the direct child of a `Form.Item`.
  * The border reflects the field state: rest → focus → error (from the Form.Item's validation).
  */
 export const AntdField = forwardRef<InputRef, InputProps>(function AntdField(
-  { onFocus, onBlur, style, inputStyle, disabled, ...props },
+  { onFocus, onBlur, style, inputStyle, disabled, maxFontSizeMultiplier = MAX_INPUT_FONT_SCALE, ...props },
   ref,
 ) {
   const { colors } = useAppTheme();
@@ -37,6 +43,7 @@ export const AntdField = forwardRef<InputRef, InputProps>(function AntdField(
     <Input
       ref={ref}
       {...props}
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
       disabled={disabled}
       styles={parts}
       style={[

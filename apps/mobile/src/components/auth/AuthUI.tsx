@@ -16,7 +16,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { Text, TextInput } from '@/components/ui/text';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { usePathname, useRouter } from 'expo-router';
 
@@ -147,10 +147,12 @@ type AuthFieldProps = TextInputProps & {
   password?: boolean;
   outlined?: boolean;
   dense?: boolean;
+  /** Overrides the field height (48 dense, 54 outlined), e.g. on the smallest phones. Keep it ≥ 44. */
+  fieldHeight?: number;
   ref?: React.Ref<TextInput>;
 };
 
-export function AuthField({ label, right, helper, password, outlined, dense, ref, style, onFocus, onBlur, ...props }: AuthFieldProps) {
+export function AuthField({ label, right, helper, password, outlined, dense, fieldHeight, ref, style, onFocus, onBlur, ...props }: AuthFieldProps) {
   const { colors, field, line, placeholder } = usePalette();
   const [focused, setFocused] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -167,6 +169,7 @@ export function AuthField({ label, right, helper, password, outlined, dense, ref
           styles.inputShell,
           outlined && styles.outlinedInputShell,
           dense && styles.denseInputShell,
+          fieldHeight != null && { height: fieldHeight },
           {
             backgroundColor: outlined ? colors.surface.default : field,
             borderColor: focused ? colors.border.focus : colors.border.control,
@@ -175,6 +178,8 @@ export function AuthField({ label, right, helper, password, outlined, dense, ref
         ]}
       >
         <TextInput
+          // Input text follows the phone's text size up to 1.3× so it always fits the 48 pt field.
+          maxFontSizeMultiplier={1.3}
           {...props}
           ref={ref}
           accessibilityLabel={props.accessibilityLabel ?? label}
@@ -273,14 +278,21 @@ export function AuthCheckbox({
 }
 
 /** The privacy notice must be shown before a social sign-in creates an account (DPDP Act). */
-export function OAuthPrivacyNote({ style }: { style?: StyleProp<TextStyle> }) {
+export function OAuthPrivacyNote({
+  style,
+  lead = 'By continuing with Google, you confirm you are 18 or older and agree to the',
+}: {
+  style?: StyleProp<TextStyle>;
+  /** The sentence before "Privacy Notice". Sign up covers both of its sign-up buttons with one note. */
+  lead?: string;
+}) {
   const { colors } = usePalette();
   const router = useRouter();
   const pathname = usePathname();
 
   return (
     <Text style={[styles.oauthNote, { color: colors.text.secondary }, style]}>
-      By continuing with Google, you confirm you are 18 or older and agree to the{' '}
+      {lead}{' '}
       <Text
         accessibilityRole="link"
         onPress={() => router.push({ pathname: '/privacy', params: { from: pathname } })}
@@ -383,42 +395,56 @@ export function AuthModalShell({
   visible,
   onClose,
   children,
+  fieldFocused = false,
 }: {
   visible: boolean;
   onClose: () => void;
   children: React.ReactNode;
+  /**
+   * True while a field in the dialog has focus. On Android the dialog then moves to the top of the
+   * screen: dialogs draw edge-to-edge, so the window doesn't resize for the keyboard and a centred
+   * dialog would end up under it.
+   */
+  fieldFocused?: boolean;
 }) {
   const { colors, elevation, line } = usePalette();
+  const insets = useSafeAreaInsets();
+  const liftAboveKeyboard = Platform.OS === 'android' && fieldFocused;
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[styles.modalBackdrop, { backgroundColor: colors.overlay.scrim }]}
-      >
+      <KeyboardAvoidingView behavior="padding" style={[styles.flex, { backgroundColor: colors.overlay.scrim }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} />
         <View
-          accessibilityViewIsModal
+          pointerEvents="box-none"
           style={[
-            styles.modalCard,
-            elevation.xl,
-            {
-              backgroundColor: colors.surface.raised,
-              borderColor: line,
-            },
+            styles.modalBackdrop,
+            liftAboveKeyboard && { justifyContent: 'flex-start', paddingTop: insets.top + 24 },
           ]}
         >
-          <Touchable
-            onPress={onClose}
-            activeOpacity={0.7}
-            hitSlop={8}
-            style={[styles.modalClose, { backgroundColor: colors.surface.muted }]}
-            accessibilityRole="button"
-            accessibilityLabel="Close dialog"
+          <View
+            accessibilityViewIsModal
+            style={[
+              styles.modalCard,
+              elevation.xl,
+              {
+                backgroundColor: colors.surface.raised,
+                borderColor: line,
+              },
+            ]}
           >
-            <Ionicons name="close" size={20} color={colors.icon.primary} />
-          </Touchable>
-          {children}
+            <Touchable
+              onPress={onClose}
+              activeOpacity={0.7}
+              hitSlop={8}
+              style={[styles.modalClose, { backgroundColor: colors.surface.muted }]}
+              accessibilityRole="button"
+              accessibilityLabel="Close dialog"
+            >
+              <Ionicons name="close" size={20} color={colors.icon.primary} />
+            </Touchable>
+            {children}
+          </View>
         </View>
       </KeyboardAvoidingView>
     </Modal>

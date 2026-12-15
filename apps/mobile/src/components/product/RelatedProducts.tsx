@@ -10,7 +10,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Text } from '@/components/ui/text';
 import { useRouter } from 'expo-router';
 import { Card } from '@ant-design/react-native';
-import { QuickAddButton } from '@/components/product/QuickAddButton';
+import { QuickAddButton, quickAddCompact } from '@/components/product/QuickAddButton';
+import { HeartButton } from '@/components/ui/heart-button';
 import { PressableScale } from '@/components/ui/pressable';
 import { FadeImage } from '@/components/ui/fade-image';
 import { font, pressScale, shape, typography, useAppTheme } from '@/theme';
@@ -21,6 +22,10 @@ interface RelatedProductsProps {
   currentProductSlug?: string;
   /** The product type to draw related styles from. */
   categorySlug?: string;
+  /** Product ids in the shopper's wishlist, so each heart shows its real state. */
+  savedIds?: Record<string, boolean>;
+  /** Saves or removes a product; without it the cards have no heart. */
+  onToggleSave?: (item: CardProduct) => void;
 }
 
 const LOCAL_ASSETS_MAP: Record<string, any> = {
@@ -57,11 +62,15 @@ export default function RelatedProducts({
   currentProductId,
   currentProductSlug,
   categorySlug,
+  savedIds = {},
+  onToggleSave,
 }: RelatedProductsProps) {
   const router = useRouter();
   const { colors } = useAppTheme();
   const { width } = useWindowDimensions();
-  const cardWidth = Math.min(194, width * 0.46);
+  // Two across with the next one peeking in from the edge, like Home's rails (page max 640).
+  const cardWidth = Math.min(194, (Math.min(width, 640) - 56) / 2);
+  const compactAdd = quickAddCompact(cardWidth, 10);
   const [products, setProducts] = useState<CardProduct[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -99,6 +108,7 @@ export default function RelatedProducts({
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        style={styles.rail}
         contentContainerStyle={styles.scrollContent}
       >
         {products.map((item) => (
@@ -113,7 +123,7 @@ export default function RelatedProducts({
                 <ProductCardImage imageUrl={item.image} />
 
                 {/* Tag / Badge */}
-                {item.tag && (
+                {!!item.tag && (
                   <View style={[styles.tagBadge, { backgroundColor: colors.surface.default }]}>
                     <Text style={[styles.tagText, { color: colors.text.primary }]}>
                       {item.tag.replace('🔥', '').replace(/hot/i, 'Popular').trim()}
@@ -144,7 +154,7 @@ export default function RelatedProducts({
                   <Text style={[styles.sub, { color: colors.text.secondary }]} numberOfLines={1}>
                     {item.subtitle}
                   </Text>
-                  {item.rating && (
+                  {!!item.rating && (
                     <View style={styles.ratingBadge}>
                       <Ionicons name="star" size={11} color={colors.commerce.rating} />
                       <Text style={[styles.ratingVal, { color: colors.text.secondary }]}>
@@ -156,16 +166,26 @@ export default function RelatedProducts({
               </View>
             </PressableScale>
 
+            {/* Same wishlist heart as the Shop and Home cards, over the photo's top-right corner. */}
+            {onToggleSave && (
+              <HeartButton
+                active={!!savedIds[item.id]}
+                onToggle={() => onToggleSave(item)}
+                accessibilityLabel={`${savedIds[item.id] ? 'Remove' : 'Save'} ${item.name} ${savedIds[item.id] ? 'from' : 'to'} wishlist`}
+                style={styles.saveButton}
+              />
+            )}
+
             <View style={styles.cardFooter}>
               <View style={styles.cardPrices}>
-                <Text style={[styles.priceText, { color: colors.text.primary }]}>{item.price}</Text>
-                {item.oldPrice && (
-                  <Text style={[styles.oldPriceText, { color: colors.text.tertiary }]}>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.priceText, { color: colors.text.primary }]}>{item.price}</Text>
+                {!!item.oldPrice && (
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.oldPriceText, { color: colors.text.tertiary }]}>
                     {item.oldPrice}
                   </Text>
                 )}
               </View>
-              <QuickAddButton product={item} />
+              <QuickAddButton product={item} compact={compactAdd} />
             </View>
           </Card>
         ))}
@@ -183,8 +203,12 @@ const styles = StyleSheet.create({
     ...typography.titleLarge,
     marginBottom: 14,
   },
+  // Runs to the screen edge past the product page's 20 pt gutter; the first card lines up with it.
+  rail: {
+    marginHorizontal: -20,
+  },
   scrollContent: {
-    paddingRight: 16,
+    paddingHorizontal: 20,
     gap: 12,
   },
   card: {
@@ -200,6 +224,11 @@ const styles = StyleSheet.create({
   cardImg: {
     width: '100%',
     height: '100%',
+  },
+  saveButton: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
   },
   tagBadge: {
     position: 'absolute',

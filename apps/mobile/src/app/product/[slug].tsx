@@ -8,7 +8,7 @@ import { Text } from '@/components/ui/text';
 import Animated, { ReduceMotion, SlideInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Card, Toast } from '@ant-design/react-native';
 
@@ -26,6 +26,7 @@ import {
   ratingOf,
   swatchColor,
   type BackendProduct,
+  type CardProduct,
   type ColorOption,
   type ProductVariant,
 } from '@/services/products-api';
@@ -132,6 +133,12 @@ export default function ProductDetailScreen() {
     return () => clearTimeout(reset);
   }, [justAdded]);
   const [isLiked, setIsLiked] = useState(false);
+  // Set while the wishlist call is out, so a second tap can't send another.
+  const likePending = useRef(false);
+  // Everything in the wishlist, for the hearts on the "You may also like" cards.
+  const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
+  // Related-card hearts waiting on the server: further taps on them are ignored until it answers.
+  const pendingSaves = useRef(new Set<string>());
 
   const loadProduct = useCallback(async () => {
     if (!slug) return;
@@ -289,22 +296,84 @@ export default function ProductDetailScreen() {
     return true;
   };
 
+  // The heart shows whether this product is already saved, read again whenever the page comes back
+  // into view (it may have been removed in the Wishlist tab). Before, it always opened empty, so a
+  // tap on a saved product removed it.
+  const productId = product?.id;
+  const syncLiked = useCallback(async () => {
+    if (!isAuthenticated || !productId) {
+      setIsLiked(false);
+      if (!isAuthenticated) setSavedIds({});
+      return;
+    }
+    try {
+      const res = await wishlistApi.list();
+      const saved: Record<string, boolean> = {};
+      for (const entry of res.data ?? []) saved[entry.productId] = true;
+      setSavedIds(saved);
+      setIsLiked(!!saved[productId]);
+    } catch {
+      // Keep what's showing.
+    }
+  }, [isAuthenticated, productId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!isAuthLoading) void syncLiked();
+    }, [isAuthLoading, syncLiked]),
+  );
+
   const handleToggleWishlist = async () => {
+    if (isAuthLoading || likePending.current) return;
     if (!isAuthenticated) {
       Toast.info('Please log in to add items to your wishlist', 2);
       router.push('/login');
       return;
     }
     if (!product?.id) return;
+    const wasLiked = isLiked;
+    likePending.current = true;
+    // The heart answers at once and goes back if the server says no.
+    setIsLiked(!wasLiked);
     try {
       const res = await wishlistApi.toggle(product.id);
-      setIsLiked(res.action === 'added');
-      if (res.action === 'added') haptics.success();
-      Toast.success(res.action === 'added' ? 'Added to wishlist' : 'Removed from wishlist', 1.5);
+      const added = res.action === 'added';
+      setIsLiked(added);
+      if (added) haptics.success();
+      Toast.success(added ? 'Added to wishlist' : 'Removed from wishlist', 1.5);
     } catch (e: any) {
       console.warn('Wishlist toggle error:', e);
+      setIsLiked(wasLiked);
       haptics.error();
       Toast.fail('Could not update wishlist', 1.5);
+    } finally {
+      likePending.current = false;
+    }
+  };
+
+  // Hearts on the "You may also like" cards work like the ones in Shop.
+  const toggleRelatedSave = async (item: CardProduct) => {
+    if (isAuthLoading || pendingSaves.current.has(item.id)) return;
+    if (!isAuthenticated) {
+      Toast.info('Please log in to add items to your wishlist', 2);
+      router.push('/login');
+      return;
+    }
+    const wasSaved = !!savedIds[item.id];
+    pendingSaves.current.add(item.id);
+    // The heart answers at once and goes back if the server says no.
+    setSavedIds((current) => ({ ...current, [item.id]: !wasSaved }));
+    try {
+      const res = await wishlistApi.toggle(item.id);
+      const added = res.action === 'added';
+      setSavedIds((current) => ({ ...current, [item.id]: added }));
+      Toast.success(added ? 'Added to wishlist' : 'Removed from wishlist', 1.5);
+    } catch {
+      setSavedIds((current) => ({ ...current, [item.id]: wasSaved }));
+      haptics.error();
+      Toast.fail('Could not update wishlist', 1.5);
+    } finally {
+      pendingSaves.current.delete(item.id);
     }
   };
 
@@ -613,7 +682,13 @@ export default function ProductDetailScreen() {
             <View onLayout={({ nativeEvent }) => { reviewsSectionY.current = nativeEvent.layout.y; }}>
               <ReviewsSection key={product.id || product.slug} productId={product.id || product.slug} />
             </View>
-            <RelatedProducts currentProductId={product.id} currentProductSlug={product.slug} categorySlug={categorySlug} />
+            <RelatedProducts
+              currentProductId={product.id}
+              currentProductSlug={product.slug}
+              categorySlug={categorySlug}
+              savedIds={savedIds}
+              onToggleSave={(item) => void toggleRelatedSave(item)}
+            />
           </>
         )}
       </ScrollView>

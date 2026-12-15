@@ -22,6 +22,7 @@ export function ForgotPasswordModal({ visible, initialEmail, onClose }: ForgotPa
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [sentMessage, setSentMessage] = useState('');
+  const [fieldFocused, setFieldFocused] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
@@ -30,6 +31,7 @@ export function ForgotPasswordModal({ visible, initialEmail, onClose }: ForgotPa
     setError(null);
     setSent(false);
     setSentMessage('');
+    setFieldFocused(false);
   }, [visible, initialEmail]);
 
   const submit = async () => {
@@ -46,6 +48,8 @@ export function ForgotPasswordModal({ visible, initialEmail, onClose }: ForgotPa
     try {
       const response = await authApi.forgotPassword(cleanEmail);
       setSent(true);
+      // The field unmounts without a blur event, so let the dialog settle back to the centre.
+      setFieldFocused(false);
       haptics.success();
       setSentMessage(
         response.message ||
@@ -63,7 +67,7 @@ export function ForgotPasswordModal({ visible, initialEmail, onClose }: ForgotPa
   };
 
   return (
-    <AuthModalShell visible={visible} onClose={onClose}>
+    <AuthModalShell visible={visible} onClose={onClose} fieldFocused={fieldFocused}>
       {sent ? (
         <>
           <View style={[styles.iconWrap, { backgroundColor: colors.status.success.surface }]}>
@@ -105,6 +109,8 @@ export function ForgotPasswordModal({ visible, initialEmail, onClose }: ForgotPa
             textContentType="emailAddress"
             returnKeyType="send"
             onSubmitEditing={submit}
+            onFocus={() => setFieldFocused(true)}
+            onBlur={() => setFieldFocused(false)}
           />
 
           {error ? (

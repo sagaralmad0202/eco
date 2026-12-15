@@ -393,8 +393,9 @@ export default function CheckoutScreen() {
         <Text accessibilityRole="header" numberOfLines={1} style={[styles.headerTitle, { color: colors.text }]}>Checkout</Text>
         <Ionicons name="lock-closed-outline" size={17} color={colors.muted} />
       </View>
+      {/* Keyboard avoidance uses "padding" on Android too: the app draws edge-to-edge there, so the window no longer resizes for the keyboard. */}
       {isBooting ? <CheckoutSkeleton bottomInset={insets.bottom} /> : (
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <ScrollView
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.content, { paddingBottom: 20 }]}

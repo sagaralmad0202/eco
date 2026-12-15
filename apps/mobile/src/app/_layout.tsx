@@ -1,10 +1,12 @@
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import AppTabs from '@/components/app-tabs';
-import { AuthProvider } from '@/context/auth-context';
+import { BiometricLock } from '@/components/auth/BiometricLock';
+import { AuthProvider, useAuth } from '@/context/auth-context';
 import { CartProvider } from '@/context/cart-context';
 import { AppThemeProvider, appFonts, useThemePreference } from '@/theme';
 
@@ -22,20 +24,58 @@ export default function RootLayout() {
         <CartProvider>
           <SplashGate />
           <AnimatedSplashOverlay />
-          <AppTabs />
+          <LockableApp />
         </CartProvider>
       </AuthProvider>
     </AppThemeProvider>
   );
 }
 
-/** Hides the native splash once the saved appearance is known (no light→dark flash). */
+/** How long the splash may wait for the saved-session check before it goes anyway. */
+const SPLASH_MAX_WAIT_MS = 3000;
+
+/**
+ * Hides the native splash once the saved appearance is known (no light→dark flash) and the
+ * fingerprint-login check has run (a saved account never shows before its fingerprint screen).
+ */
 function SplashGate() {
   const { isReady } = useThemePreference();
+  const { lockReady } = useAuth();
+  const [waitedEnough, setWaitedEnough] = useState(false);
 
   useEffect(() => {
-    if (isReady) SplashScreen.hideAsync().catch(() => {});
-  }, [isReady]);
+    const timer = setTimeout(() => setWaitedEnough(true), SPLASH_MAX_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (isReady && (lockReady || waitedEnough)) SplashScreen.hideAsync().catch(() => {});
+  }, [isReady, lockReady, waitedEnough]);
 
   return null;
 }
+
+/**
+ * The app, with the fingerprint screen over it while fingerprint login is waiting. Screen readers
+ * can't reach the screens underneath meanwhile.
+ */
+function LockableApp() {
+  const { locked } = useAuth();
+
+  return (
+    <>
+      <View
+        style={styles.app}
+        importantForAccessibility={locked ? 'no-hide-descendants' : 'auto'}
+        aria-hidden={locked}
+      >
+        <AppTabs />
+      </View>
+      <BiometricLock />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  app: { flex: 1 },
+});

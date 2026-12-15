@@ -2,7 +2,7 @@ import { Toast } from '@ant-design/react-native';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AuthError, AuthField } from '@/components/auth/AuthUI';
@@ -36,7 +36,7 @@ const KEPT = [
 export default function DeleteAccountScreen() {
   const router = useRouter();
   const { colors, isDark } = useAppTheme();
-  const { isAuthenticated, setUser } = useAuth();
+  const { isAuthenticated, setUser, disableBiometric } = useAuth();
   const { refreshCart } = useCart();
 
   const [settings, setSettings] = useState<PrivacySettings | null>(null);
@@ -88,6 +88,8 @@ export default function DeleteAccountScreen() {
       await privacyApi.deleteAccount(needsPassword ? password : undefined);
       // The server has already revoked every session; forget this one locally.
       await authStorage.clear();
+      // The account is gone, so is fingerprint / Face ID sign-in for it.
+      await disableBiometric();
       setUser(null);
       void refreshCart();
       haptics.success();
@@ -108,7 +110,8 @@ export default function DeleteAccountScreen() {
         title="Delete account"
         leading={<IconButton icon="chevron-back" accessibilityLabel="Go back" size="sm" onPress={goBack} />}
       />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
+      {/* "padding" on Android too: the app draws edge-to-edge there, so the window no longer resizes for the keyboard. */}
+      <KeyboardAvoidingView behavior="padding" style={styles.flex}>
         <ScrollView
           style={{ backgroundColor: colors.background.default }}
           contentContainerStyle={styles.scroll}

@@ -1,22 +1,23 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   StyleSheet,
   View,
   Image,
+  Keyboard,
+  Platform,
   ScrollView,
   useWindowDimensions,
-  Platform,
   RefreshControl,
 } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter, useScrollToTop } from 'expo-router';
 import { useStorefrontTheme } from '@/hooks/use-storefront-theme';
 import { useCart } from '@/context/cart-context';
 import { useAuth } from '@/context/auth-context';
-import { QuickAddButton } from '@/components/product/QuickAddButton';
+import { QuickAddButton, quickAddCompact } from '@/components/product/QuickAddButton';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
 import { HeartButton } from '@/components/ui/heart-button';
@@ -29,6 +30,7 @@ import { PressableScale } from '@/components/ui/pressable';
 import { Touchable } from '@/components/ui/touchable';
 import { font, haptics, palette, pressScale, shape, typography, useAppTheme } from '@/theme';
 import { productsApi, type CardProduct, type CategoryNode } from '@/services/products-api';
+import { wishlistApi } from '@/services/wishlist-api';
 import { ColorDot } from '@/components/ui/color-dot';
 import {
   Card as AntCard,
@@ -47,6 +49,44 @@ const SPECIAL_OFFER_POINTS = [
   { id: '02', label: 'Freeship' },
   { id: '03', label: 'Premium magazines' },
 ];
+
+/** Page margin. Horizontal rails run past it to the screen edge. */
+const PAGE_MARGIN = 20;
+/** Space between the two favourites columns. */
+const FAVOURITES_GAP = 16;
+/** Horizontal padding inside product cards. */
+const CARD_PADDING = 12;
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+/** Space kept between the offers email field and the top of the keyboard. */
+const KEYBOARD_GAP = 16;
+
+/** A section's error or empty message (DESIGN.md §7.3): what happened, what to do next, one action. */
+function SectionMessage({
+  icon,
+  title,
+  body,
+  action,
+  onAction,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  title: string;
+  body: string;
+  action?: string;
+  onAction?: () => void;
+}) {
+  const { colors } = useAppTheme();
+  return (
+    <View style={[styles.message, { backgroundColor: colors.surface.default, borderColor: colors.border.default }]}>
+      <Ionicons name={icon} size={28} color={colors.icon.tertiary} />
+      <Text style={[styles.messageTitle, { color: colors.text.primary }]}>{title}</Text>
+      <Text style={[styles.messageBody, { color: colors.text.secondary }]}>{body}</Text>
+      {action && onAction ? (
+        <Button title={action} variant="outline" size="md" onPress={onAction} style={styles.messageAction} />
+      ) : null}
+    </View>
+  );
+}
 
 /** Product photo; a quiet garment icon stands in while there is none or it fails. */
 function ProductImage({ imageUrl, style }: { imageUrl?: string; style?: any }) {
@@ -144,10 +184,16 @@ function ProductTag({ tag }: { tag: string }) {
 
 export default function HomeScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const contentWidth = Math.min(windowWidth, 720);
-  const arrivalCardWidth = Math.min(194, (contentWidth - 52) / 2);
+  // Two new arrivals across (as wide as a favourites card), with the next one peeking in from the
+  // screen edge so the rail reads as scrollable.
+  const arrivalCardWidth = Math.min(194, (contentWidth - 56) / 2);
+  const favouriteCellWidth = (contentWidth - PAGE_MARGIN * 2 - FAVOURITES_GAP) / 2;
+  // Cards too narrow for the price and the "+ Add" pill side by side (iPhone SE and mini, 360 dp
+  // Android phones) get the round "+" instead, so prices never wrap.
+  const compactArrivals = quickAddCompact(arrivalCardWidth, CARD_PADDING);
+  const compactFavourites = quickAddCompact(favouriteCellWidth, CARD_PADDING);
   const { colors, elevation, isDark } = useAppTheme();
   const isLight = !isDark;
   // Ant Design tokens come from the design system (see src/theme/antd.ts).
@@ -161,19 +207,27 @@ export default function HomeScreen() {
   const { cartCount } = useCart();
   const { user, isAuthenticated, isLoading: isAuthLoading, logout } = useAuth();
 
-  const safeTop = insets.top > 0 ? insets.top : (Platform.OS === 'ios' ? 54 : 24);
-
   // Department slug for "Find your favourites"; 'all' for everything.
   const [activeCategory, setActiveCategory] = useState('all');
   const [email, setEmail] = useState('');
   const [emailFocused, setEmailFocused] = useState(false);
-  const [likedItems, setLikedItems] = useState<Record<string, boolean>>({ '1': true });
+  // Home search: what's typed here opens in Shop.
+  const [query, setQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  // Product ids in the shopper's wishlist, so every heart shows its real state.
+  const [likedItems, setLikedItems] = useState<Record<string, boolean>>({});
+  // Hearts waiting on the server: further taps on them are ignored until it answers.
+  const pendingLikes = useRef(new Set<string>());
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   const [newArrivals, setNewArrivals] = useState<CardProduct[]>([]);
   const [favorites, setFavorites] = useState<CardProduct[]>([]);
   const [departments, setDepartments] = useState<CategoryNode[]>([]);
   const [favoritesLoading, setFavoritesLoading] = useState(false);
+  const [favoritesError, setFavoritesError] = useState(false);
+  const [favoritesAttempt, setFavoritesAttempt] = useState(0);
+  const [arrivalsError, setArrivalsError] = useState(false);
   // Product rows show skeletons from the first frame until the catalogue answers.
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -186,13 +240,18 @@ export default function HomeScreen() {
         .then((res) => (res.items.length ? res.items : productsApi.listNewest(10))),
       productsApi.listCategoryTree(),
     ]);
-    if (newestRes.status === 'fulfilled') setNewArrivals(newestRes.value);
+    if (newestRes.status === 'fulfilled') {
+      setNewArrivals(newestRes.value);
+      setArrivalsError(false);
+    } else {
+      setArrivalsError(true);
+    }
     if (treeRes.status === 'fulfilled') setDepartments(treeRes.value);
   }, []);
 
   const loadFavorites = useCallback(async (slug: string) => {
     const res = await productsApi.list({ category: slug === 'all' ? undefined : slug, sort: 'newest', limit: 8 });
-    setFavorites(res.items);
+    return res.items;
   }, []);
 
   useEffect(() => {
@@ -201,32 +260,145 @@ export default function HomeScreen() {
     return () => { mounted = false; };
   }, [loadHome]);
 
-  // The favourites grid asks the server for the chosen department.
+  // The favourites grid asks the server for the chosen department. Only the latest answer is
+  // shown, so tapping through the chips quickly can't leave another department's products up.
   useEffect(() => {
     let current = true;
     setFavoritesLoading(true);
+    setFavoritesError(false);
     loadFavorites(activeCategory)
-      .catch((err) => console.warn('Failed to load favourites:', err))
+      .then((items) => { if (current) setFavorites(items); })
+      .catch((err) => {
+        console.warn('Failed to load favourites:', err);
+        if (current) setFavoritesError(true);
+      })
       .finally(() => { if (current) setFavoritesLoading(false); });
     return () => { current = false; };
-  }, [activeCategory, loadFavorites]);
+  }, [activeCategory, loadFavorites, favoritesAttempt]);
+
+  // Hearts show what's really in the wishlist, read again whenever Home comes back into view
+  // (it may have changed on a product page or in the Wishlist tab).
+  const loadWishlist = useCallback(async () => {
+    if (!isAuthenticated) {
+      setLikedItems({});
+      return;
+    }
+    try {
+      const res = await wishlistApi.list();
+      const saved: Record<string, boolean> = {};
+      for (const entry of res.data ?? []) saved[entry.productId] = true;
+      setLikedItems(saved);
+    } catch {
+      // Keep what's showing; the next visit asks again.
+    }
+  }, [isAuthenticated]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!isAuthLoading) void loadWishlist();
+    }, [isAuthLoading, loadWishlist]),
+  );
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
-    await Promise.allSettled([loadHome(), loadFavorites(activeCategory)]);
+    const [, favouritesRes] = await Promise.allSettled([loadHome(), loadFavorites(activeCategory), loadWishlist()]);
+    if (favouritesRes.status === 'fulfilled') {
+      setFavorites(favouritesRes.value);
+      setFavoritesError(false);
+    }
     setIsRefreshing(false);
+  };
+
+  const retryArrivals = async () => {
+    setIsLoading(true);
+    await loadHome();
+    setIsLoading(false);
+  };
+
+  // Either "Try again" reloads every section that failed, so one tap brings the page back.
+  const retryFailed = () => {
+    if (arrivalsError) void retryArrivals();
+    if (favoritesError) setFavoritesAttempt((attempt) => attempt + 1);
   };
 
   const displayedFavorites = favorites;
   const favouriteChips = [{ id: 'all', name: 'All', slug: 'all' }, ...departments];
 
-  const toggleLike = (id: string) => {
-    setLikedItems(prev => {
-      const isNowLiked = !prev[id];
-      Toast.info(isNowLiked ? 'Saved to wishlist' : 'Removed from wishlist', 1.2);
-      return { ...prev, [id]: isNowLiked };
-    });
+  const toggleLike = async (product: CardProduct) => {
+    if (isAuthLoading || pendingLikes.current.has(product.id)) return;
+    if (!isAuthenticated) {
+      Toast.info('Please log in to add items to your wishlist', 2);
+      router.push('/login');
+      return;
+    }
+    const wasLiked = !!likedItems[product.id];
+    pendingLikes.current.add(product.id);
+    // The heart answers at once and goes back if the server says no.
+    setLikedItems((prev) => ({ ...prev, [product.id]: !wasLiked }));
+    try {
+      const res = await wishlistApi.toggle(product.id);
+      const added = res.action === 'added';
+      setLikedItems((prev) => ({ ...prev, [product.id]: added }));
+      Toast.success(added ? 'Added to wishlist' : 'Removed from wishlist', 1.5);
+    } catch {
+      setLikedItems((prev) => ({ ...prev, [product.id]: wasLiked }));
+      haptics.error();
+      Toast.fail('Could not update wishlist', 1.5);
+    } finally {
+      pendingLikes.current.delete(product.id);
+    }
   };
+
+  // Search on the keyboard opens Shop with the matches from every department. `searchAt` makes
+  // Shop apply it even when it's the same words as last time (after they cleared it there).
+  const runSearch = () => {
+    const term = query.trim();
+    if (!term) return;
+    Keyboard.dismiss();
+    haptics.selection();
+    router.push({ pathname: '/shop', params: { search: term, category: 'all', searchAt: String(Date.now()) } });
+    setQuery('');
+  };
+
+  // Offers email: checked before it's accepted; Send on the keyboard submits too.
+  const subscribe = () => {
+    const value = email.trim();
+    if (!value || !EMAIL_PATTERN.test(value)) {
+      haptics.warning();
+      setEmailError(value ? 'Enter a valid email address, like name@example.com.' : 'Enter your email address.');
+      return;
+    }
+    Keyboard.dismiss();
+    setEmail('');
+    setEmailError(null);
+    haptics.success();
+    Toast.success('Subscribed to special offers!', 2);
+  };
+
+  // Tapping the Home tab while on Home scrolls back to the top.
+  const scrollRef = useRef<ScrollView>(null);
+  useScrollToTop(scrollRef);
+  const scrollY = useRef(0);
+  const emailBlockRef = useRef<View>(null);
+  const emailFocusedRef = useRef(false);
+
+  // When the keyboard opens for the offers email, lift the field to just above it: on every
+  // phone size, and on edge-to-edge Android where the window doesn't resize for the keyboard.
+  useEffect(() => {
+    const event = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const subscription = Keyboard.addListener(event, (e) => {
+      if (!emailFocusedRef.current) return;
+      const keyboardTop = e.endCoordinates.screenY;
+      emailBlockRef.current?.measureInWindow((_x, y, _width, height) => {
+        const overlap = y + height + KEYBOARD_GAP - keyboardTop;
+        if (overlap > 0) scrollRef.current?.scrollTo({ y: scrollY.current + overlap, animated: true });
+      });
+    });
+    return () => subscription.remove();
+  }, []);
+
+  const showArrivals = isLoading || arrivalsError || newArrivals.length > 0;
+  const activeDepartment = favouriteChips.find((chip) => chip.slug === activeCategory);
 
   return (
     <SafeAreaView
@@ -289,10 +461,14 @@ export default function HomeScreen() {
       </View>
 
       <ScrollView
+        ref={scrollRef}
         style={{ flex: 1, backgroundColor: colors.background.default }}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y; }}
+        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
@@ -303,6 +479,43 @@ export default function HomeScreen() {
           />
         }
       >
+
+        {/* ─── Search (same field as Shop's) ───────────────── */}
+        <View style={styles.searchArea}>
+          <View
+            style={[
+              styles.searchFrame,
+              {
+                borderColor: searchFocused ? colors.border.focus : colors.border.control,
+                backgroundColor: colors.surface.default,
+              },
+            ]}
+          >
+            <AntInputItem
+              last
+              clear
+              labelNumber={1.4}
+              accessibilityLabel="Search clothing"
+              placeholder="Search clothing"
+              placeholderTextColor={colors.text.tertiary}
+              value={query}
+              onChange={setQuery}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+              enablesReturnKeyAutomatically
+              onSubmitEditing={runSearch}
+              styles={{
+                container: styles.searchInputContainer,
+                input: { color: colors.text.primary, fontSize: typography.bodyLarge.fontSize },
+              }}
+            >
+              <Ionicons name="search-outline" size={20} color={colors.icon.secondary} />
+            </AntInputItem>
+          </View>
+        </View>
 
         {/* ─── Hero Banner ─────────────────────────────────── */}
         <FadeInSection delay={0}>
@@ -368,6 +581,7 @@ export default function HomeScreen() {
         </FadeInSection>
 
         {/* ─── New Arrivals ────────────────────────────────── */}
+        {showArrivals ? (
         <FadeInSection delay={200} style={styles.section}>
           <View style={styles.sectionHeaderRow}>
             <View>
@@ -376,7 +590,22 @@ export default function HomeScreen() {
             <SeeAllLink onPress={() => router.push({ pathname: '/shop', params: { collection: 'new-arrivals' } })} />
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll} scrollEnabled={!isLoading}>
+          {!isLoading && arrivalsError && newArrivals.length === 0 ? (
+            <SectionMessage
+              icon="cloud-offline-outline"
+              title="Couldn’t load new arrivals"
+              body="Check your connection and try again."
+              action="Try again"
+              onAction={retryFailed}
+            />
+          ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.railBleed}
+            contentContainerStyle={styles.railContent}
+            scrollEnabled={!isLoading}
+          >
             {isLoading ? (
               <Skeleton label="Loading new arrivals" style={styles.skeletonRow}>
                 {[0, 1, 2].map((key) => (
@@ -408,16 +637,18 @@ export default function HomeScreen() {
                   </PressableScale>
                   <View style={styles.miniCardFooter}>
                     <View style={styles.miniCardPrices}>
-                      <Text style={[styles.miniCardPrice, { color: colors.text.primary }]}>{item.price}</Text>
-                      {item.oldPrice && <Text style={[styles.miniCardOldPrice, { color: colors.text.tertiary }]}>{item.oldPrice}</Text>}
+                      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.miniCardPrice, { color: colors.text.primary }]}>{item.price}</Text>
+                      {item.oldPrice && <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.miniCardOldPrice, { color: colors.text.tertiary }]}>{item.oldPrice}</Text>}
                     </View>
-                    <QuickAddButton product={item} />
+                    <QuickAddButton product={item} compact={compactArrivals} />
                   </View>
                 </AntCardBody>
               </AntCard>
             ))}
           </ScrollView>
+          )}
         </FadeInSection>
+        ) : null}
 
         {/* ─── Special Offer ───────────────────────────────── */}
         <FadeInSection delay={300}>
@@ -437,39 +668,67 @@ export default function HomeScreen() {
                 ))}
               </View>
 
-              <View style={styles.specialInputRow}>
-                <View style={[styles.specialInput, { backgroundColor: colors.surface.default, borderColor: emailFocused ? colors.border.focus : colors.border.control }]}>
-                  <AntInputItem
-                    last
-                    clear
-                    accessibilityLabel="Your email address"
-                    styles={{ container: styles.specialInputContainer, input: { ...typography.body, color: colors.text.primary } }}
-                    placeholder="Your email address"
-                    placeholderTextColor={colors.text.tertiary}
-                    value={email}
-                    onChange={setEmail}
-                    onFocus={() => setEmailFocused(true)}
-                    onBlur={() => setEmailFocused(false)}
-                    type="email-address"
-                    autoCapitalize="none"
+              {/* Measured when the keyboard opens, so the field (and its error) stay above it. */}
+              <View ref={emailBlockRef} collapsable={false}>
+                <View style={styles.specialInputRow}>
+                  <View
+                    style={[
+                      styles.specialInput,
+                      {
+                        backgroundColor: colors.surface.default,
+                        borderColor: emailError
+                          ? colors.status.danger.border
+                          : emailFocused
+                            ? colors.border.focus
+                            : colors.border.control,
+                      },
+                    ]}
+                  >
+                    <AntInputItem
+                      last
+                      clear
+                      accessibilityLabel="Your email address"
+                      styles={{ container: styles.specialInputContainer, input: { ...typography.body, color: colors.text.primary } }}
+                      placeholder="Your email address"
+                      placeholderTextColor={colors.text.tertiary}
+                      value={email}
+                      onChange={(value) => {
+                        setEmail(value);
+                        if (emailError) setEmailError(null);
+                      }}
+                      onFocus={() => {
+                        emailFocusedRef.current = true;
+                        setEmailFocused(true);
+                      }}
+                      onBlur={() => {
+                        emailFocusedRef.current = false;
+                        setEmailFocused(false);
+                      }}
+                      type="email-address"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      autoComplete="email"
+                      textContentType="emailAddress"
+                      returnKeyType="send"
+                      onSubmitEditing={subscribe}
+                    />
+                  </View>
+                  <IconButton
+                    icon="arrow-forward"
+                    accessibilityLabel="Subscribe to special offers"
+                    variant="primary"
+                    size="lg"
+                    onPress={subscribe}
                   />
                 </View>
-                <IconButton
-                  icon="arrow-forward"
-                  accessibilityLabel="Subscribe to special offers"
-                  variant="primary"
-                  size="lg"
-                  onPress={() => {
-                    if (!email.trim()) {
-                      haptics.warning();
-                      Toast.info('Please enter your email', 1.5);
-                      return;
-                    }
-                    setEmail('');
-                    haptics.success();
-                    Toast.success('Subscribed to special offers!', 2);
-                  }}
-                />
+                {emailError ? (
+                  <Text
+                    style={[styles.specialError, { color: colors.status.danger.text }]}
+                    accessibilityLiveRegion="polite"
+                  >
+                    {emailError}
+                  </Text>
+                ) : null}
               </View>
             </View>
           </View>
@@ -480,7 +739,7 @@ export default function HomeScreen() {
           <View style={[styles.sectionHeaderRow, styles.favouritesHeader]}>
             <View style={styles.favouritesHeadingCopy}>
               <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.text.primary }]}>Find your favourites</Text>
-              <Text style={[styles.sectionSub, styles.favouritesSubtitle, { color: colors.text.secondary }]}>Recommended for you</Text>
+              <Text style={[styles.sectionSub, { color: colors.text.secondary }]}>Recommended for you</Text>
             </View>
             <SeeAllLink onPress={() => router.push({ pathname: '/shop', params: { category: activeCategory } })} />
           </View>
@@ -490,7 +749,7 @@ export default function HomeScreen() {
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.categoryScroll}
-            style={styles.favouritesFilters}
+            style={[styles.railBleed, styles.favouritesFilters]}
           >
             {favouriteChips.map((cat) => (
               <Chip
@@ -498,21 +757,42 @@ export default function HomeScreen() {
                 label={cat.name}
                 selected={activeCategory === cat.slug}
                 onPress={() => setActiveCategory(cat.slug)}
-                style={styles.catChip}
               />
             ))}
           </ScrollView>
 
           {isLoading || (favoritesLoading && favorites.length === 0) ? (
             <Skeleton label="Loading recommendations">
-              <TwoColumnGrid columnGap={16} rowGap={24}>
+              <TwoColumnGrid columnGap={FAVOURITES_GAP} rowGap={24}>
                 {[0, 1, 2, 3].map((key) => (
                   <ProductCardSkeleton key={key} width="auto" cardRadius={ui.radius_md} style={styles.gridCell} />
                 ))}
               </TwoColumnGrid>
             </Skeleton>
+          ) : favoritesError && favorites.length === 0 ? (
+            <SectionMessage
+              icon="cloud-offline-outline"
+              title="Couldn’t load recommendations"
+              body="Check your connection and try again."
+              action="Try again"
+              onAction={retryFailed}
+            />
+          ) : favorites.length === 0 ? (
+            <SectionMessage
+              icon="shirt-outline"
+              title="Nothing here yet"
+              body={
+                activeCategory === 'all'
+                  ? 'New styles are on their way. Check back soon.'
+                  : `There’s nothing in ${activeDepartment?.name ?? 'this department'} yet.`
+              }
+              action={activeCategory === 'all' ? undefined : 'Show all products'}
+              onAction={activeCategory === 'all' ? undefined : () => setActiveCategory('all')}
+            />
           ) : (
-          <TwoColumnGrid columnGap={16} rowGap={24}>
+          // The current products stay, dimmed, while another department loads.
+          <View style={favoritesLoading ? styles.dimmed : undefined} accessibilityState={{ busy: favoritesLoading }}>
+          <TwoColumnGrid columnGap={FAVOURITES_GAP} rowGap={24}>
             {displayedFavorites.map((item) => (
               <AntCard key={item.id} style={[styles.gridCell, styles.favCard, { borderRadius: ui.radius_md, borderColor: colors.border.default, backgroundColor: colors.surface.default }]}>
                 <AntCardBody style={styles.productCardBody}>
@@ -526,7 +806,7 @@ export default function HomeScreen() {
                       {item.tag && <ProductTag tag={item.tag} />}
                       <HeartButton
                         active={!!likedItems[item.id]}
-                        onToggle={() => toggleLike(item.id)}
+                        onToggle={() => void toggleLike(item)}
                         accessibilityLabel={`${likedItems[item.id] ? 'Remove' : 'Save'} ${item.name} ${likedItems[item.id] ? 'from' : 'to'} wishlist`}
                         style={styles.heartBtn}
                       />
@@ -550,19 +830,20 @@ export default function HomeScreen() {
                   </PressableScale>
                   <View style={styles.favCardFooter}>
                     <View style={styles.favCardPrices}>
-                      <Text style={[styles.favPriceText, { color: colors.text.primary }]}>{item.price}</Text>
+                      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.favPriceText, { color: colors.text.primary }]}>{item.price}</Text>
                       {item.oldPrice && (
-                        <Text style={[styles.favOldPriceText, { color: colors.text.tertiary }]}>
+                        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.favOldPriceText, { color: colors.text.tertiary }]}>
                           {item.oldPrice}
                         </Text>
                       )}
                     </View>
-                    <QuickAddButton product={item} />
+                    <QuickAddButton product={item} compact={compactFavourites} />
                   </View>
                 </AntCardBody>
               </AntCard>
             ))}
           </TwoColumnGrid>
+          </View>
           )}
         </FadeInSection>
 
@@ -651,8 +932,26 @@ const styles = StyleSheet.create({
   },
 
   // ─── Hero Banner ───────────────────────────────────
+  // Same frame and field as Shop's search; the hero's 16 top margin is the gap below it.
+  searchArea: {
+    paddingHorizontal: PAGE_MARGIN,
+    paddingTop: 16,
+  },
+  searchFrame: {
+    minHeight: 52,
+    borderWidth: 1,
+    borderRadius: shape.input,
+    overflow: 'hidden',
+  },
+  searchInputContainer: {
+    height: 52,
+    borderBottomWidth: 0,
+    marginLeft: 0,
+    paddingLeft: 16,
+    paddingRight: 16,
+  },
   heroBanner: {
-    marginHorizontal: 20,
+    marginHorizontal: PAGE_MARGIN,
     marginTop: 16,
     borderRadius: 22,
     overflow: 'hidden',
@@ -695,9 +994,10 @@ const styles = StyleSheet.create({
   },
 
   // ─── Sections ──────────────────────────────────────
+  // One rhythm between sections: 32 pt.
   section: {
-    marginTop: 30,
-    paddingHorizontal: 20,
+    marginTop: 32,
+    paddingHorizontal: PAGE_MARGIN,
   },
   sectionHeader: {
     marginBottom: 16,
@@ -792,12 +1092,16 @@ const styles = StyleSheet.create({
   },
 
   // ─── New Arrivals Cards ────────────────────────────
-  horizontalScroll: {
-    paddingRight: 4,
+  // Horizontal rails run to the screen edge; the first item still lines up with the page margin.
+  railBleed: {
+    marginHorizontal: -PAGE_MARGIN,
+  },
+  railContent: {
+    paddingHorizontal: PAGE_MARGIN,
     paddingBottom: 2,
+    gap: 12,
   },
   miniCard: {
-    marginRight: 12,
     overflow: 'hidden',
     borderWidth: 1,
     paddingBottom: 0,
@@ -818,7 +1122,7 @@ const styles = StyleSheet.create({
     resizeMode: 'cover',
   },
   miniCardBody: {
-    paddingHorizontal: 12,
+    paddingHorizontal: CARD_PADDING,
     paddingTop: 14,
   },
   colorSwatches: {
@@ -843,7 +1147,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: CARD_PADDING,
     paddingVertical: 8,
   },
   miniCardPrices: {
@@ -878,8 +1182,8 @@ const styles = StyleSheet.create({
 
   // ─── Special Offer ─────────────────────────────────
   specialContainer: {
-    marginHorizontal: 20,
-    marginTop: 30,
+    marginHorizontal: PAGE_MARGIN,
+    marginTop: 32,
     borderRadius: 22,
     borderWidth: 1,
     overflow: 'hidden',
@@ -941,30 +1245,25 @@ const styles = StyleSheet.create({
   categoryScroll: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingRight: 20,
+    paddingHorizontal: PAGE_MARGIN,
     paddingVertical: 4,
-  },
-  catChip: {
-    marginRight: 8,
+    gap: 8,
   },
 
   // ─── Favourites Grid ───────────────────────────────
   favouritesSection: {
-    marginTop: 40,
+    marginTop: 32,
   },
   favouritesHeader: {
-    marginBottom: 24,
+    marginBottom: 16,
   },
   favouritesHeadingCopy: {
     flex: 1,
     minWidth: 0,
     paddingRight: 12,
   },
-  favouritesSubtitle: {
-    marginTop: 6,
-  },
   favouritesFilters: {
-    marginBottom: 24,
+    marginBottom: 20,
   },
   favCard: {
     overflow: 'hidden',
@@ -988,7 +1287,7 @@ const styles = StyleSheet.create({
     right: 8,
   },
   favCardBody: {
-    paddingHorizontal: 12,
+    paddingHorizontal: CARD_PADDING,
     paddingTop: 12,
     paddingBottom: 4,
   },
@@ -1013,7 +1312,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: CARD_PADDING,
     paddingBottom: 10,
     gap: 8,
   },
@@ -1036,6 +1335,36 @@ const styles = StyleSheet.create({
   },
   ratingText: {
     ...typography.labelSmall,
+  },
+
+  // ─── Section messages (error / empty) ──────────────
+  message: {
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: shape.tile,
+    paddingVertical: 28,
+    paddingHorizontal: 20,
+  },
+  messageTitle: {
+    ...typography.titleSmall,
+    marginTop: 10,
+    textAlign: 'center',
+  },
+  messageBody: {
+    ...typography.bodySmall,
+    marginTop: 4,
+    textAlign: 'center',
+    maxWidth: 280,
+  },
+  messageAction: {
+    marginTop: 16,
+  },
+  dimmed: {
+    opacity: 0.55,
+  },
+  specialError: {
+    ...typography.caption,
+    marginTop: 8,
   },
 
   // ─── FULL SCREEN NAVIGATION MODAL ──────────────────

@@ -27,7 +27,23 @@ const isAvailable = (variant: ProductVariant) =>
 
 const priceLabel = (variant: ProductVariant) => formatInr(variant.price);
 
-export function QuickAddButton({ product }: { product: CardProduct }) {
+/** Narrowest card footer that fits a price up to "₹9,999.00" beside the "+ Add" pill. */
+export const PILL_MIN_FOOTER_WIDTH = 141;
+
+/**
+ * Whether a product card this wide should use the round "+": its footer (the card less its
+ * horizontal padding and 1 pt borders) is too narrow for the price and the pill side by side.
+ * True for 2-up cards on iPhone SE / mini and 360 dp Android phones.
+ */
+export function quickAddCompact(cardWidth: number, horizontalPadding = 12) {
+  return cardWidth - (horizontalPadding + 1) * 2 < PILL_MIN_FOOTER_WIDTH;
+}
+
+/**
+ * `compact`: a round "+" (✓ once added) instead of the "+ Add" pill, for product cards too narrow
+ * to fit the price and the pill side by side. Same action, label and 44 pt touch target.
+ */
+export function QuickAddButton({ product, compact = false }: { product: CardProduct; compact?: boolean }) {
   const router = useRouter();
   const { colors, elevation } = useAppTheme();
   const insets = useSafeAreaInsets();
@@ -161,11 +177,13 @@ export function QuickAddButton({ product }: { product: CardProduct }) {
 
   return (
     <>
-      <Animated.View style={[styles.buttonWrap, { transform: [{ scale: pressScale }] }]}>
+      <Animated.View style={[compact ? styles.buttonWrapCompact : styles.buttonWrap, { transform: [{ scale: pressScale }] }]}>
         <Touchable
           onPress={openQuickAdd}
           onPressIn={() => setPressed(true)}
           onPressOut={() => setPressed(false)}
+          // The round button is 32 pt; its touch area still reaches 44 pt.
+          hitSlop={compact ? 6 : undefined}
           disabled={disabled}
           activeOpacity={0.9}
           scaleTo={1}
@@ -178,10 +196,23 @@ export function QuickAddButton({ product }: { product: CardProduct }) {
                 : `Add ${product.name} to cart`
           }
           accessibilityState={{ disabled, busy: isBusy }}
-          style={[styles.button, elevation.sm, { backgroundColor: colors.action.primary, opacity: !inStock ? 0.4 : 1 }]}
+          style={[
+            compact && inStock ? styles.buttonCompact : styles.button,
+            elevation.sm,
+            { backgroundColor: colors.action.primary, opacity: !inStock ? 0.4 : 1 },
+          ]}
         >
           {isBusy ? (
             <ActivityIndicator size="small" color={colors.action.onPrimary} />
+          ) : compact && inStock ? (
+            <Ionicons
+              name={isAdded ? 'checkmark' : 'add'}
+              size={18}
+              color={colors.action.onPrimary}
+              accessible={false}
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+            />
           ) : (
             <>
               {inStock && (
@@ -266,6 +297,15 @@ export function QuickAddButton({ product }: { product: CardProduct }) {
 
 const styles = StyleSheet.create({
   buttonWrap: { minWidth: 64, height: 44, justifyContent: 'center' },
+  // Only the circle's width in the layout, so narrow cards keep room for the price.
+  buttonWrapCompact: { minWidth: 32, height: 44, justifyContent: 'center' },
+  buttonCompact: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   button: {
     minWidth: 64,
     height: 32,

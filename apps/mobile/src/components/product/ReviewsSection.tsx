@@ -1,11 +1,15 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   StyleSheet,
   View,
   Modal,
   Image,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, TextInput } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
 import { Ionicons } from '@expo/vector-icons';
@@ -113,6 +117,17 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
 
   // Modals state
   const [writeModalOpen, setWriteModalOpen] = useState(false);
+  // Review form and the keyboard: iOS lifts the sheet with the keyboard. Android doesn't report the
+  // keyboard inside a modal, so while a field is focused the sheet moves to the top half of the
+  // screen instead (as the login screen's dialogs do). The form scrolls inside the sheet either way.
+  const insets = useSafeAreaInsets();
+  const [reviewFieldFocused, setReviewFieldFocused] = useState(false);
+  const liftReviewForm = Platform.OS === 'android' && reviewFieldFocused;
+  const reviewFormScroll = useRef<ScrollView>(null);
+  const focusReviewField = (revealEnd = false) => {
+    setReviewFieldFocused(true);
+    if (revealEnd) setTimeout(() => reviewFormScroll.current?.scrollToEnd({ animated: true }), 250);
+  };
   const [editingReview, setEditingReview] = useState<ReviewItem | null>(null);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -459,8 +474,28 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
 
       {/* Write / Edit Modal */}
       <Modal visible={writeModalOpen} transparent animationType="slide" onRequestClose={() => setWriteModalOpen(false)}>
-        <View style={[styles.modalBackdrop, { backgroundColor: colors.overlay.scrim }]}>
-          <View style={[styles.modalBox, elevation.xl, { backgroundColor: colors.surface.raised }]}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={[
+            styles.modalBackdrop,
+            { backgroundColor: colors.overlay.scrim },
+            liftReviewForm && { justifyContent: 'flex-start', paddingTop: insets.top + 12 },
+          ]}
+        >
+          <View
+            style={[
+              styles.modalBox,
+              elevation.xl,
+              { backgroundColor: colors.surface.raised, paddingBottom: Math.max(24, insets.bottom + 12) },
+              liftReviewForm && styles.modalBoxLifted,
+            ]}
+          >
+          <ScrollView
+            ref={reviewFormScroll}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+          >
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.text.primary }]}>
                 {editingReview ? 'Edit Your Review' : 'Write a Review'}
@@ -496,6 +531,8 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
               placeholderTextColor={colors.text.tertiary}
               value={titleInput}
               onChangeText={setTitleInput}
+              onFocus={() => focusReviewField()}
+              onBlur={() => setReviewFieldFocused(false)}
               maxLength={150}
             />
 
@@ -520,6 +557,8 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
               numberOfLines={4}
               value={commentInput}
               onChangeText={setCommentInput}
+              onFocus={() => focusReviewField(true)}
+              onBlur={() => setReviewFieldFocused(false)}
               maxLength={2000}
             />
 
@@ -545,8 +584,9 @@ export default function ReviewsSection({ productId, onSummaryUpdate }: ReviewsSe
                 )}
               </Touchable>
             </View>
+          </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Delete Confirmation Modal */}
@@ -813,6 +853,13 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     padding: 24,
     maxHeight: '90%',
+  },
+  // Android, while typing: a card in the top half, clear of the keyboard; its form scrolls.
+  modalBoxLifted: {
+    borderRadius: 28,
+    marginHorizontal: 12,
+    maxHeight: '45%',
+    paddingBottom: 16,
   },
   modalHeader: {
     flexDirection: 'row',

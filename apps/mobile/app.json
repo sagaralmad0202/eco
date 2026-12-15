@@ -46,6 +46,12 @@
       "expo-image",
       "expo-status-bar",
       "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow eco to use Face ID to sign you in."
+        }
+      ],
       "expo-web-browser",
       [
         "react-native-nitro-google-signin",

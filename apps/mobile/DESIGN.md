@@ -145,15 +145,41 @@ All spacing comes from the 4-pt scale (`spacing`). There are two kinds of page:
 | Secondary button → footer link | 28 | `spacing['2xl'] + spacing.xs` |
 | Last element → bottom safe area | 24 | `spacing['2xl']` |
 
+**Fitting every phone.** A task screen should fit on one screen without scrolling wherever it can.
+`login.tsx` measures the space under the top bar (after the status bar, notch or Dynamic Island,
+home indicator or Android navigation bar) and the height of its content (which grows with the
+user's text size), then picks, in order:
+
+1. the rhythm above, with the illustration sized to the room left (100–184 high);
+2. a compact rhythm with the illustration: 20 between groups, 16 between fields, 8 to the inline
+   link, 16 divider → secondary button, 8 to the privacy note, 8 / 16 above and below the content;
+3. no illustration, in the rhythm above if it fits, otherwise the compact one, otherwise a tight
+   one: 12 between groups and fields, 4 to the inline link, 12 divider → secondary button, 8 to the
+   privacy note, 4 / 8 above and below the content (the smallest Android phones).
+
+If even that doesn't fit (very small phones, the largest text sizes) the screen scrolls. Don't gate
+layout on a fixed window height: on edge-to-edge Android the window height includes the system bars.
+Use the usable height (window minus the safe-area insets) instead.
+
+`signup.tsx` fits on one screen the same way. It tries its roomy and compact layouts with the
+illustration, then without it, then pulls in the spacing, then a smaller title, then drops the
+subtitle, and on the smallest phones uses 44 pt fields and buttons (still the minimum touch target).
+Leftover space is split above and below. Only the smallest Android phones and the largest text sizes
+still scroll. Being 18 or older is confirmed by signing up (see the note under the Google button),
+not by a separate checkbox.
+
 **Rules**
 
 - Space inside a group is smaller than space between groups (8 < 20 < 28), so related things read as
   one unit. Never use one gap for everything.
 - Touch targets are at least 44 pt (`layout.minTouchTarget`). Give small text links `hitSlop` 10–12.
-- Keyboard: wrap the screen in `KeyboardAvoidingView` (`behavior="padding"` on iOS) and a `ScrollView`
-  with `keyboardShouldPersistTaps="handled"` and `keyboardDismissMode="interactive"`. While the
-  keyboard is up, hide decorative content and secondary actions so the field and the primary button
-  stay visible.
+- Keyboard: wrap the screen in `KeyboardAvoidingView` with `behavior="padding"` on **both** platforms
+  (the app draws edge-to-edge on Android, so the window no longer resizes for the keyboard there),
+  and a `ScrollView` with `keyboardShouldPersistTaps="handled"` and `keyboardDismissMode`
+  `"interactive"` on iOS, `"on-drag"` on Android. While the keyboard is up, hide decorative content
+  and secondary actions so the field and the primary button stay visible.
+- Dialogs with a text field (`AuthModalShell`) move to the top of the screen on Android while the
+  field has focus; Android dialogs are edge-to-edge too, so a centred dialog would sit under the keyboard.
 - Full-screen task screens use `SafeAreaView` from `react-native-safe-area-context` with the top and
   bottom edges.
 
@@ -376,6 +402,38 @@ Modal.alert('Remove from bag?', 'You can add it again later.', [
   heading (Sign out) gets a hairline above it instead. Never leave a gap between groups unlabelled.
 - **Secondary text in rows and cards** (variant, date, status line) is `bodySmall` 13, not `caption` 12;
   keep `caption` for helper text and timestamps that aren't meant to be read closely.
+- **Product cards (grid and rails)** on Home, Shop and the product page's "You may also like": the
+  price and its MRP stay on one line (`numberOfLines={1}`, `adjustsFontSizeToFit`, never wrapped).
+  `quickAddCompact(cardWidth, padding)` (in `QuickAddButton.tsx`) decides when the footer is narrower
+  than 141 pt (2-column cards on iPhone SE / mini and 360 dp Android phones): then `QuickAddButton
+  compact` shows a 32 pt round "+" (44 pt touch area) instead of the "+ Add" pill. Conditional
+  content uses `!!value &&`, so a value that can be `0` or `''` (an unrated product's rating) never
+  lands outside `<Text>`: a `0` there crashes on iOS and Android, and `''` is reported as an error
+  in the web preview.
+- **Shop:** the results count gives way (one line, shortened) before Filters and Sort; a new
+  department, filter, sort or search dims the products already showing until the new ones arrive;
+  a failed next page says so under the list with "Try again"; tapping the Shop tab again scrolls to
+  the top.
+- **Product page:** the heart shows whether the product is already saved (read again whenever the
+  page comes back into view). The review form scrolls inside its sheet; iOS lifts it with the
+  keyboard, and on Android (where a modal gets no keyboard events) it moves to the top half of the
+  screen while a field is focused.
+- **Home search:** Shop's search field (52 pt, `shape.input`, search icon, clear button, focus border)
+  at the top of the home page, above the hero. The keyboard's Search key opens Shop with the matches
+  from every department (`/shop?search=…&category=all&searchAt=…`); `searchAt` makes Shop apply it
+  even when the same words were searched before, and the home field clears.
+- **Hearts on product cards** (Home, Shop, the product page's "You may also like") and on the
+  product page itself save to the real wishlist (`wishlistApi.toggle`) and show what's already saved
+  (read again whenever the screen comes back into view; the product page reads the wishlist once
+  for its own heart and the rail's). The heart flips at once and
+  goes back if the server says no ("Could not update wishlist"); guests are asked to log in, in the
+  product page's words.
+- **Sections that load products** (home's new arrivals and favourites) show their own error with
+  "Try again" (one tap reloads every failed section), an empty department says so with "Show all
+  products", and a department that's still loading dims the products already showing.
+- **Horizontal rails** (new arrivals, category chips) run to the screen edge: the scroll view takes
+  `marginHorizontal: -20` and its content `paddingHorizontal: 20`, so the first item lines up with the
+  page margin and the next one peeks in from the edge. Home sections sit 32 apart.
 - **Badge:** a count on an icon button (bag), or `dot` for something unseen.
 
 ## 7. Screen templates
@@ -386,8 +444,8 @@ Modal.alert('Remove from bag?', 'You can add it again later.', [
 ┌────────────────────────────────┐
 │ (←)              eco           │  top bar 56: IconButton (tonal) · wordmark
 │                                │  16
-│ ┌────────────────────────────┐ │  illustration: shape.sheet, up to 184 high,
-│ │        illustration        │ │  hidden while typing and below 700 pt
+│ ┌────────────────────────────┐ │  illustration: shape.sheet, sized to the room left
+│ │        illustration        │ │  (100–184), dropped if less, hidden while typing
 │ └────────────────────────────┘ │  28
 │ Welcome back                   │  display
 │ Sign in to your eco account…   │  body · secondary (8 above)
@@ -415,6 +473,19 @@ Modal.alert('Remove from bag?', 'You can add it again later.', [
   with `ReduceMotion.System`. The illustration drifts 6 pt over 2.6 s.
 - **States:** idle → submitting (button `loading`, form disabled) → success (`haptics.success()`,
   "Signed in", navigate) or failure (`haptics.error()`, field error).
+- **Fingerprint / Face ID login (IRCTC style):** turned on with the "Enable Finger ID" tick box on
+  the "Forgot password?" row (shown while it isn't set up on the phone; "Enable Face ID" on iPhone),
+  or from Profile → Settings. With it on, eco opens behind the "Welcome back" fingerprint screen
+  (`src/components/auth/BiometricLock.tsx`) every time it's opened, and again after 5 minutes in
+  the background (a quick trip to a UPI app doesn't count). The system prompt opens by itself; the
+  black "Login with Touch ID" button (Face ID / fingerprint, per phone) asks again, under a 104 pt
+  fingerprint picture; "Use password instead" and "Continue as guest" sign out.
+- **After Sign out** with it on, the session is kept behind the fingerprint or face
+  (`src/services/biometric-auth.ts`): the login screen's main button reads "Login with Finger ID"
+  (Face ID / Touch ID on iPhone, with its icon) in place of "Sign in", and turns back into "Sign in"
+  as soon as a password, or another account's email, is typed. The prompt also opens as the screen
+  appears, except straight after signing out. "Use password" and failures fall back to the password
+  field.
 
 ### 7.2 Other forms — address, profile
 

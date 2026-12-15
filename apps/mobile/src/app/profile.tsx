@@ -52,6 +52,11 @@ const ORDER_PAGE_SIZE = 50;
 
 const AVATAR_SIZE = spacing['5xl'] + spacing.sm;
 
+/** "fingerprint" → "Fingerprint"; "Face ID" stays as it is. */
+function sentenceCase(text: string) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 const APPEARANCE: { value: ThemePreference; label: string }[] = [
   { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },
@@ -62,7 +67,7 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { colors, isDark } = useAppTheme();
   const { preference, setPreference } = useThemePreference();
-  const { user, isAuthenticated, isLoading, logout, setUser } = useAuth();
+  const { user, isAuthenticated, isLoading, logout, setUser, biometric, enableBiometric, disableBiometric } = useAuth();
   const { cartCount, refreshCart } = useCart();
   const { orders, reload: reloadOrders } = useOrderHistory(isAuthenticated ? user?.id : undefined);
   const [refreshing, setRefreshing] = useState(false);
@@ -70,6 +75,7 @@ export default function ProfileScreen() {
   const { privacy, setPrivacy, reload: reloadPrivacy } = usePrivacySettings(isAuthenticated ? user?.id : undefined);
   const [savingMarketing, setSavingMarketing] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [savingBiometric, setSavingBiometric] = useState(false);
 
   const restoringSession = isLoading && !user;
   const lastOrder = orders?.[0];
@@ -152,9 +158,40 @@ export default function ProfileScreen() {
     );
   }
 
+  /** Fingerprint / Face ID sign-in: turning it on asks for a fingerprint or face once. */
+  async function toggleBiometric() {
+    if (savingBiometric) return;
+    const label = biometric.support.label;
+    if (biometric.enabledForCurrentUser) {
+      Modal.alert(`Turn off ${label} sign-in?`, "You'll sign in with your password next time.", [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Turn off',
+          onPress: async () => {
+            haptics.selection();
+            await disableBiometric();
+            Toast.info(`${sentenceCase(label)} sign-in is off.`, 1.5);
+          },
+        },
+      ]);
+      return;
+    }
+    setSavingBiometric(true);
+    try {
+      const result = await enableBiometric();
+      if (result.success) Toast.success(`${sentenceCase(label)} sign-in is on. eco will ask for it when you open the app.`, 3);
+      else if (result.error) Toast.fail(result.error, 2.5);
+    } finally {
+      setSavingBiometric(false);
+    }
+  }
+
   function confirmLogout() {
     haptics.warning();
-    Modal.alert('Sign out?', 'You can sign back in at any time.', [
+    const message = biometric.enabledForCurrentUser
+      ? `You can sign back in with ${biometric.support.label}.`
+      : 'You can sign back in at any time.';
+    Modal.alert('Sign out?', message, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Sign out',
@@ -163,7 +200,8 @@ export default function ProfileScreen() {
           setIsLoggingOut(true);
           try {
             await logout();
-            router.replace('/login');
+            // Don't open the fingerprint / Face ID prompt the moment they've signed out.
+            router.replace({ pathname: '/login', params: { signedOut: '1' } });
           } finally {
             setIsLoggingOut(false);
           }
@@ -184,6 +222,16 @@ export default function ProfileScreen() {
       value: APPEARANCE.find((option) => option.value === preference)?.label,
       onPress: chooseAppearance,
     },
+    ...(isAuthenticated && biometric.support.available
+      ? [
+          {
+            label: `Sign in with ${biometric.support.label}`,
+            value: savingBiometric ? 'Saving…' : biometric.enabledForCurrentUser ? 'On' : 'Off',
+            onPress: toggleBiometric,
+            disabled: savingBiometric,
+          },
+        ]
+      : []),
     { label: 'Privacy Notice', route: { pathname: '/privacy', params: { from: '/profile' } } },
     ...(showDesignSystem ? [{ label: 'Design system', route: '/design-system' as const }] : []),
   ];

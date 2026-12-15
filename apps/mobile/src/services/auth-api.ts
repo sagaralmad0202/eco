@@ -317,6 +317,78 @@ export const authApi = {
     return result;
   },
 
+  /*
+   * Biometric sign-in hands the server a specific refresh token. These calls send no cookies
+   * (`credentials: 'omit'`): the server reads a refresh *cookie* before the body, and React
+   * Native keeps cookies by default, so a leftover cookie could otherwise stand in for the token.
+   */
+
+  /**
+   * Signs this app out but keeps the session for biometric sign-in. Returns a fresh refresh token
+   * for the caller to park; the app holds no tokens or auth cookies afterwards.
+   */
+  async parkSession(): Promise<string> {
+    await initializeTokenStorage();
+    const current = refreshToken;
+    if (!current) throw new Error('There is no session to keep.');
+
+    // 1. Swap the session for a fresh one, without cookies, so the new token never reaches the cookie jar.
+    const result = await rawRequest<TokenResponse>('/auth/refresh', {
+      method: 'POST',
+      body: JSON.stringify({ refreshToken: current }),
+      credentials: 'omit',
+    });
+    const parked = result.data?.refreshToken;
+    if (!parked) throw new Error(result.message || 'The session could not be kept.');
+
+    // 2. Forget the session here, then let the server clear its auth cookies. The token sent is the
+    //    one just swapped out (already revoked), so the parked one is never touched.
+    await authStorage.clear();
+    try {
+      await Promise.race([
+        rawRequest('/auth/logout', {
+          method: 'POST',
+          body: JSON.stringify({ refreshToken: current }),
+          credentials: 'include',
+        }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 2000)),
+      ]);
+    } catch {
+      // The cookies only matter to requests made with them; they expire on their own.
+    }
+    return parked;
+  },
+
+  /** Starts a session from a parked refresh token (biometric sign-in). */
+  async refreshWithToken(storedRefreshToken: string): Promise<TokenResponse> {
+    const result = await rawRequest<TokenResponse>('/auth/refresh', {
+      method: 'POST',
+      body: JSON.stringify({ refreshToken: storedRefreshToken }),
+      credentials: 'omit',
+    });
+    if (!result.data?.accessToken || !result.data.refreshToken) {
+      throw new Error(result.message || 'The session could not be refreshed.');
+    }
+
+    await authStorage.setTokens(result.data.accessToken, result.data.refreshToken);
+    return result;
+  },
+
+  /** Ends a parked session that is no longer needed. Best effort: failures are ignored. */
+  async revokeRefreshToken(token: string): Promise<void> {
+    // Never call logout without a token: the server would then end every session for the user.
+    if (!token) return;
+    try {
+      await rawRequest('/auth/logout', {
+        method: 'POST',
+        body: JSON.stringify({ refreshToken: token }),
+        credentials: 'omit',
+      });
+    } catch {
+      // Already expired or revoked, or offline: it expires on its own.
+    }
+  },
+
   oauthStartUrl(provider: string, returnUrl: string): string {
     return `${API_BASE_URL}/auth/oauth/${provider}?return_url=${encodeURIComponent(returnUrl)}`;
   },
