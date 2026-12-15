@@ -22,3 +22,12 @@ apps/mobile/assets/sunglasses/
 # Cloudinary; never committed.
 /Kids/
 Kids/
+# Men → Indian Wear and Men → Jeans & Bottomwear studio photos (scripts/
+# seedMenIndianWear.js, scripts/seedMenJeansBottomwear.js). Uploaded to
+# Cloudinary; never committed.
+/MenIndianWear/
+MenIndianWear/
+/MenJeansBottomwear/
+MenJeansBottomwear/
+# Local seed-run launcher and logs
+/seed-run/
