@@ -14,6 +14,7 @@ eco/
 │   ├── architecture/   System design, production-readiness review, architecture diagrams
 │   ├── product/        Product requirements and delivery blueprint
 │   └── design/         HTML mock-ups of the mobile screens
+├── local/          Git-ignored, machine-only: product photo staging (local/media) and seed-run logs
 └── DESIGN.md       Design guidelines shared by the web and mobile apps
 ```
 
@@ -30,6 +31,10 @@ Each app is self-contained, with its own `package.json`, lockfile, `.env` and `n
 Run `npm install` in an app's folder before its first start. The backend reads its settings from `apps/backend/.env`; `apps/backend/.env.example` lists every variable. Database, OAuth, rate-limiting and Razorpay webhook setup are described in [`apps/backend/docs`](apps/backend/docs).
 
 In development the web app sends `/api` requests to its own Vite server, which forwards them to `VITE_API_BASE_URL` (see `apps/web/vite.config.js` and `apps/web/.env`).
+
+## Catalogue photos
+
+Studio photos are staged in `local/media/<Collection>/` (git-ignored) and uploaded to Cloudinary by the seed scripts in `apps/backend/scripts` (for example `node scripts/seedMenIndianWear.js --apply`). Run a script without `--apply` first for a dry run.
 
 ## Documentation
 

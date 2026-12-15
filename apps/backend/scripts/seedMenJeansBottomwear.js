@@ -3,7 +3,7 @@
 // Men → Jeans & Bottomwear: 5 products (Jeans, Chinos, Formal Trousers,
 // Cargos, Shorts), 100 variants and 80 photos.
 //
-// Photos come from the repo-root staging folder eco/MenJeansBottomwear/
+// Photos come from the staging folder eco/local/media/MenJeansBottomwear/
 // (git-ignored), named "<style-key>-<colour-slug>-<view>.png" with view
 // front|back|side|detail, e.g. "slim-tapered-jeans-dark-indigo-front.png".
 // They are uploaded to Cloudinary as
@@ -27,7 +27,7 @@ require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
 const { createCatalogueSeeder } = require("./lib/cloudinaryCatalogueSeed");
 
 const MEDIA_DIR =
-  process.env.MEN_JEANS_BOTTOMWEAR_DIR || path.resolve(__dirname, "../../../MenJeansBottomwear");
+  process.env.MEN_JEANS_BOTTOMWEAR_DIR || path.resolve(__dirname, "../../../local/media/MenJeansBottomwear");
 
 const WAIST_SIZES = ["28", "30", "32", "34", "36"];
 

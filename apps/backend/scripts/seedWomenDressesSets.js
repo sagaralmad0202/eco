@@ -3,7 +3,7 @@
 // Women → Dresses & Sets: 3 new products (a midi dress, a jumpsuit and a
 // playsuit), 72 variants (4 colourways × XS to 2XL) and 48 photos.
 //
-// Photos come from the git-ignored Kids/ folder at the repository root, which
+// Photos come from the git-ignored local/media/Kids/ folder, which
 // also holds the Kids → Baby clothing photos (scripts/seedKidsBabyClothing.js).
 // They are named "<Product Name> <Colour> <1|2|3|4>.png" (1 front, 2 back,
 // 3 side, 4 detail), uploaded to Cloudinary under
@@ -31,7 +31,7 @@ const prisma = require("../src/lib/prisma");
 const { taxonomyRows } = require("../src/config/catalogue.constants");
 const { colorFamilyForShade, sizeSortKey } = require("../src/utils/catalogue");
 
-const MEDIA_DIR = path.resolve(__dirname, "../../../Kids");
+const MEDIA_DIR = path.resolve(__dirname, "../../../local/media/Kids");
 const CLOUDINARY_FOLDER = "products/women-dresses-sets";
 // Upload results, so a re-run skips files already verified on Cloudinary.
 const STATE_FILE = path.resolve(__dirname, "data/women-dresses-sets-cloudinary.json");

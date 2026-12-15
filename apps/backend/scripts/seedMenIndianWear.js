@@ -4,7 +4,7 @@
 // Sherwanis, Dhotis, Mundus, Veshtis), 92 variants and 112 photos.
 // The Lungi was retired on 2026-12-15 and is no longer seeded.
 //
-// Photos come from the repo-root staging folder eco/MenIndianWear/ (git-ignored),
+// Photos come from the staging folder eco/local/media/MenIndianWear/ (git-ignored),
 // named "<style-key>-<colour-slug>-<view>.png" with view front|back|side|detail,
 // e.g. "silk-sherwani-midnight-navy-front.png". They are uploaded to Cloudinary as
 //   products/men-indian-wear/<style-key>/<colour-slug>-<view>-<md5:8>
@@ -24,7 +24,7 @@ require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
 
 const { createCatalogueSeeder } = require("./lib/cloudinaryCatalogueSeed");
 
-const MEDIA_DIR = process.env.MEN_INDIAN_WEAR_DIR || path.resolve(__dirname, "../../../MenIndianWear");
+const MEDIA_DIR = process.env.MEN_INDIAN_WEAR_DIR || path.resolve(__dirname, "../../../local/media/MenIndianWear");
 
 const STYLES = [
   {

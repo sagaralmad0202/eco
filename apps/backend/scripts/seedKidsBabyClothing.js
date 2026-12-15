@@ -4,7 +4,7 @@
 // Jablas, Tops, Leggings and Clothing Sets — 6 products, 144 variants (4
 // colourways × 6 age bands, 0-3M to 18-24M) and 96 photos.
 //
-// Photos come from the git-ignored Kids/ folder at the repository root, which
+// Photos come from the git-ignored local/media/Kids/ folder, which
 // also holds the Women → Dresses & Sets photos (scripts/seedWomenDressesSets.js).
 // They are named "<Product Name> <Colour> <1|2|3|4>.png" (1 front, 2 back,
 // 3 side, 4 detail), uploaded to Cloudinary under
@@ -32,7 +32,7 @@ const prisma = require("../src/lib/prisma");
 const { taxonomyRows } = require("../src/config/catalogue.constants");
 const { colorFamilyForShade, sizeSortKey } = require("../src/utils/catalogue");
 
-const MEDIA_DIR = path.resolve(__dirname, "../../../Kids");
+const MEDIA_DIR = path.resolve(__dirname, "../../../local/media/Kids");
 const CLOUDINARY_FOLDER = "products/kids-baby-clothing";
 // Upload results, so a re-run skips files already verified on Cloudinary.
 const STATE_FILE = path.resolve(__dirname, "data/kids-baby-clothing-cloudinary.json");
