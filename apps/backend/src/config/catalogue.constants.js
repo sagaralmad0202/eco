@@ -312,7 +312,7 @@ const SHADE_TO_FAMILY = {
   "charcoal": "grey", "graphite": "grey", "gray": "grey",
   "cream": "beige", "sand": "beige", "ecru": "beige",
   "camel": "brown", "tan": "brown", "chocolate": "brown",
-  "sky blue": "blue", "indigo": "blue", "denim blue": "blue", "light blue": "blue",
+  "sky blue": "blue", "indigo": "blue", "denim blue": "blue", "light blue": "blue", "royal blue": "blue",
   "midnight navy": "navy",
   "petrol teal": "teal",
   "mint": "green", "emerald": "green", "emerald green": "green", "sage": "green", "bottle green": "green",

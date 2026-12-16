@@ -44,6 +44,12 @@ const ATTRIBUTE_LABELS = {
   uvProtection: "UV protection",
   frameMaterial: "Frame material",
   frameShape: "Frame shape",
+  kurtaShape: "Kurta shape",
+  work: "Work",
+  setContents: "Set includes",
+  stitching: "Stitching",
+  drape: "Drape",
+  blousePiece: "Blouse piece",
 };
 
 // Values whose display form is not simply the hyphens turned into spaces.

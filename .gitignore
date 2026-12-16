@@ -21,3 +21,5 @@ apps/mobile/assets/sunglasses/
 # the apps/backend/scripts seed scripts (local/media/Kids, MenIndianWear,
 # MenJeansBottomwear; uploaded to Cloudinary) and seed-run launchers/logs.
 /local/
+/WomenIndianWear/
+WomenIndianWear/

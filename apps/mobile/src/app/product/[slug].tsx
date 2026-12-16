@@ -72,7 +72,7 @@ function colourOptions(product: BackendProduct | null, variants: ProductVariant[
 const ATTRIBUTE_LABELS: Record<string, string> = {
   fit: 'Fit', neckline: 'Neckline', sleeve: 'Sleeve', length: 'Length', rise: 'Rise',
   legShape: 'Leg shape', closure: 'Closure', silhouette: 'Silhouette', kurtaShape: 'Kurta shape',
-  work: 'Work', setContents: 'Set contents', stitching: 'Stitching', lining: 'Lining', hood: 'Hood',
+  work: 'Work', setContents: 'Set contents', stitching: 'Stitching', drape: 'Drape', blousePiece: 'Blouse piece', lining: 'Lining', hood: 'Hood',
   fastening: 'Fastening', packCount: 'Items in pack',
 };
 const sentenceCase = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).replace(/-/g, ' ');
