@@ -18,7 +18,6 @@ import { Chip } from '@/components/ui/chip';
 import { HeartButton } from '@/components/ui/heart-button';
 import { IconButton } from '@/components/ui/icon-button';
 import { Reveal, RollingText, staggerDelay } from '@/components/ui/motion';
-import { PressableScale } from '@/components/ui/pressable';
 import { duration, easing, font, haptics, radius, shape, typography, useAppTheme } from '@/theme';
 import { useCart } from '@/context/cart-context';
 import {
@@ -30,10 +29,11 @@ import {
   type ColorOption,
   type ProductVariant,
 } from '@/services/products-api';
-import { ColorDot } from '@/components/ui/color-dot';
 import { wishlistApi } from '@/services/wishlist-api';
 
 import ProductGallery from '@/components/product/ProductGallery';
+import { ColourSwatch } from '@/components/product/ColourSwatch';
+import { galleryImageWidth, prefetchImages } from '@/utils/sized-image';
 import PolicyCards from '@/components/product/PolicyCards';
 import SizeChartModal from '@/components/product/SizeChartModal';
 import ProductAccordion from '@/components/product/ProductAccordion';
@@ -282,6 +282,18 @@ export default function ProductDetailScreen() {
 
     return [...new Set(ordered.filter(Boolean).map((url) => galleryUrlForColour(product, url, selectedColor)))].slice(0, 4);
   }, [product, selectedColor]);
+
+  // Download every colour's first photo in the background, so picking a colour
+  // cross-fades straight to a photo that is already on the phone.
+  useEffect(() => {
+    if (!product) return;
+    const items = (product.images ?? []).map((image) => typeof image === 'string' ? { url: image, colorName: null } : image);
+    const firstPhotos = (product.options?.colors ?? []).map((option) => {
+      const url = items.find((image) => image.colorName === option.name)?.url ?? option.image;
+      return url ? galleryUrlForColour(product, url, option.name) : null;
+    });
+    prefetchImages(firstPhotos, galleryImageWidth());
+  }, [product]);
 
   const requireSignInForCart = () => {
     if (isAuthLoading) {
@@ -562,32 +574,24 @@ export default function ProductDetailScreen() {
               <CardBody style={styles.options}>
                 {hasColours && (
                   <View style={styles.option}>
-                    <Text style={[styles.optionLabel, { color: colors.text.primary }]}>
-                      Colour <Text style={[styles.optionValue, { color: colors.text.secondary }]}>
+                    <View style={styles.optionTitle}>
+                      <Text style={[styles.optionLabel, { color: colors.text.primary }]}>Colour </Text>
+                      {/* The colour name rolls to the new one instead of snapping. */}
+                      <RollingText style={[styles.optionLabel, styles.optionValue, { color: colors.text.secondary }]}>
                         {selectedColor ?? ''}
-                      </Text>
-                    </Text>
+                      </RollingText>
+                    </View>
                     <View style={styles.optionChoices}>
-                      {colourChoices.map((colour) => {
-                        const selected = selectedColor === colour.name;
-                        return (
-                          <PressableScale
-                            key={colour.name}
-                            accessibilityRole="radio"
-                            accessibilityLabel={`${colour.name}${colour.inStock ? '' : ', sold out'}`}
-                            accessibilityState={{ selected, checked: selected }}
-                            haptic={selected ? undefined : 'selection'}
-                            scaleTo={0.9}
-                            onPress={() => chooseColour(colour.name)}
-                            style={[styles.swatch, {
-                              borderColor: selected ? colors.border.focus : colors.border.default,
-                              opacity: colour.inStock ? 1 : 0.45,
-                            }]}
-                          >
-                            <ColorDot color={swatchColor(colour)} size={30} />
-                          </PressableScale>
-                        );
-                      })}
+                      {colourChoices.map((colour) => (
+                        <ColourSwatch
+                          key={colour.name}
+                          name={colour.name}
+                          color={swatchColor(colour)}
+                          selected={selectedColor === colour.name}
+                          inStock={colour.inStock}
+                          onSelect={() => chooseColour(colour.name)}
+                        />
+                      ))}
                     </View>
                   </View>
                 )}
@@ -770,9 +774,9 @@ const styles = StyleSheet.create({
   optionLabel: { ...typography.label, ...font('semibold') },
   optionValue: { ...font('regular') },
   optionChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  optionTitle: { flexDirection: 'row', alignItems: 'center' },
   sizeGuide: { minHeight: 44, justifyContent: 'center' },
   sizeChip: { minWidth: 52, alignItems: 'center' },
-  swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, padding: 4 },
   swatchColor: { flex: 1, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth },
   quantityRow: {
     paddingTop: 16,

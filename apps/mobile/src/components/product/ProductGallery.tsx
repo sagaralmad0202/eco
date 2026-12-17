@@ -10,13 +10,14 @@ import {
 import { Text } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
 import { FadeImage } from '@/components/ui/fade-image';
+import { useReducedMotion } from 'react-native-reanimated';
 import { prefetchImages } from '@/utils/sized-image';
 import { Card } from '@ant-design/react-native';
 import { ThemeContext } from '@ant-design/react-native/lib/style';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { darkColors, font, haptics, typography, useAppTheme } from '@/theme';
+import { darkColors, duration, font, haptics, typography, useAppTheme } from '@/theme';
 
 /** Thumbnail strip photo size in points (matches styles.thumbnail). */
 const THUMBNAIL_SIZE = 60;
@@ -47,6 +48,9 @@ function GalleryImage({
 }) {
   const [failed, setFailed] = useState(false);
   const ui = useContext(ThemeContext);
+  const reduceMotion = useReducedMotion();
+  // Slides stay mounted when the colour changes, so a new photo can retry after an old failure.
+  useEffect(() => setFailed(false), [uri]);
 
   if (!uri || failed) {
     return (
@@ -77,6 +81,8 @@ function GalleryImage({
       style={styles.image}
       resizeMode={expanded ? 'contain' : 'cover'}
       displayWidth={expanded ? undefined : slotWidth}
+      // A new colour cross-dissolves over the previous photo instead of flashing empty.
+      transition={reduceMotion ? 0 : { duration: duration.slow, effect: 'cross-dissolve', timing: 'ease-in-out' }}
       onError={() => setFailed(true)}
       accessible={false}
     />
@@ -115,10 +121,11 @@ export default function ProductGallery({
   }, [images, width]);
 
   useEffect(() => {
+    // A new colour glides back to its first photo rather than jumping.
     selectedIndex.current = 0;
     setActiveIndex(0);
-    slides.current?.scrollTo({ x: 0, animated: false });
-    thumbnails.current?.scrollTo({ x: 0, animated: false });
+    slides.current?.scrollTo({ x: 0, animated: true });
+    thumbnails.current?.scrollTo({ x: 0, animated: true });
   }, [images]);
 
   function selectImage(index: number) {
@@ -149,7 +156,9 @@ export default function ProductGallery({
             >
               {(images.length ? images : [undefined]).map((uri, index) => (
                 <Touchable
-                  key={`${uri}-${index}`}
+                  // Keyed by position, not URL: the same image view swaps to the new colour's photo
+                  // and cross-fades, instead of being torn down and fading in from blank.
+                  key={index}
                   style={[styles.slide, { width }]}
                   onPress={() => setPreview(uri)}
                   disabled={!uri}
@@ -184,7 +193,7 @@ export default function ProductGallery({
         >
           {images.map((uri, index) => (
             <Touchable
-              key={`${uri}-${index}`}
+              key={index}
               accessibilityRole="button"
               accessibilityLabel={`Show photo ${index + 1}`}
               accessibilityState={{ selected: activeIndex === index }}
