@@ -51,7 +51,7 @@ export default function ProductVariants({
           <legend className="text-[length:var(--type-base)] font-medium">
             Colour
             {selectedColor && (
-              <span className="ms-2 font-normal text-neutral-500 dark:text-neutral-400">{selectedColor}</span>
+              <span key={selectedColor} className="pdp-swap-in ms-2 font-normal text-neutral-500 dark:text-neutral-400">{selectedColor}</span>
             )}
           </legend>
           <div className="mt-2.5 flex flex-wrap gap-2.5">
@@ -61,8 +61,10 @@ export default function ProductVariants({
                 <label
                   key={colour.name}
                   title={colour.inStock === false ? `${colour.name} — sold out` : colour.name}
-                  className={`relative grid size-9 cursor-pointer place-items-center rounded-full has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 ${
-                    checked ? "ring-2 ring-neutral-900 ring-offset-2 dark:ring-neutral-200 dark:ring-offset-neutral-900" : ""
+                  className={`pdp-swatch relative grid size-9 cursor-pointer place-items-center rounded-full has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 ${
+                    checked
+                      ? "ring-2 ring-neutral-900 ring-offset-2 dark:ring-neutral-200 dark:ring-offset-neutral-900"
+                      : "ring-0 ring-transparent ring-offset-0"
                   } ${colour.inStock === false ? "opacity-60" : ""}`}
                 >
                   <input
@@ -75,7 +77,7 @@ export default function ProductVariants({
                   <span className="sr-only">{colour.name}{colour.inStock === false ? ", sold out" : ""}</span>
                   <span
                     aria-hidden="true"
-                    className="absolute inset-0.5 rounded-full ring-1 ring-neutral-900/10 dark:ring-white/15"
+                    className={`pdp-swatch-dot absolute inset-0.5 rounded-full ring-1 ring-neutral-900/10 dark:ring-white/15 ${checked ? "scale-90" : ""}`}
                     style={swatchStyle(swatchColor(colour))}
                   />
                 </label>

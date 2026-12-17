@@ -1959,3 +1959,45 @@ input:-webkit-autofill:active {
 .text-xs-consolidated { font-size: var(--type-sm); }  /* 12px → 13px */
 .text-sm-consolidated { font-size: var(--type-base); } /* 15px → 14px */
 
+
+/* ---- Product page: colour switch ------------------------------------------
+   The previous photo fades out over the new one (CrossfadeImage), the new one
+   settles from a hair larger, and the colour name slides in. Everything is
+   instant for shoppers who ask for reduced motion. */
+@keyframes pdp-photo-leave {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes pdp-photo-settle {
+  from { transform: scale(1.015); }
+  to { transform: scale(1); }
+}
+@keyframes pdp-swap-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.pdp-photo-leave {
+  animation: pdp-photo-leave 380ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+.pdp-photo-settle {
+  animation: pdp-photo-settle 520ms cubic-bezier(0.2, 0, 0, 1);
+}
+.pdp-swap-in {
+  display: inline-block;
+  animation: pdp-swap-in 260ms cubic-bezier(0.2, 0, 0, 1);
+}
+.pdp-swatch {
+  transition: box-shadow 260ms cubic-bezier(0.2, 0, 0, 1), transform 160ms ease-out;
+}
+.pdp-swatch:active { transform: scale(0.92); }
+.pdp-swatch-dot {
+  transition: scale 320ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdp-photo-leave { animation-duration: 1ms; }
+  .pdp-photo-settle,
+  .pdp-swap-in { animation: none; }
+  .pdp-swatch,
+  .pdp-swatch-dot { transition: none; }
+  .pdp-swatch:active { transform: none; }
+}

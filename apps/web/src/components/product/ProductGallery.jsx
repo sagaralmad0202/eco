@@ -4,6 +4,7 @@ import { model3dFor } from "../../data/product3dModels";
 import Spin360 from "./Spin360";
 import Viewer3D from "./Viewer3D";
 import { productImageSources } from "../../utils/productImageSources";
+import CrossfadeImage from "./CrossfadeImage";
 
 // Build fresh URLs for catalogue detail photos. The media server caches their old URLs as immutable.
 const fabricPhotos = import.meta.glob(
@@ -112,7 +113,7 @@ export default function ProductGallery({
             title="Open full-size image in a new tab"
             className="block relative aspect-[3/4] overflow-hidden rounded-2xl bg-[#F4F4F4] dark:bg-neutral-800 cursor-pointer"
           >
-            <img
+            <CrossfadeImage
               alt={product?.name || "Product"}
               loading="eager"
               fetchPriority="high"
@@ -162,7 +163,8 @@ export default function ProductGallery({
                 title={fabricPhoto ? "Open full-size fabric photo" : "Open full-size photo in a new tab"}
                 className="block relative aspect-[3/4] overflow-hidden rounded-2xl bg-[#F4F4F4] dark:bg-neutral-800 cursor-pointer"
               >
-                <img
+                <CrossfadeImage
+                  settle={!fabricPhoto}
                   src={imageSources?.retina || imageUrl}
                   srcSet={imageSources?.cardSrcSet}
                   sizes="(min-width: 1024px) 27.5vw, 50vw"
