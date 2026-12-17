@@ -101,7 +101,7 @@ function OrderThumbnail({ uri, stacked, dimmed }: { uri?: string | null; stacked
       ) : null}
       <View style={[styles.thumbnail, { backgroundColor: colors.surface.sand }, dimmed && styles.dimmed]}>
         {uri && !failed ? (
-          <FadeImage accessible={false} source={{ uri }} style={styles.fill} resizeMode="cover" onError={() => setFailed(true)} />
+          <FadeImage accessible={false} source={{ uri }} style={styles.fill} resizeMode="cover" displayWidth={THUMBNAIL.width} onError={() => setFailed(true)} />
         ) : null}
       </View>
     </View>

@@ -10,12 +10,16 @@ import {
 import { Text } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
 import { FadeImage } from '@/components/ui/fade-image';
+import { prefetchImages } from '@/utils/sized-image';
 import { Card } from '@ant-design/react-native';
 import { ThemeContext } from '@ant-design/react-native/lib/style';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { darkColors, font, haptics, typography, useAppTheme } from '@/theme';
+
+/** Thumbnail strip photo size in points (matches styles.thumbnail). */
+const THUMBNAIL_SIZE = 60;
 
 /** The photo viewer is always dark, whatever the app's colour scheme. */
 const VIEWER = darkColors;
@@ -33,10 +37,13 @@ function GalleryImage({
   uri,
   thumbnail = false,
   expanded = false,
+  slotWidth,
 }: {
   uri?: string;
   thumbnail?: boolean;
   expanded?: boolean;
+  /** Drawn width in points; left out in the zoomed viewer, which keeps the full-size photo. */
+  slotWidth?: number;
 }) {
   const [failed, setFailed] = useState(false);
   const ui = useContext(ThemeContext);
@@ -69,6 +76,7 @@ function GalleryImage({
       source={{ uri }}
       style={styles.image}
       resizeMode={expanded ? 'contain' : 'cover'}
+      displayWidth={expanded ? undefined : slotWidth}
       onError={() => setFailed(true)}
       accessible={false}
     />
@@ -99,6 +107,12 @@ export default function ProductGallery({
   useEffect(() => {
     slides.current?.scrollTo({ x: selectedIndex.current * width, animated: false });
   }, [width]);
+
+  // Download every photo in the gallery up front (at the slide size), so swiping to the
+  // next one shows it at once instead of waiting for it to load.
+  useEffect(() => {
+    if (width > 0) prefetchImages(images, width);
+  }, [images, width]);
 
   useEffect(() => {
     selectedIndex.current = 0;
@@ -146,7 +160,7 @@ export default function ProductGallery({
                     ? `Enlarge fabric detail of ${productName}`
                     : uri ? `Enlarge photo ${index + 1} of ${productName}` : undefined}
                 >
-                  <GalleryImage uri={uri} />
+                  <GalleryImage uri={uri} slotWidth={width} />
                 </Touchable>
               ))}
             </ScrollView>
@@ -182,7 +196,7 @@ export default function ProductGallery({
                 slides.current?.scrollTo({ x: index * width, animated: false });
               }}
             >
-              <GalleryImage uri={uri} thumbnail />
+              <GalleryImage uri={uri} thumbnail slotWidth={THUMBNAIL_SIZE} />
             </Touchable>
           ))}
         </ScrollView>

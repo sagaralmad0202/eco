@@ -185,7 +185,7 @@ export default function WishlistScreen() {
                       >
                         <View style={[styles.productImageFrame, { backgroundColor: colors.surface.muted, opacity: item.available ? 1 : 0.45 }]}>
                           {item.image
-                            ? <FadeImage source={{ uri: item.image }} style={styles.productImage} />
+                            ? <FadeImage source={{ uri: item.image }} style={styles.productImage} displayWidth={200} recyclingKey={item.id} />
                             : <View style={[styles.productImage, styles.photoFallback]}><Ionicons name="shirt-outline" size={28} color={colors.icon.tertiary} /></View>}
                         </View>
                         <View style={styles.productInfo}>

@@ -16,6 +16,7 @@ import { PressableScale } from '@/components/ui/pressable';
 import { FadeImage } from '@/components/ui/fade-image';
 import { font, pressScale, shape, typography, useAppTheme } from '@/theme';
 import { productsApi, CardProduct } from '@/services/products-api';
+import { prefetchProductImage } from '@/utils/sized-image';
 
 interface RelatedProductsProps {
   currentProductId?: string;
@@ -39,7 +40,7 @@ const LOCAL_ASSETS_MAP: Record<string, any> = {
   '8': require('@/assets/images/p8.webp'),
 };
 
-function ProductCardImage({ imageUrl }: { imageUrl?: string }) {
+function ProductCardImage({ imageUrl, width }: { imageUrl?: string; width: number }) {
   const [error, setError] = useState(false);
   const fallback =
     LOCAL_ASSETS_MAP['2'];
@@ -53,6 +54,7 @@ function ProductCardImage({ imageUrl }: { imageUrl?: string }) {
       source={{ uri: imageUrl }}
       style={styles.cardImg}
       resizeMode="cover"
+      displayWidth={width}
       onError={() => setError(true)}
     />
   );
@@ -114,13 +116,16 @@ export default function RelatedProducts({
         {products.map((item) => (
           <Card key={item.id} style={[styles.card, { width: cardWidth, borderRadius: shape.tile, backgroundColor: colors.surface.default, borderColor: colors.border.default }]}>
             <PressableScale
-              onPress={() => router.push(`/product/${item.slug || item.id}` as any)}
+              onPress={() => {
+                prefetchProductImage(item.image);
+                router.push(`/product/${item.slug || item.id}` as any);
+              }}
               scaleTo={pressScale.card}
               accessibilityLabel={`View ${item.name}`}
             >
               {/* Image Wrap */}
               <View style={[styles.imgWrap, { backgroundColor: colors.surface.muted }]}>
-                <ProductCardImage imageUrl={item.image} />
+                <ProductCardImage imageUrl={item.image} width={cardWidth} />
 
                 {/* Tag / Badge */}
                 {!!item.tag && (

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
 import { Text } from '@/components/ui/text';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { ScreenHeader } from '@/components/screen-header';
 import { Button } from '@/components/ui/button';
+import { FadeImage } from '@/components/ui/fade-image';
 import { Reveal, staggerDelay } from '@/components/ui/motion';
 import { Bone, Skeleton } from '@/components/ui/skeleton';
 import { useStorefrontTheme } from '@/hooks/use-storefront-theme';
@@ -53,7 +54,7 @@ function OrderItemImage({ item, ui }: { item: OrderDetail['items'][number]; ui: 
   return (
     <View style={[styles.thumbnail, { backgroundColor: ui.fill_tap, borderRadius: ui.radius_sm }]}>
       {item.imageUrl && !remoteFailed ? (
-        <Image accessible={false} source={{ uri: item.imageUrl }} style={styles.productImage} onError={() => setRemoteFailed(true)} />
+        <FadeImage accessible={false} source={{ uri: item.imageUrl }} style={styles.productImage} displayWidth={66} onError={() => setRemoteFailed(true)} />
       ) : (
         <Ionicons name="cube-outline" size={21} color={ui.color_text_caption} />
       )}

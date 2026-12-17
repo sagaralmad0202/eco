@@ -43,6 +43,7 @@ import { HeartButton } from '@/components/ui/heart-button';
 import { IconButton } from '@/components/ui/icon-button';
 import { PressableScale } from '@/components/ui/pressable';
 import { FadeImage } from '@/components/ui/fade-image';
+import { prefetchProductImage } from '@/utils/sized-image';
 import { Reveal, staggerDelay } from '@/components/ui/motion';
 import { Touchable } from '@/components/ui/touchable';
 import { font, haptics, pressScale, shape, typography, useAppTheme } from '@/theme';
@@ -65,14 +66,17 @@ const SORTS = [
 const RELEVANCE = { key: 'relevance', label: 'Best match' } as const;
 type SortKey = (typeof SORTS)[number]['key'] | typeof RELEVANCE.key;
 
-function ProductImage({ imageUrl, style }: {
+function ProductImage({ imageUrl, style, width, recyclingKey }: {
   imageUrl?: string;
   style: StyleProp<ImageStyle>;
+  /** Card width in points, so a resized copy is downloaded instead of the original. */
+  width: number;
+  recyclingKey?: string;
 }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [imageUrl]);
   const source: ImageSourcePropType = !imageUrl || failed ? PLACEHOLDER : { uri: imageUrl };
-  return <FadeImage source={source} style={style} resizeMode="cover" onError={() => setFailed(true)} />;
+  return <FadeImage source={source} style={style} resizeMode="cover" displayWidth={width} recyclingKey={recyclingKey} onError={() => setFailed(true)} />;
 }
 
 function ShopProductCard({ product, width, compactAdd, saved, onSave }: {
@@ -94,9 +98,12 @@ function ShopProductCard({ product, width, compactAdd, saved, onSave }: {
           accessibilityLabel={`View ${product.name}, ${product.price}`}
           scaleTo={pressScale.card}
           style={styles.productLink}
-          onPress={() => router.push(`/product/${product.slug || product.id}` as any)}>
+          onPress={() => {
+            prefetchProductImage(product.image);
+            router.push(`/product/${product.slug || product.id}` as any);
+          }}>
           <View style={[styles.productImageFrame, { backgroundColor: colors.surface.muted }]}>
-            <ProductImage imageUrl={product.image} style={styles.productImage} />
+            <ProductImage imageUrl={product.image} style={styles.productImage} width={width} recyclingKey={product.id} />
             {!!tag && <View style={[styles.productTag, { backgroundColor: colors.surface.default }]}>
               <Text style={[styles.productTagText, { color: colors.text.primary }]}>{tag}</Text>
             </View>}

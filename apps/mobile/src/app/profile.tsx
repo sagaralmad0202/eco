@@ -427,7 +427,7 @@ function Identity({ name, email, phone, avatar }: { name: string; email: string;
     <View style={styles.identity} accessible accessibilityLabel={[name, email, phone].filter(Boolean).join(', ')}>
       <View style={[styles.avatar, { backgroundColor: colors.surface.muted }]}>
         {showPhoto ? (
-          <FadeImage accessible={false} source={{ uri: avatar }} style={styles.fill} onError={() => setFailedAvatar(avatar)} />
+          <FadeImage accessible={false} source={{ uri: avatar }} style={styles.fill} displayWidth={AVATAR_SIZE} onError={() => setFailedAvatar(avatar)} />
         ) : (
           <Text variant="title" maxFontSizeMultiplier={1.2}>{initialsOf(name)}</Text>
         )}

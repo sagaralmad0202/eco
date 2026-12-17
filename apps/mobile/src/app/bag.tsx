@@ -288,6 +288,7 @@ export default function BagScreen() {
                     <FadeImage
                       source={{ uri: imageUrl }}
                       style={styles.cartImg}
+                      displayWidth={76}
                       onError={() => setImgLoadErrors((prev) => ({ ...prev, [item.id]: true }))}
                     />
                   ) : (
