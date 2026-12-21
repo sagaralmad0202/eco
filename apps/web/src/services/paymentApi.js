@@ -1,4 +1,5 @@
 import api from "./api";
+import { PAYMENT_TIMEOUT_MS } from "./orderApi";
 
 function generateIdempotencyKey(prefix = "pay") {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -11,8 +12,14 @@ function generateIdempotencyKey(prefix = "pay") {
 }
 
 export const paymentApi = {
+  /**
+   * `idempotencyKey` should be the checkout attempt's payment key
+   * (services/checkoutSession.js): reused on retry, rotated after a
+   * definitive outcome. A key fixed per order forever (the old fallback)
+   * would replay a stored 409 for 24 hours.
+   */
   async createRazorpayOrder(orderId, idempotencyKey) {
-    const key = idempotencyKey || `rzp-ord-${orderId}`;
+    const key = idempotencyKey || generateIdempotencyKey("pay");
     const response = await api.post(
       "/payments/razorpay/create-order",
       {
@@ -22,6 +29,7 @@ export const paymentApi = {
         headers: {
           "Idempotency-Key": key,
         },
+        timeout: PAYMENT_TIMEOUT_MS,
       },
     );
     return response.data;
@@ -33,10 +41,13 @@ export const paymentApi = {
       (payload.razorpayPaymentId
         ? `vfy-${payload.razorpayPaymentId}`
         : generateIdempotencyKey("vfy"));
+    // Keyed by the Razorpay payment id: verifying the same payment again
+    // (after a network drop) replays the first verdict.
     const response = await api.post("/payments/razorpay/verify", payload, {
       headers: {
         "Idempotency-Key": key,
       },
+      timeout: PAYMENT_TIMEOUT_MS,
     });
     return response.data;
   },

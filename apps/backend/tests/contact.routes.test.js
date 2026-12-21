@@ -108,7 +108,7 @@ describe("Contact routes — POST /api/contact", () => {
         email: "jane@example.com",
       });
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(422);
     expect(response.body.success).toBe(false);
     expect(contactService.createContactMessage).not.toHaveBeenCalled();
   });
@@ -122,7 +122,7 @@ describe("Contact routes — POST /api/contact", () => {
         message: "Hello world",
       });
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(422);
     expect(response.body.success).toBe(false);
     expect(contactService.createContactMessage).not.toHaveBeenCalled();
   });

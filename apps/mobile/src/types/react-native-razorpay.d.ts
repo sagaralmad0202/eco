@@ -6,8 +6,14 @@ declare module 'react-native-razorpay' {
     name: string;
     description?: string;
     order_id: string;
-    prefill?: { name?: string; email?: string; contact?: string };
+    /** method preselects a block in Razorpay's own checkout (card, upi, netbanking, wallet). */
+    prefill?: { name?: string; email?: string; contact?: string; method?: string };
     theme?: { color?: string };
+    /** Razorpay customer whose saved (tokenised) cards checkout shows. */
+    customer_id?: string;
+    /** 1 lets the shopper save a new card to that customer. */
+    save?: 0 | 1;
+    remember_customer?: boolean;
   };
 
   type RazorpayResult = {

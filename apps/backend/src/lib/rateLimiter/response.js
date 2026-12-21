@@ -26,11 +26,18 @@ function sendRateLimitResponse(req, res, result, policy) {
   res.setHeader("Retry-After", result.retryAfter);
   req.rateLimitHandled = true;
   recordEvent(policy, result.failedClosed ? "unavailable_closed" : "rejected");
+  const message = result.failedClosed
+    ? "Service temporarily unavailable. Please try again later."
+    : "Too many requests. Please try again later.";
+  // Same envelope as errorHandler, plus the legacy top-level mirror.
   return res.status(result.failedClosed ? 503 : 429).json({
     success: false,
-    message: result.failedClosed
-      ? "Service temporarily unavailable. Please try again later."
-      : "Too many requests. Please try again later.",
+    error: {
+      code: result.failedClosed ? "SERVICE_UNAVAILABLE" : "RATE_LIMITED",
+      message,
+      retryAfter: result.retryAfter,
+    },
+    message,
     retryAfter: result.retryAfter,
     requestId: req.id,
   });

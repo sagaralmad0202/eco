@@ -9,7 +9,6 @@ export type FilterSelection = {
   /** Price bucket id from the facets. */
   price: string | null;
   minDiscount: number | null;
-  inStock: boolean;
 };
 
 export const EMPTY_SELECTION: FilterSelection = {
@@ -17,7 +16,6 @@ export const EMPTY_SELECTION: FilterSelection = {
   colors: [],
   price: null,
   minDiscount: null,
-  inStock: false,
 };
 
 /** Price buckets offered by the store, matching the backend's PRICE_BUCKETS. */
@@ -29,7 +27,7 @@ export const PRICE_BUCKETS: { id: string; label: string; min: number; max: numbe
 ];
 
 export function selectionCount(s: FilterSelection) {
-  return s.sizes.length + s.colors.length + (s.price ? 1 : 0) + (s.minDiscount ? 1 : 0) + (s.inStock ? 1 : 0);
+  return s.sizes.length + s.colors.length + (s.price ? 1 : 0) + (s.minDiscount ? 1 : 0);
 }
 
 /** Query parameters for a selection. A bucket's upper bound is exclusive. */
@@ -41,7 +39,6 @@ export function selectionQuery(s: FilterSelection): CatalogueQuery {
     minPrice: bucket && bucket.min > 0 ? bucket.min : undefined,
     maxPrice: bucket?.max != null ? bucket.max - 0.01 : undefined,
     minDiscount: s.minDiscount ?? undefined,
-    inStock: s.inStock || undefined,
   };
 }
 
@@ -68,9 +65,6 @@ export function appliedChips(s: FilterSelection, facets: Facets | null) {
   }
   if (s.minDiscount) {
     chips.push({ key: 'discount', label: `${s.minDiscount}% off or more`, remove: (x) => ({ ...x, minDiscount: null }) });
-  }
-  if (s.inStock) {
-    chips.push({ key: 'stock', label: 'In stock', remove: (x) => ({ ...x, inStock: false }) });
   }
   return chips;
 }

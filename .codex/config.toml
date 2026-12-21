@@ -1,0 +1,9 @@
+[mcp_servers.UIPro]
+command = "npx"
+args = [
+    "-y",
+    "@locofy/uipro-mcp@latest",
+]
+
+[mcp_servers.UIPro.env]
+IDE_SOURCE = "claude"

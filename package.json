@@ -1,0 +1,27 @@
+{
+  "name": "eco",
+  "version": "1.0.0",
+  "description": "Fashion e-commerce platform: a web storefront with a merchant admin area, a mobile shopping app, and the API that serves both.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sagaralmad0202/eco.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/sagaralmad0202/eco/issues"
+  },
+  "homepage": "https://github.com/sagaralmad0202/eco#readme",
+  "dependencies": {
+    "@google/genai": "^3.12.0"
+  }
+}

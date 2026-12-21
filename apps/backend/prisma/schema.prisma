@@ -100,6 +100,10 @@ model User {
   cloudinaryPublicId String?
   cloudinaryAssetId  String?
 
+  // Razorpay customer that holds this user's saved (tokenised) cards. Created on first
+  // checkout; null until then. eco never stores card numbers, expiry or CVV.
+  razorpayCustomerId String? @unique
+
   // Free-text locality shown on the account page ("Los Angeles, CA"), kept
   // deliberately separate from the Address model. Address rows are structured
   // (line1, postalCode, phone) because checkout and the immutable order

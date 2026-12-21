@@ -7,6 +7,7 @@ const {
 const { idempotency } = require("../middleware/idempotency");
 const validate = require("../middleware/validate");
 const controller = require("../controllers/payment.controller");
+const savedCards = require("../controllers/savedCard.controller");
 const {
   createRazorpayOrderSchema,
   verifyRazorpayPaymentSchema,
@@ -34,6 +35,12 @@ router.post(
   validate(verifyRazorpayPaymentSchema),
   controller.verifyRazorpayPayment,
 );
+
+// Saved cards (Razorpay tokenisation). Card details stay at Razorpay; these only
+// return network, type, last 4 digits and expiry, keyed by an opaque id.
+router.post("/saved-cards/customer", savedCards.getCustomer);
+router.get("/saved-cards", savedCards.listSavedCards);
+router.delete("/saved-cards/:cardId", savedCards.deleteSavedCard);
 
 module.exports = router;
 

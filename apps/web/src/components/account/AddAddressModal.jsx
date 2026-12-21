@@ -93,7 +93,7 @@ function Field({ id, label, optional, error, children }) {
             "bg-white group-disabled:bg-[#F1EFEA] dark:bg-neutral-900 dark:group-disabled:bg-neutral-800",
             error
               ? "border-[1.5px] border-[#C01323] dark:border-red-400"
-              : "border border-[#D3D0CA] focus-within:border-[1.5px] focus-within:border-[#111111] dark:border-neutral-700 dark:focus-within:border-white",
+              : "border border-[#D3D0CA] focus-within:border-[1.5px] focus-within:border-blue-500 dark:border-neutral-700 dark:focus-within:border-blue-400",
           ].join(" ")}
         >
           {children}

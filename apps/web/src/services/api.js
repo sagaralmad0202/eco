@@ -1,5 +1,21 @@
-import axios from "axios";
+// The one HTTP client for the web app. Every service in ./ imports this.
+//
+// Pipeline for each call:
+//   request interceptor  → offline gate → wait for an in-flight token refresh
+//                         → bearer token → X-Request-Id → AbortController + timer
+//   adapter              → in-flight GET de-duplication → network
+//   response interceptor → clear timer → normalizeError → 401 silent refresh
+//                         → automatic retry (backoff / Retry-After) → reject
+//
+// Callers only ever see a response, or one normalized error
+// ({ type, status, message, userMessage, retryable, ... } — see http/errors.js).
+
+import axios, { AxiosError, CanceledError } from "axios";
 import { isProtectedPath, loginPathFor } from "../utils/authRedirect";
+import { normalizeError, ErrorType } from "./http/errors";
+import { shouldAutoRetry, retryDelay, sleep } from "./http/retry";
+import { isOnline } from "./http/onlineStatus";
+import { dedupingAdapter } from "./http/dedupe";
 
 const CONFIGURED_API_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
@@ -11,25 +27,30 @@ export const API_BASE_URL = import.meta.env.DEV
   ? new URL(CONFIGURED_API_URL, window.location.origin).pathname.replace(/\/$/, "")
   : CONFIGURED_API_URL;
 
+export const DEFAULT_TIMEOUT_MS = Number(import.meta.env.VITE_API_TIMEOUT_MS) || 10_000;
+// Multipart bodies (avatar, product images) get longer on slow uplinks.
+export const UPLOAD_TIMEOUT_MS = 60_000;
+
 const api = axios.create({
   baseURL: API_BASE_URL,
   headers: {
     "Content-Type": "application/json",
     "X-Requested-With": "XMLHttpRequest",
   },
-  timeout: 15000,
+  timeout: DEFAULT_TIMEOUT_MS,
   // Required so the browser attaches HttpOnly session and refresh cookies automatically.
   withCredentials: true,
+  adapter: dedupingAdapter,
 });
 
-// Access token is held in-memory only (never in localStorage to prevent XSS exposure).
+// ─── Session token (in memory only; never localStorage — XSS) ────────────────
+
 let currentAccessToken = null;
 
-// Clean up any historical tokens stored in localStorage from previous versions
 try {
   localStorage.removeItem("accessToken");
   localStorage.removeItem("refreshToken");
-} catch (e) {
+} catch {
   // Ignore storage errors
 }
 
@@ -38,11 +59,10 @@ const authChangeListeners = new Set();
 
 export function setAccessToken(token) {
   currentAccessToken = token || null;
-  // Ensure token is never persisted in localStorage
   try {
     localStorage.removeItem("accessToken");
     localStorage.removeItem("refreshToken");
-  } catch (e) {
+  } catch {
     // Ignore storage errors
   }
 }
@@ -67,25 +87,25 @@ function notifyAuthChange(state) {
 }
 
 export function clearStoredSession() {
-  console.log("[Auth] Clearing stored session tokens and user data");
   currentAccessToken = null;
   try {
     localStorage.removeItem("accessToken");
     localStorage.removeItem("refreshToken");
     localStorage.removeItem("redux_user");
-  } catch (e) {
+  } catch {
     // Ignore storage errors
   }
   notifyAuthChange(null);
 }
 
-export async function refreshAccessToken() {
-  console.log("[Auth] Initiating token refresh");
+// A bare instance for the refresh call: same transport, NO interceptors. Going
+// through `api` would let a failing refresh trigger another refresh (a loop)
+// and would make the refresh wait behind its own queue.
+const refreshClient = axios.create({ adapter: dedupingAdapter });
 
-  // The refresh token is carried automatically by the httpOnly cookie
-  // (withCredentials: true). The backend responds by setting fresh
-  // httpOnly accessToken and refreshToken cookies and returning the new tokens.
-  const response = await axios.post(
+export async function refreshAccessToken() {
+  // The refresh token itself travels in the httpOnly cookie.
+  const response = await refreshClient.post(
     `${API_BASE_URL}/auth/refresh`,
     {},
     {
@@ -93,154 +113,190 @@ export async function refreshAccessToken() {
         "Content-Type": "application/json",
         "X-Requested-With": "XMLHttpRequest",
       },
-      timeout: 15000,
+      timeout: DEFAULT_TIMEOUT_MS,
       withCredentials: true,
     },
   );
 
-  const newToken =
-    response.data?.data?.accessToken ||
-    response.data?.accessToken ||
-    null;
-
-  if (newToken) {
-    setAccessToken(newToken);
-  }
-
+  const newToken = response.data?.data?.accessToken || response.data?.accessToken || null;
+  if (newToken) setAccessToken(newToken);
   notifyAuthChange({ isAuthenticated: true, accessToken: newToken });
   return response.data;
 }
 
-// Request Interceptor: Ensure anti-CSRF and Authorization Bearer headers are set
-api.interceptors.request.use(
-  (config) => {
-    config.headers = config.headers || {};
-    config.headers["X-Requested-With"] = "XMLHttpRequest";
+/** One refresh at a time; everyone who needs it awaits the same promise. */
+function sharedRefresh() {
+  if (!refreshRequest) {
+    refreshRequest = refreshAccessToken().finally(() => {
+      refreshRequest = null;
+    });
+  }
+  return refreshRequest;
+}
 
-    const isPublicAuthEndpoint =
-      config.url?.includes("/auth/login") ||
-      config.url?.includes("/auth/register") ||
-      config.url?.includes("/auth/forgot-password") ||
-      config.url?.includes("/auth/reset-password");
+const PUBLIC_AUTH_PATHS = ["/auth/login", "/auth/register", "/auth/forgot-password", "/auth/reset-password"];
+const NO_REFRESH_PATHS = [...PUBLIC_AUTH_PATHS, "/auth/refresh", "/auth/oauth/"];
 
-    const token = getAccessToken();
-    if (token && !isPublicAuthEndpoint) {
-      config.headers["Authorization"] = `Bearer ${token}`;
-    }
+const matches = (url, list) => Boolean(url) && list.some((p) => url.includes(p));
 
-    return config;
-  },
-  (error) => Promise.reject(error),
-);
+// ─── Helpers ────────────────────────────────────────────────────────────────
 
-// Response Interceptor: Handle 401s, token refresh queue, and error standardization
+function newRequestId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function isFormData(data) {
+  return typeof FormData !== "undefined" && data instanceof FormData;
+}
+
+/**
+ * Every attempt gets a fresh AbortController. It aborts when either the
+ * caller's own signal aborts (unmount, newer search) or our timer fires; the
+ * `_timedOut` flag tells normalizeError which of the two happened.
+ */
+function armAbortController(config) {
+  if (!("_userSignal" in config)) config._userSignal = config.signal ?? null;
+  if (config._timeoutMs === undefined) {
+    const explicit = config.timeout;
+    config._timeoutMs =
+      isFormData(config.data) && explicit === DEFAULT_TIMEOUT_MS ? UPLOAD_TIMEOUT_MS : explicit;
+  }
+
+  const userSignal = config._userSignal;
+  if (userSignal?.aborted) {
+    throw new CanceledError("Request cancelled before it was sent", config);
+  }
+
+  const controller = new AbortController();
+  config._timedOut = false;
+
+  const onUserAbort = () => controller.abort(userSignal.reason);
+  userSignal?.addEventListener("abort", onUserAbort, { once: true });
+
+  const ms = config._timeoutMs;
+  const timer =
+    ms > 0
+      ? setTimeout(() => {
+          config._timedOut = true;
+          controller.abort();
+        }, ms)
+      : null;
+
+  config._cleanup = () => {
+    if (timer) clearTimeout(timer);
+    userSignal?.removeEventListener("abort", onUserAbort);
+  };
+  config.signal = controller.signal;
+  // Axios's own timer is switched off; ours owns the deadline.
+  config.timeout = 0;
+}
+
+// ─── Request interceptor ────────────────────────────────────────────────────
+
+api.interceptors.request.use(async (config) => {
+  config.headers = config.headers || {};
+  config.headers["X-Requested-With"] = "XMLHttpRequest";
+
+  // Don't fire requests we know cannot leave the device; fail fast with a
+  // message the banner and the page can act on.
+  if (!isOnline() && config.allowOffline !== true) {
+    throw new AxiosError("Browser is offline", "ERR_OFFLINE", config);
+  }
+
+  // While a token refresh is in flight, hold new requests until it lands so
+  // they go out with the fresh token instead of each collecting a 401.
+  if (refreshRequest && !matches(config.url, NO_REFRESH_PATHS)) {
+    await refreshRequest.catch(() => {});
+  }
+
+  const token = getAccessToken();
+  if (token && !matches(config.url, PUBLIC_AUTH_PATHS)) {
+    config.headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  // Same id across retries, so the backend log shows all attempts together.
+  config._requestId ??= newRequestId();
+  config.headers["X-Request-Id"] = config._requestId;
+
+  armAbortController(config);
+  return config;
+});
+
+// ─── Response interceptor ───────────────────────────────────────────────────
+
+function endSession() {
+  clearStoredSession();
+  // Shopping pages are public, so a guest (or a shopper whose session ended)
+  // stays where they are. Pages showing the shopper's own data send them to
+  // sign in and bring them back afterwards.
+  const { pathname, search } = window.location;
+  if (isProtectedPath(pathname)) {
+    window.location.assign(loginPathFor(`${pathname}${search}`));
+  }
+}
+
 api.interceptors.response.use(
   (response) => {
+    response.config?._cleanup?.();
     const tokenFromHeader = response.headers?.["x-access-token"];
-    if (tokenFromHeader) {
-      setAccessToken(tokenFromHeader);
-    }
+    if (tokenFromHeader) setAccessToken(tokenFromHeader);
     return response;
   },
-  async (error) => {
-    const originalRequest = error.config;
-    const isAuthRequest =
-      originalRequest?.url?.includes("/auth/login") ||
-      originalRequest?.url?.includes("/auth/register") ||
-      originalRequest?.url?.includes("/auth/refresh") ||
-      originalRequest?.url?.includes("/auth/oauth/") ||
-      originalRequest?.url?.includes("/auth/forgot-password") ||
-      originalRequest?.url?.includes("/auth/reset-password");
+  async (rawError) => {
+    const config = rawError?.config;
+    config?._cleanup?.();
+    const error = normalizeError(rawError);
 
-    const is401 = error.response?.status === 401;
-    const canRefresh =
-      is401 &&
-      originalRequest &&
-      !originalRequest._retriedAfterRefresh &&
-      !isAuthRequest;
+    if (!config || error.type === ErrorType.CANCELLED) throw error;
 
-    if (canRefresh) {
-      originalRequest._retriedAfterRefresh = true;
-      console.log(
-        `[Auth] 401 detected on ${originalRequest.url}. Queuing refresh request...`,
-      );
-
+    // 401 → one silent refresh, then replay this request once.
+    if (
+      error.type === ErrorType.UNAUTHORIZED &&
+      !config._retriedAfterRefresh &&
+      !matches(config.url, NO_REFRESH_PATHS)
+    ) {
+      config._retriedAfterRefresh = true;
       try {
-        if (!refreshRequest) {
-          refreshRequest = refreshAccessToken().finally(() => {
-            refreshRequest = null;
-          });
-        }
-        await refreshRequest;
-        const freshToken = getAccessToken();
-        if (freshToken) {
-          originalRequest.headers = originalRequest.headers || {};
-          originalRequest.headers["Authorization"] = `Bearer ${freshToken}`;
-        }
-        return api(originalRequest);
+        await sharedRefresh();
       } catch (refreshErr) {
-        console.warn("[Auth] Refresh token expired or invalid:", refreshErr.message);
-
-        // Only clear session and redirect if the refresh request genuinely failed on auth (400, 401, 403)
-        const isAuthFailure =
-          refreshErr.response?.status === 400 ||
-          refreshErr.response?.status === 401 ||
-          refreshErr.response?.status === 403;
-
-        if (isAuthFailure) {
-          clearStoredSession();
-          // Shopping pages are public, so a guest (or a shopper whose session ended)
-          // stays where they are; the caller asks for sign-in only when it needs one.
-          // Pages that show the shopper's own data send them to sign in, and they
-          // come back to the same page afterwards.
-          const { pathname, search } = window.location;
-          if (isProtectedPath(pathname)) {
-            console.log(`[Auth] Session ended on ${pathname}; redirecting to sign in`);
-            window.location.assign(loginPathFor(`${pathname}${search}`));
-          }
+        const status = refreshErr?.response?.status;
+        if (status === 400 || status === 401 || status === 403) {
+          endSession();
+          throw error; // UNAUTHORIZED: "Your session has ended…"
         }
-        return Promise.reject(refreshErr);
+        // Refresh failed for a transient reason (network, 5xx): keep the
+        // session and report that reason, not a misleading "signed out".
+        throw normalizeError(refreshErr);
       }
+      const fresh = getAccessToken();
+      if (fresh) config.headers["Authorization"] = `Bearer ${fresh}`;
+      return api(config);
     }
 
-    let errorMessage = "An unexpected error occurred. Please try again.";
-    let fieldErrors = null;
-
-    if (error.response) {
-      const data = error.response.data;
-      if (error.response.status === 429) {
-        const retryAfter =
-          error.response.headers?.["retry-after"] || data?.retryAfter;
-        errorMessage = retryAfter
-          ? `Too many requests. Please try again in ${retryAfter} seconds.`
-          : data?.message || "Too many requests. Please try again later.";
-      } else if (data) {
-        if (data.message) {
-          errorMessage = data.message;
-        } else if (typeof data === "string") {
-          errorMessage = data;
-        }
-        const validationDetails = Array.isArray(data.details)
-          ? data.details
-          : data.errors;
-        if (Array.isArray(validationDetails)) {
-          fieldErrors = validationDetails;
-        }
+    if (shouldAutoRetry(error, config)) {
+      const delay = retryDelay(error, config);
+      config._retryCount = (config._retryCount ?? 0) + 1;
+      try {
+        await sleep(delay, config._userSignal);
+      } catch (abortReason) {
+        throw normalizeError(new CanceledError(String(abortReason ?? "cancelled"), config));
       }
-    } else if (error.request) {
-      errorMessage = "We’re having trouble loading this content.";
-    } else {
-      errorMessage = error.message;
+      return api(config);
     }
 
-    return Promise.reject({
-      message: errorMessage,
-      fieldErrors,
-      status: error.response ? error.response.status : null,
-      raw: error,
-    });
+    if (import.meta.env.DEV && error.type !== ErrorType.VALIDATION) {
+      console.warn(`[api] ${error.method} ${error.url} → ${error.type}`, {
+        status: error.status,
+        requestId: error.requestId ?? config._requestId,
+        devMessage: error.devMessage,
+      });
+    }
+    if (!error.requestId) error.requestId = config._requestId ?? null;
+    throw error;
   },
 );
 
 export default api;
-

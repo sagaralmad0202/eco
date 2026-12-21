@@ -286,6 +286,7 @@ export function NavMenu({ visible, onClose, departments, isAuthenticated, user, 
 
           <View style={[styles.rule, { backgroundColor: colors.border.subtle }]} />
 
+          <LinkRow icon="storefront-outline" label="Eco store" chevron onPress={() => go('/products')} />
           <LinkRow icon="receipt-outline" label="Orders" chevron onPress={() => go(isAuthenticated ? '/orders' : '/login')} />
 
           <View style={styles.appearance}>

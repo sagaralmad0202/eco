@@ -262,6 +262,7 @@ export default function ProductInfo({
       // Pass the chosen variant explicitly; the card-level variantId is only
       // the listing-price variant and would ignore the shopper's choice.
       const result = await addToCart({ ...product, variantId: selectedVariant.id }, orderQuantity, selectedColor, selectedVariant.size, false);
+      if (result?.skipped) return; // a second click while the first add is in flight
       if (!result?.ok) {
         toast.error(result?.error ?? "Could not add this to your cart.");
         return;

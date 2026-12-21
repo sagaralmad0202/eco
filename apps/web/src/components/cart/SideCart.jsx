@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useCart } from "../../hooks/useCart";
-import { removeCartItem, updateCartItem } from "../../redux/slices/cartSlice";
+import { removeCartItem } from "../../redux/slices/cartSlice";
 import { formatInr } from "../../utils/currency";
 import PriceTag from "../product/PriceTag";
 
@@ -47,10 +47,8 @@ export default function SideCart({ isOpen, onClose }) {
     if (updatingItemId === id) return;
     setUpdatingItemId(id);
     try {
-      const result = await updateQuantity(id, newQuantity);
-      if (updateCartItem?.rejected?.match?.(result)) {
-        toast.error(result.payload || "Could not update quantity. Please try again.");
-      }
+      // useCart rolls the line back and shows the (single) failure toast.
+      await updateQuantity(id, newQuantity);
     } catch (err) {
       toast.error(err?.message || "Could not update quantity. Please try again.");
     } finally {

@@ -111,7 +111,7 @@ gatewayApp.use(
       }
     },
     credentials: true,
-    exposedHeaders: ["x-access-token", "retry-after"],
+    exposedHeaders: ["x-access-token", "retry-after", "x-request-id"],
   }),
 );
 

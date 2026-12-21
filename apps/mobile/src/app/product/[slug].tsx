@@ -1,28 +1,18 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import {
-  StyleSheet,
-  View,
-  ScrollView,
-} from 'react-native';
+import { StyleSheet, View, ScrollView, ActivityIndicator } from 'react-native';
 import { Text } from '@/components/ui/text';
-import Animated, { ReduceMotion, SlideInDown } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { Card, Toast } from '@ant-design/react-native';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Toast } from '@ant-design/react-native';
 
 import { useAuth } from '@/context/auth-context';
-import { Button } from '@/components/ui/button';
-import { Chip } from '@/components/ui/chip';
-import { HeartButton } from '@/components/ui/heart-button';
-import { IconButton } from '@/components/ui/icon-button';
 import { Reveal, RollingText, staggerDelay } from '@/components/ui/motion';
-import { duration, easing, font, haptics, radius, shape, typography, useAppTheme } from '@/theme';
+import { haptics, useAppTheme } from '@/theme';
 import { useCart } from '@/context/cart-context';
 import {
   productsApi,
-  ratingOf,
   swatchColor,
   type BackendProduct,
   type CardProduct,
@@ -32,23 +22,23 @@ import {
 import { wishlistApi } from '@/services/wishlist-api';
 
 import ProductGallery from '@/components/product/ProductGallery';
-import { ColourSwatch } from '@/components/product/ColourSwatch';
-import { galleryImageWidth, prefetchImages } from '@/utils/sized-image';
-import PolicyCards from '@/components/product/PolicyCards';
-import SizeChartModal from '@/components/product/SizeChartModal';
-import ProductAccordion from '@/components/product/ProductAccordion';
-import ReviewsSection from '@/components/product/ReviewsSection';
-import RelatedProducts from '@/components/product/RelatedProducts';
+import { galleryImageWidth, prefetchImages, prefetchProductImage } from '@/utils/sized-image';
+import { EditorialProductCard } from '@/components/home/editorial/editorial-product-card';
 import ProductDetailsSkeleton from '@/components/product/ProductDetailsSkeleton';
 import { Touchable } from '@/components/ui/touchable';
 import { formatInr } from '@/utils/currency';
+import { RETURNS_DETAIL, RETURNS_NOTE } from '@/constants/store-policy';
+import { EditorialFooter } from '@/components/home/editorial/editorial-footer';
+import { DiamondRule, EcoLogo, headingFace, MAX_CONTENT_WIDTH, useEditorialLayout } from '@/components/home/editorial/primitives';
 
-const CardBody = Card.Body as React.ComponentType<
-  React.PropsWithChildren<React.ComponentProps<typeof Card.Body>>
->;
+/**
+ * Product page in the HiFashion kit's style (Figma 969:9389): photo with dots, tracked brand,
+ * name and price, colour dots and round sizes, a black "+ ADD TO BASKET" bar with the heart,
+ * MATERIALS and CARE text, the shipping / returns sections, then the rest of eco's page
+ * ("You may also like") and the kit footer. No reviews, as in the kit. Variants, stock, quantity, the bag and
+ * the wishlist work as before.
+ */
 
-/** The purchase bar rises from the bottom edge once the product is ready. */
-const PURCHASE_BAR_ENTERING = SlideInDown.duration(duration.slow).easing(easing.enter).reduceMotion(ReduceMotion.System);
 /** How long "Added to bag" stays on the button before it resets. */
 const ADDED_CONFIRMATION_MS = 1600;
 
@@ -111,11 +101,10 @@ function galleryUrlForColour(product: BackendProduct, url: string, colour: strin
 export default function ProductDetailScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
-  const { colors, elevation, isDark } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const { addToCart, cartCount } = useCart();
   const scrollRef = useRef<ScrollView>(null);
-  const reviewsSectionY = useRef<number>(0);
 
   const [product, setProduct] = useState<BackendProduct | null>(null);
   const [loading, setLoading] = useState(true);
@@ -124,7 +113,8 @@ export default function ProductDetailScreen() {
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
-  const [sizeChartOpen, setSizeChartOpen] = useState(false);
+  // The kit shows the shipping row open.
+  const [openPolicy, setOpenPolicy] = useState<number | null>(0);
   const [isAdding, setIsAdding] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
   useEffect(() => {
@@ -161,12 +151,10 @@ export default function ProductDetailScreen() {
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
-    reviewsSectionY.current = 0;
     setSelectedColor(null);
     setSelectedSize(null);
     setQuantity(1);
     setIsLiked(false);
-    setSizeChartOpen(false);
     void loadProduct();
   }, [loadProduct]);
 
@@ -426,22 +414,12 @@ export default function ProductDetailScreen() {
       ? product.category
       : 'General';
 
-  const { value: ratingVal, count: reviewsCount } = product ? ratingOf(product) : { value: '', count: 0 };
-  const badgeTag = selectedVariant?.discountPercent ? `−${selectedVariant.discountPercent}%` : null;
   const showSizes = hasSizes && !(sizeLabels.length === 1 && /^one size$/i.test(sizeLabels[0]));
-  const sizeChart = product?.sizeChart ?? null;
   const categorySlug = typeof product?.category === 'object' ? product?.category?.slug : undefined;
 
-  const scrollToReviews = () => {
-    if (reviewsSectionY.current > 0) {
-      scrollRef.current?.scrollTo({ y: Math.max(0, reviewsSectionY.current - 16), animated: true });
-    }
-  };
+
 
   const isSoldOut = stockStatus.type === 'out';
-  const statusColor = stockStatus.type === 'in'
-    ? colors.status.success.text
-    : isSoldOut ? colors.status.danger.text : colors.status.warning.text;
   // Only what the merchant supplied; nothing is filled in for them.
   const attributeSpecs = Object.entries(product?.attributes ?? {})
     .filter(([key, value]) => ATTRIBUTE_LABELS[key] && (typeof value === 'string' || Array.isArray(value)))
@@ -454,364 +432,342 @@ export default function ProductDetailScreen() {
     ...attributeSpecs,
     ...(selectedVariant?.sku ? [{ label: 'SKU', value: selectedVariant.sku }] : []),
   ];
-  const card = { borderRadius: shape.card, paddingBottom: 0, backgroundColor: colors.surface.default, borderColor: colors.border.default };
+  const { s, fs, gutter } = useEditorialLayout();
+  const insets = useSafeAreaInsets();
+  const ink = colors.editorial.ink;
+  const bodyInk = colors.editorial.body;
+  const muted = colors.editorial.muted;
+  const sectionTitle = [headingFace, { color: ink, fontSize: fs(14), letterSpacing: fs(14) * 0.2, marginBottom: s(10) }];
+  const paragraph = [headingFace, { color: bodyInk, fontSize: fs(13), lineHeight: fs(13) * 1.8 }];
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/shop'));
+  const brand = (product?.brand || categoryName).toUpperCase();
+  // The kit's CARE copy and rows (Figma 969:9389), shown as placeholder text like the footer's
+  // contact lines. TODO before release: replace with eco's real care, shipping, COD and returns terms.
+  const careSymbols = [
+    { icon: 'triangle-outline' as const, text: 'Do not use bleach' },
+    { icon: 'tumble-dryer-off' as const, text: 'Do not tumble dry' },
+    { icon: 'circle-outline' as const, text: 'Dry clean with tetrachloroethylene' },
+    { icon: 'iron-outline' as const, text: 'Iron at a maximum of 110ºC/230ºF' },
+  ];
+  const policies = [
+    { icon: 'truck-outline' as const, title: 'Free Flat Rate Shipping', text: 'Estimated to be delivered on 09/11/2021 - 12/11/2021.' },
+    { icon: 'tag-outline' as const, title: 'COD Policy', text: 'Payment options are shown at checkout.' },
+    { icon: 'sync' as const, title: 'Return Policy', text: `${RETURNS_NOTE} ${RETURNS_DETAIL}` },
+  ];
+  const basketLabel = isSoldOut ? 'SOLD OUT' : justAdded ? 'ADDED TO BAG' : 'ADD TO BASKET';
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background.default }]}>
+    <View style={[styles.screen, { backgroundColor: colors.editorial.page }]}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <View style={[styles.header, { borderBottomColor: colors.border.subtle }]}>
-        <View style={styles.headerInner}>
+      {/* The kit header with back in place of the menu: ←, eco, bag. */}
+      <View style={{ backgroundColor: colors.editorial.header, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
+        <View style={[styles.headerBar, { height: Math.max(48, s(48)) }]}>
+          <Touchable accessibilityRole="button" accessibilityLabel="Go back" activeOpacity={0.6} onPress={goBack} style={[styles.headerIcon, { left: s(28) - 24 }]}>
+            <Ionicons name="arrow-back-outline" size={Math.max(22, s(23))} color={colors.editorial.logo} />
+          </Touchable>
+          <EcoLogo scale={0.76} />
           <Touchable
             accessibilityRole="button"
-            accessibilityLabel="Go back"
-            activeOpacity={0.7}
-            style={styles.backButton}
-            onPress={() => router.canGoBack() ? router.back() : router.replace('/shop')}
+            accessibilityLabel={cartCount > 0 ? `Open bag, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}` : 'Open bag'}
+            activeOpacity={0.6}
+            onPress={() => router.push(isAuthenticated ? '/bag' : '/login')}
+            style={[styles.headerIcon, { right: s(35) - 24 }]}
           >
-            <Ionicons name="arrow-back" size={21} color={colors.icon.primary} />
-            <Text style={[styles.backLabel, { color: colors.text.primary }]}>Back</Text>
+            <Ionicons name="bag-outline" size={Math.max(20, s(21))} color={colors.editorial.logo} />
+            {cartCount > 0 ? (
+              <View style={[styles.badge, { backgroundColor: colors.editorial.accent }]}>
+                <Text style={[headingFace, { color: '#FFFFFF', fontSize: 10 }]}>{cartCount > 99 ? '99+' : cartCount}</Text>
+              </View>
+            ) : null}
           </Touchable>
-          <View style={styles.headerActions}>
-            <HeartButton
-              active={isLiked}
-              onToggle={() => void handleToggleWishlist()}
-              accessibilityLabel={isLiked ? 'Remove from wishlist' : 'Save to wishlist'}
-              variant="plain"
-              size="lg"
-            />
-            <IconButton
-              icon="bag-handle-outline"
-              accessibilityLabel={`Open bag, ${cartCount} items`}
-              size="lg"
-              badge={cartCount}
-              onPress={() => router.push('/bag')}
-            />
-          </View>
         </View>
       </View>
 
-      <ScrollView
-        ref={scrollRef}
-        style={styles.scroll}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.page}
-      >
-        {loading ? (
-          <ProductDetailsSkeleton />
-        ) : error || !product ? (
-          <View style={styles.error}>
-            <Ionicons name="cube-outline" size={36} color={colors.icon.tertiary} />
-            <Text accessibilityRole="header" style={[styles.sectionHeading, { color: colors.text.primary }]}>
-              Product unavailable
-            </Text>
-            <Text style={[styles.errorCopy, { color: colors.text.secondary }]}>
-              We couldn’t load this product. Try again or return to the shop.
-            </Text>
-            <Button title="Try again" onPress={loadProduct} style={styles.errorButton} />
-            <Button title="Back to shop" variant="outline" onPress={() => router.replace('/shop')} style={styles.errorButton} />
-          </View>
-        ) : (
-          <>
-            <ProductGallery
-              key={product.id || product.slug}
-              images={galleryImages}
-              productName={product.name}
-              tag={badgeTag}
-            />
-
-            <Reveal delay={staggerDelay(1)} style={styles.summary}>
-              <Touchable
-                accessibilityRole="button"
-                accessibilityLabel={`Browse ${categoryName}`}
-                onPress={() => router.push(categorySlug ? { pathname: '/shop', params: { category: categorySlug } } : '/shop')}
-                activeOpacity={0.7}
-                style={styles.category}
-              >
-                <Text style={[styles.categoryLabel, { color: colors.text.secondary }]}>{categoryName}</Text>
-                <Ionicons name="chevron-forward" size={12} color={colors.icon.secondary} />
-              </Touchable>
-              <Text accessibilityRole="header" maxFontSizeMultiplier={1.2} style={[styles.title, { color: colors.text.primary }]}>
-                {product.name}
+      <ScrollView ref={scrollRef} style={styles.screen} showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <View style={styles.column}>
+          {loading ? (
+            <ProductDetailsSkeleton />
+          ) : error || !product ? (
+            <View style={[styles.error, { paddingHorizontal: gutter, gap: s(12) }]}>
+              <Ionicons name="cube-outline" size={36} color={muted} />
+              <Text accessibilityRole="header" style={[headingFace, { color: ink, fontSize: fs(18) }]}>Product unavailable</Text>
+              <Text style={[headingFace, { color: bodyInk, fontSize: fs(13), textAlign: 'center' }]}>
+                We couldn’t load this product. Try again or return to the shop.
               </Text>
-              <Touchable
-                accessibilityRole="button"
-                onPress={scrollToReviews}
-                activeOpacity={0.72}
-                style={styles.ratingLink}
-              >
-                {reviewsCount > 0 && (
-                  <>
-                    <Ionicons name="star" size={14} color={colors.commerce.rating} />
-                    <Text style={[styles.rating, { color: colors.text.primary }]}>{ratingVal}</Text>
-                  </>
-                )}
-                <Text style={[styles.reviewLabel, { color: colors.text.secondary }]}>
-                  {reviewsCount > 0 ? `${reviewsCount} ${reviewsCount === 1 ? 'review' : 'reviews'}` : 'Reviews'}
-                </Text>
-                <Ionicons name="chevron-down" size={12} color={colors.icon.secondary} />
+              <Touchable accessibilityRole="button" onPress={loadProduct} style={[styles.outline, { borderColor: colors.editorial.rule }]}>
+                <Text style={[headingFace, { color: ink, fontSize: fs(14), letterSpacing: 1.5 }]}>TRY AGAIN</Text>
               </Touchable>
-              <View style={styles.priceRow}>
-                <View style={styles.priceGroup}>
-                  <RollingText style={[styles.price, { color: colors.text.primary }]}>{displayPrice}</RollingText>
-                  {discountPercent && (
-                    <>
-                      <Text style={[styles.comparePrice, { color: colors.text.tertiary }]}>{displayComparePrice}</Text>
-                      <Text style={[styles.discount, { color: colors.commerce.salePrice, backgroundColor: colors.status.danger.surface }]}>
-                        {discountPercent}
-                      </Text>
-                    </>
-                  )}
-                </View>
-                <View style={styles.availability} accessibilityLiveRegion="polite">
-                  <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
-                  <Text style={[styles.statusLabel, { color: statusColor }]}>{stockStatus.label}</Text>
-                </View>
+              <Touchable accessibilityRole="button" onPress={() => router.replace('/shop')} style={styles.textButton}>
+                <Text style={[headingFace, { color: bodyInk, fontSize: fs(13), textDecorationLine: 'underline' }]}>Back to shop</Text>
+              </Touchable>
+            </View>
+          ) : (
+            <>
+              <View style={{ paddingHorizontal: gutter, paddingTop: s(12) }}>
+                <ProductGallery key={product.id || product.slug} images={galleryImages} productName={product.name} dots />
               </View>
-            </Reveal>
 
-            <Reveal delay={staggerDelay(2)}>
-            <Card style={card}>
-              <CardBody style={styles.options}>
-                {hasColours && (
-                  <View style={styles.option}>
-                    <View style={styles.optionTitle}>
-                      <Text style={[styles.optionLabel, { color: colors.text.primary }]}>Colour </Text>
-                      {/* The colour name rolls to the new one instead of snapping. */}
-                      <RollingText style={[styles.optionLabel, styles.optionValue, { color: colors.text.secondary }]}>
-                        {selectedColor ?? ''}
-                      </RollingText>
-                    </View>
-                    <View style={styles.optionChoices}>
-                      {colourChoices.map((colour) => (
-                        <ColourSwatch
-                          key={colour.name}
-                          name={colour.name}
-                          color={swatchColor(colour)}
-                          selected={selectedColor === colour.name}
-                          inStock={colour.inStock}
-                          onSelect={() => chooseColour(colour.name)}
-                        />
-                      ))}
-                    </View>
-                  </View>
-                )}
-
-                {showSizes && (
-                  <View style={styles.option}>
-                    <View style={styles.optionHeader}>
-                      <Text style={[styles.optionLabel, { color: colors.text.primary }]}>
-                        {sizeGroups.length === 1 && sizeGroups[0].system !== 'ALPHA' ? sizeGroups[0].label : 'Size'}
-                      </Text>
-                      {sizeChart && (
-                        <Touchable accessibilityRole="button" onPress={() => setSizeChartOpen(true)}
-                          activeOpacity={0.75} style={styles.sizeGuide}>
-                          <Text style={[styles.reviewLabel, { color: colors.text.secondary }]}>Size chart</Text>
-                        </Touchable>
-                      )}
-                    </View>
-                    <View style={styles.optionChoices}>
-                      {sizeLabels.filter(sizeExists).map((size) => {
-                        const available = sizeAvailable(size);
-                        return (
-                          <Chip
-                            key={size}
-                            label={available ? size : `${size} · Sold out`}
-                            selected={size === selectedSize}
-                            disabled={!available}
-                            accessibilityLabel={`Size ${size}${available ? '' : ', sold out'}`}
-                            style={styles.sizeChip}
-                            onPress={() => {
-                              setSelectedSize(size);
-                              setQuantity(1);
-                            }}
-                          />
-                        );
-                      })}
-                    </View>
-                  </View>
-                )}
-
-                <View style={[styles.quantityRow, { borderTopColor: colors.border.subtle }]}>
-                  <Text style={[styles.optionLabel, { color: colors.text.primary }]}>Quantity</Text>
-                  <View style={[styles.stepper, { borderColor: colors.border.default }]}>
-                    <IconButton
-                      icon="remove"
-                      accessibilityLabel="Decrease quantity"
-                      size="md"
-                      haptic="light"
-                      disabled={quantity <= 1 || isSoldOut}
-                      onPress={() => setQuantity((value) => Math.max(1, value - 1))}
-                    />
-                    <RollingText accessibilityLiveRegion="polite" style={[styles.quantity, { color: colors.text.primary }]}>
-                      {quantity}
-                    </RollingText>
-                    <IconButton
-                      icon="add"
-                      accessibilityLabel="Increase quantity"
-                      size="md"
-                      haptic="light"
-                      disabled={quantity >= stockLimit || isSoldOut}
-                      onPress={() => setQuantity((value) => Math.min(stockLimit, value + 1))}
-                    />
-                  </View>
+              <Reveal delay={staggerDelay(1)} style={{ paddingHorizontal: gutter, paddingTop: s(16) }}>
+                <Touchable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Browse ${categoryName}`}
+                  activeOpacity={0.7}
+                  onPress={() => router.push(categorySlug ? { pathname: '/shop', params: { category: categorySlug } } : '/shop')}
+                  style={styles.selfStart}
+                >
+                  <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[headingFace, { color: ink, fontSize: fs(16), letterSpacing: fs(16) * 0.25 }]}>{brand}</Text>
+                </Touchable>
+                <Text accessibilityRole="header" maxFontSizeMultiplier={1.5} style={[headingFace, { color: bodyInk, fontSize: fs(16), lineHeight: fs(16) * 1.5, marginTop: s(4) }]}>
+                  {product.name}
+                </Text>
+                <View style={[styles.row, { gap: s(10), marginTop: s(8), flexWrap: 'wrap' }]}>
+                  <RollingText style={[headingFace, { color: colors.editorial.price, fontSize: fs(18) }]}>{displayPrice}</RollingText>
                 </View>
-              </CardBody>
-            </Card>
-            </Reveal>
+              </Reveal>
 
-            <Reveal delay={staggerDelay(3)} style={styles.detailSection}>
-              <Text accessibilityRole="header" style={[styles.sectionHeading, { color: colors.text.primary }]}>
-                Product details
-              </Text>
-              {!!product.description && (
-                <Text style={[styles.description, { color: colors.text.secondary }]}>{product.description}</Text>
-              )}
-              <Card style={card}>
-                <CardBody style={styles.specs}>
-                  {specs.map(({ label, value }, index) => (
-                    <View key={label} style={[styles.specRow, index > 0 && {
-                      borderTopWidth: StyleSheet.hairlineWidth,
-                      borderTopColor: colors.border.subtle,
-                    }]}>
-                      <Text style={[styles.specLabel, { color: colors.text.secondary }]}>{label}</Text>
-                      <Text style={[styles.specValue, { color: colors.text.primary }]}>{value}</Text>
+              {/* Colour dots and round sizes, as the kit draws them. One item per tap on the bar. */}
+              <Reveal delay={staggerDelay(2)} style={{ paddingHorizontal: gutter, paddingTop: s(14), gap: s(12) }}>
+                {hasColours ? (
+                  <View style={[styles.row, { gap: s(10), flexWrap: 'wrap' }]}>
+                    <Text style={[headingFace, { color: muted, fontSize: fs(12), minWidth: s(44) }]}>Color</Text>
+                    {colourChoices.map((colour) => {
+                      const selected = selectedColor === colour.name;
+                      return (
+                        <Touchable
+                          key={colour.name}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected }}
+                          accessibilityLabel={`${colour.name}${colour.inStock ? '' : ', sold out'}`}
+                          activeOpacity={0.7}
+                          onPress={() => chooseColour(colour.name)}
+                          style={styles.swatchTouch}
+                        >
+                          <View style={[styles.swatchRing, { borderColor: selected ? ink : 'transparent', opacity: colour.inStock ? 1 : 0.4 }]}>
+                            <View style={[styles.swatch, { backgroundColor: swatchColor(colour), borderColor: colors.editorial.rule }]} />
+                          </View>
+                        </Touchable>
+                      );
+                    })}
+                  </View>
+                ) : null}
+
+                {showSizes ? (
+                  <View style={[styles.row, { gap: s(8), flexWrap: 'wrap' }]}>
+                    <Text style={[headingFace, { color: muted, fontSize: fs(12), minWidth: s(44) }]}>
+                      {sizeGroups.length === 1 && sizeGroups[0].system !== 'ALPHA' ? sizeGroups[0].label : 'Size'}
+                    </Text>
+                    {sizeLabels.filter(sizeExists).map((size) => {
+                      const available = sizeAvailable(size);
+                      const selected = size === selectedSize;
+                      return (
+                        <Touchable
+                          key={size}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected, disabled: !available }}
+                          accessibilityLabel={`Size ${size}${available ? '' : ', sold out'}`}
+                          disabled={!available}
+                          activeOpacity={0.7}
+                          onPress={() => { setSelectedSize(size); setQuantity(1); }}
+                          hitSlop={6}
+                          style={[styles.sizeCircle, {
+                            minWidth: Math.max(32, s(32)), height: Math.max(32, s(32)),
+                            backgroundColor: selected ? colors.editorial.button : 'transparent',
+                            borderColor: selected ? colors.editorial.button : colors.editorial.rule,
+                            opacity: available ? 1 : 0.35,
+                          }]}
+                        >
+                          <Text style={[headingFace, { color: selected ? colors.editorial.onButton : bodyInk, fontSize: fs(12), textDecorationLine: available ? 'none' : 'line-through' }]}>{size}</Text>
+                        </Touchable>
+                      );
+                    })}
+                  </View>
+                ) : null}
+              </Reveal>
+
+              {/* The kit's black bar: + ADD TO BASKET on the left, the heart on the right. */}
+              <View style={[styles.row, { backgroundColor: colors.editorial.button, marginTop: s(20), minHeight: Math.max(52, s(56)) }]}>
+                <Touchable
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: isSoldOut, busy: isAdding }}
+                  accessibilityLabel={isSoldOut ? 'Sold out' : `Add to bag, ${displayPrice}${quantity > 1 ? ` each, ${quantity} items` : ''}`}
+                  disabled={isSoldOut || isAdding}
+                  activeOpacity={0.85}
+                  onPress={handleAddToCart}
+                  style={[styles.row, styles.flex, { paddingHorizontal: gutter, gap: s(12), alignSelf: 'stretch' }]}
+                >
+                  {isAdding ? (
+                    <ActivityIndicator size="small" color={colors.editorial.onButton} />
+                  ) : (
+                    <Ionicons name={justAdded ? 'checkmark' : 'add'} size={Math.max(20, s(22))} color={colors.editorial.onButton} />
+                  )}
+                  <Text style={[headingFace, { color: colors.editorial.onButton, fontSize: fs(15), letterSpacing: fs(15) * 0.12, opacity: isSoldOut ? 0.6 : 1 }]}>{basketLabel}</Text>
+                </Touchable>
+                <Touchable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isLiked }}
+                  accessibilityLabel={isLiked ? 'Remove from wishlist' : 'Save to wishlist'}
+                  activeOpacity={0.7}
+                  onPress={() => void handleToggleWishlist()}
+                  style={[styles.heartTouch, { marginRight: gutter - 12 }]}
+                >
+                  <Ionicons name={isLiked ? 'heart' : 'heart-outline'} size={Math.max(20, s(22))} color={colors.editorial.onButton} />
+                </Touchable>
+              </View>
+
+              <Reveal delay={staggerDelay(3)} style={{ paddingHorizontal: gutter, paddingTop: s(28), gap: s(24) }}>
+                <View>
+                  <Text accessibilityRole="header" style={sectionTitle}>MATERIALS</Text>
+                  {product.description ? <Text style={[paragraph, { marginBottom: s(10) }]}>{product.description}</Text> : null}
+                  {specs.map(({ label, value }) => (
+                    <View key={label} style={[styles.row, { gap: s(12), paddingVertical: s(3) }]}>
+                      <Text style={[headingFace, { color: muted, fontSize: fs(12), width: s(96) }]}>{label}</Text>
+                      <Text style={[headingFace, styles.flex, { color: bodyInk, fontSize: fs(13) }]}>{value}</Text>
                     </View>
                   ))}
-                </CardBody>
-              </Card>
-              <ProductAccordion careInstructions={product.careInstructions} />
-              <PolicyCards />
-            </Reveal>
+                </View>
 
-            <View onLayout={({ nativeEvent }) => { reviewsSectionY.current = nativeEvent.layout.y; }}>
-              <ReviewsSection key={product.id || product.slug} productId={product.id || product.slug} />
-            </View>
-            <RelatedProducts
-              currentProductId={product.id}
-              currentProductSlug={product.slug}
-              categorySlug={categorySlug}
-              savedIds={savedIds}
-              onToggleSave={(item) => void toggleRelatedSave(item)}
-            />
-          </>
-        )}
-      </ScrollView>
+                <View>
+                  <Text accessibilityRole="header" style={sectionTitle}>CARE</Text>
+                  <Text style={paragraph}>
+                    To keep your jackets and coats clean, you only need to freshen them up and go over them with a cloth or a clothes brush. If you need to dry clean a garment, look for a dry cleaner that uses technologies that are respectful of the environment.
+                  </Text>
+                  <View style={{ marginTop: s(14), gap: s(12) }}>
+                    {careSymbols.map((item) => (
+                      <View key={item.text} style={[styles.row, { gap: s(12) }]}>
+                        <MaterialCommunityIcons name={item.icon} size={18} color={bodyInk} />
+                        <Text style={[headingFace, styles.flex, { color: bodyInk, fontSize: fs(13) }]}>{item.text}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
 
-      {product && !loading && !error && (
-        <Animated.View entering={PURCHASE_BAR_ENTERING} style={[styles.purchaseBar, elevation.bar, { backgroundColor: colors.surface.default, borderTopColor: colors.border.subtle }]}>
-          <View style={styles.purchaseInner}>
-            <View style={styles.purchaseAmount}>
-              <RollingText style={[styles.purchasePrice, { color: colors.text.primary }]}>{displayPrice}</RollingText>
-              {quantity > 1 && (
-                <Text style={[styles.purchaseUnit, { color: colors.text.secondary }]}>per item</Text>
-              )}
-            </View>
-            <View style={styles.purchaseButtonWrap}>
-              <Button
-                title={isSoldOut ? 'Sold out' : justAdded ? 'Added to bag' : 'Add to bag'}
-                icon={isSoldOut ? undefined : justAdded ? 'checkmark' : 'bag-handle-outline'}
-                loading={isAdding}
-                disabled={isSoldOut}
-                fullWidth
-                onPress={handleAddToCart}
+                <View>
+                  <Text accessibilityRole="header" style={sectionTitle}>CARE</Text>
+                  {policies.map((item, index) => {
+                    const open = openPolicy === index;
+                    return (
+                      <View key={item.title} style={{ borderBottomColor: colors.editorial.rule, borderBottomWidth: StyleSheet.hairlineWidth * 2 }}>
+                        <Touchable
+                          accessibilityRole="button"
+                          accessibilityState={{ expanded: open }}
+                          activeOpacity={0.7}
+                          onPress={() => setOpenPolicy(open ? null : index)}
+                          style={[styles.row, { minHeight: 48, gap: s(12) }]}
+                        >
+                          <MaterialCommunityIcons name={item.icon} size={18} color={bodyInk} />
+                          <Text style={[headingFace, styles.flex, { color: ink, fontSize: fs(14) }]}>{item.title}</Text>
+                          <Ionicons name={open ? 'chevron-up-outline' : 'chevron-down-outline'} size={18} color={muted} />
+                        </Touchable>
+                        {open ? <Text style={[paragraph, { paddingLeft: 18 + s(12), paddingBottom: s(12), color: muted }]}>{item.text}</Text> : null}
+                      </View>
+                    );
+                  })}
+                </View>
+              </Reveal>
+
+
+              <View style={{ alignItems: 'center', marginTop: s(32) }}>
+                <Text accessibilityRole="header" style={[headingFace, { color: ink, fontSize: fs(18), letterSpacing: fs(18) * 0.22 }]}>YOU MAY ALSO LIKE</Text>
+                <DiamondRule color={colors.editorial.rule} style={{ marginTop: s(6) }} />
+              </View>
+              <KitRelated
+                productId={product.id}
+                productSlug={product.slug}
+                categorySlug={categorySlug}
+                savedIds={savedIds}
+                onToggleSave={(item) => void toggleRelatedSave(item)}
               />
-            </View>
-          </View>
-        </Animated.View>
-      )}
-      {sizeChart && <SizeChartModal isOpen={sizeChartOpen} onClose={() => setSizeChartOpen(false)} chart={sizeChart} />}
-    </SafeAreaView>
+            </>
+          )}
+        </View>
+
+        {!loading ? (
+          <EditorialFooter
+            links={[
+              { label: 'Shop', onPress: () => router.push('/shop') },
+              { label: 'My Orders', onPress: () => router.push(isAuthenticated ? '/orders' : '/login') },
+              { label: 'Privacy', onPress: () => router.push('/privacy') },
+            ]}
+          />
+        ) : null}
+      </ScrollView>
+    </View>
   );
 }
 
-const MAX_WIDTH = 640;
-const GUTTER = 20;
+/** "You may also like" as the kit draws it: a two-column grid of four, same type first. */
+function KitRelated({ productId, productSlug, categorySlug, savedIds, onToggleSave }: {
+  productId?: string;
+  productSlug?: string;
+  categorySlug?: string;
+  savedIds: Record<string, boolean>;
+  onToggleSave: (item: CardProduct) => void;
+}) {
+  const router = useRouter();
+  const { colors } = useAppTheme();
+  const { s, gutter, width } = useEditorialLayout();
+  const [items, setItems] = useState<CardProduct[]>([]);
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const others = (list: CardProduct[]) => list.filter((p) => p.id !== productId && p.slug !== productSlug);
+        const near = categorySlug ? others((await productsApi.list({ category: categorySlug, limit: 8 })).items) : [];
+        const rest = near.length >= 4 ? [] : others((await productsApi.list({ sort: 'newest', limit: 8 })).items);
+        if (mounted) setItems([...near, ...rest.filter((p) => !near.some((n) => n.id === p.id))].slice(0, 4));
+      } catch {
+        // The section simply stays hidden.
+      }
+    })();
+    return () => { mounted = false; };
+  }, [productId, productSlug, categorySlug]);
+  if (!items.length) return null;
+  const gap = s(12);
+  const cardWidth = Math.floor((Math.min(width, MAX_CONTENT_WIDTH) - gutter * 2 - gap) / 2);
+  const ratio = 200 / 165;
+  return (
+    <View style={[styles.row, { flexWrap: 'wrap', columnGap: gap, rowGap: s(20), paddingHorizontal: gutter, marginTop: s(20), marginBottom: s(28), alignItems: 'flex-start' }]}>
+      {items.map((item) => (
+        <View key={item.id}>
+          <EditorialProductCard
+            product={item}
+            width={cardWidth}
+            imageRatio={ratio}
+            nameSize={12}
+            onOpen={(p) => { prefetchProductImage(p.image); router.push(`/product/${p.slug || p.id}` as any); }}
+          />
+          <Touchable
+            accessibilityRole="button"
+            accessibilityState={{ selected: !!savedIds[item.id] }}
+            accessibilityLabel={`${savedIds[item.id] ? 'Remove' : 'Save'} ${item.name} ${savedIds[item.id] ? 'from' : 'to'} wishlist`}
+            activeOpacity={0.6}
+            onPress={() => onToggleSave(item)}
+            style={[styles.heartTouch, { position: 'absolute', right: 0, top: Math.round(cardWidth * ratio) - 48 }]}
+          >
+            <Ionicons name={savedIds[item.id] ? 'heart' : 'heart-outline'} size={18} color={colors.editorial.accent} />
+          </Touchable>
+        </View>
+      ))}
+    </View>
+  );
+}
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { borderBottomWidth: StyleSheet.hairlineWidth },
-  headerInner: {
-    width: '100%',
-    maxWidth: MAX_WIDTH,
-    alignSelf: 'center',
-    minHeight: 56,
-    paddingHorizontal: GUTTER,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  backButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  backLabel: { ...typography.label },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 4, marginRight: -10 },
-  scroll: { flex: 1 },
-  page: {
-    width: '100%',
-    maxWidth: MAX_WIDTH,
-    alignSelf: 'center',
-    paddingHorizontal: GUTTER,
-    paddingTop: 16,
-    paddingBottom: 32,
-    gap: 24,
-  },
-  summary: { gap: 4 },
-  category: { minHeight: 28, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5 },
-  categoryLabel: { ...typography.overline },
-  title: { ...typography.display },
-  ratingLink: { minHeight: 44, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6 },
-  rating: { ...typography.bodySmall, ...font('semibold') },
-  reviewLabel: { ...typography.bodySmall, textDecorationLine: 'underline' },
-  priceRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 16, rowGap: 6 },
-  priceGroup: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 },
-  price: { ...typography.priceLarge },
-  comparePrice: { ...typography.body, textDecorationLine: 'line-through' },
-  discount: { ...typography.labelSmall, ...font('semibold'), borderRadius: radius.sm, paddingHorizontal: 6, paddingVertical: 3, overflow: 'hidden' },
-  availability: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  statusDot: { width: 6, height: 6, borderRadius: 3 },
-  statusLabel: { ...typography.labelSmall, ...font('semibold') },
-  options: { borderTopWidth: 0, padding: 16, paddingVertical: 16, gap: 16 },
-  option: { gap: 8 },
-  optionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  optionLabel: { ...typography.label, ...font('semibold') },
-  optionValue: { ...font('regular') },
-  optionChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  optionTitle: { flexDirection: 'row', alignItems: 'center' },
-  sizeGuide: { minHeight: 44, justifyContent: 'center' },
-  sizeChip: { minWidth: 52, alignItems: 'center' },
-  swatchColor: { flex: 1, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth },
-  quantityRow: {
-    paddingTop: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  stepper: { borderWidth: 1, borderRadius: radius.full, flexDirection: 'row', alignItems: 'center', padding: 2 },
-  quantity: { minWidth: 28, textAlign: 'center', ...typography.label, ...font('semibold') },
-  detailSection: { gap: 12 },
-  sectionHeading: { ...typography.titleLarge },
-  description: { ...typography.body },
-  specs: { borderTopWidth: 0, paddingVertical: 0, paddingHorizontal: 16 },
-  specRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 13 },
-  specLabel: { ...typography.bodySmall, flexShrink: 0 },
-  specValue: { ...typography.bodySmall, ...font('medium'), textAlign: 'right', flexShrink: 1 },
-  purchaseBar: { borderTopWidth: StyleSheet.hairlineWidth },
-  purchaseInner: {
-    width: '100%',
-    maxWidth: MAX_WIDTH,
-    paddingHorizontal: GUTTER,
-    paddingVertical: 10,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-  },
-  purchaseAmount: { flexShrink: 1, maxWidth: '42%' },
-  purchasePrice: { ...typography.price },
-  purchaseUnit: { ...typography.caption, marginTop: 2 },
-  purchaseButtonWrap: { flex: 1, minWidth: 116 },
-  error: { minHeight: 300, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  errorCopy: { ...typography.body, textAlign: 'center' },
-  errorButton: { width: 180, alignSelf: 'center' },
+  flex: { flex: 1 },
+  scrollContent: { flexGrow: 1 },
+  column: { width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  selfStart: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' },
+  headerBar: { width: '100%', alignItems: 'center', justifyContent: 'center' },
+  headerIcon: { position: 'absolute', top: 0, bottom: 0, width: 48, alignItems: 'center', justifyContent: 'center' },
+  badge: { position: 'absolute', top: 6, right: 4, minWidth: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
+  error: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64 },
+  outline: { borderWidth: 1, minHeight: 44, paddingHorizontal: 28, alignItems: 'center', justifyContent: 'center' },
+  textButton: { minHeight: 36, justifyContent: 'center' },
+  swatchTouch: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', marginHorizontal: -6 },
+  swatchRing: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  swatch: { width: 16, height: 16, borderRadius: 8, borderWidth: StyleSheet.hairlineWidth },
+  sizeCircle: { borderRadius: 999, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  heartTouch: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
 });

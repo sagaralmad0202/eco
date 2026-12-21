@@ -206,8 +206,10 @@ async function rawRequest<T>(endpoint: string, options: RequestInit = {}): Promi
   if (!response.ok) {
     let message = 'An error occurred';
     if (data && typeof data === 'object') {
-      if (data.message) {
-        message = data.message;
+      // 422 validation (was 400): read the new envelope, then legacy fields.
+      const envelope = data.error && typeof data.error === 'object' ? data.error : null;
+      if (envelope?.message || data.message) {
+        message = envelope?.message ?? data.message;
       } else if (Array.isArray(data.errors) && data.errors.length > 0) {
         message = data.errors[0].message || data.errors[0];
       }

@@ -124,9 +124,26 @@ function rollbackPreviousCart(state) {
   }
 }
 
+// Put one line back to what the server last confirmed. Used when a quantity
+// change fails: only THAT line rolls back. (A whole-cart snapshot would also
+// undo another line's change that succeeded in the meantime.)
+function revertItemToServer(state, itemId) {
+  if (state.optimisticQuantities) delete state.optimisticQuantities[itemId];
+  const confirmed = state.serverQuantities?.[itemId];
+  const item = state.items.find((i) => i.id === itemId);
+  if (item && confirmed !== undefined) {
+    item.quantity = confirmed;
+    item.lineTotal = (Number(item.price) * confirmed).toFixed(2);
+    item.exceedsStock = item.stock ? confirmed > item.stock : false;
+  }
+  recalculateTotals(state);
+}
+
 function applyCart(state, cart) {
   state.id = cart?.id ?? null;
   const rawItems = (cart?.items ?? []).map(toUiItem);
+  // What the server says, before local optimistic values are laid on top.
+  state.serverQuantities = Object.fromEntries(rawItems.map((item) => [item.id, item.quantity]));
   const pendingIds = state.pendingRemoveIds || [];
   const optQuantities = state.optimisticQuantities || {};
 
@@ -290,7 +307,6 @@ export const cartSlice = createSlice({
     setItemQuantityOptimistic: (state, action) => {
       const { itemId, quantity } = action.payload;
       if (!state.optimisticQuantities) state.optimisticQuantities = {};
-      snapshotPreviousCart(state);
       state.optimisticQuantities[itemId] = quantity;
       const item = state.items.find((i) => i.id === itemId);
       if (item) {
@@ -302,10 +318,7 @@ export const cartSlice = createSlice({
     },
     rollbackOptimisticQuantity: (state, action) => {
       const { itemId } = action.payload || {};
-      if (itemId && state.optimisticQuantities) {
-        delete state.optimisticQuantities[itemId];
-      }
-      rollbackPreviousCart(state);
+      if (itemId) revertItemToServer(state, itemId);
     },
     // Called on logout. The server cart is untouched — it belongs to the
     // account and should still be there at the next sign-in — this only drops
@@ -353,7 +366,6 @@ export const cartSlice = createSlice({
         if (!state.optimisticQuantities) state.optimisticQuantities = {};
         if (!state.inFlightUpdateCount) state.inFlightUpdateCount = {};
 
-        snapshotPreviousCart(state);
         state.optimisticQuantities[itemId] = quantity;
         state.inFlightUpdateCount[itemId] =
           (state.inFlightUpdateCount[itemId] || 0) + 1;
@@ -367,15 +379,19 @@ export const cartSlice = createSlice({
         recalculateTotals(state);
       })
       .addCase(updateCartItem.fulfilled, (state, action) => {
-        const { itemId } = action.meta.arg;
+        const { itemId, quantity } = action.meta.arg;
         if (state.inFlightUpdateCount && state.inFlightUpdateCount[itemId]) {
           state.inFlightUpdateCount[itemId] -= 1;
           if (state.inFlightUpdateCount[itemId] <= 0) {
             delete state.inFlightUpdateCount[itemId];
-            if (state.optimisticQuantities) {
-              delete state.optimisticQuantities[itemId];
-            }
           }
+        }
+        // Drop the optimistic value only if it is the one the server just
+        // confirmed. If the shopper clicked again meanwhile, the newer value
+        // stays on screen (its own request follows) instead of flickering
+        // back to this older one.
+        if (state.optimisticQuantities?.[itemId] === quantity) {
+          delete state.optimisticQuantities[itemId];
         }
 
         const hasInFlight =
@@ -393,14 +409,11 @@ export const cartSlice = createSlice({
         applyCart(state, action.payload);
       })
       .addCase(updateCartItem.rejected, (state, action) => {
-        const { itemId } = action.meta.arg;
+        const { itemId, quantity } = action.meta.arg;
         if (state.inFlightUpdateCount && state.inFlightUpdateCount[itemId]) {
           state.inFlightUpdateCount[itemId] -= 1;
           if (state.inFlightUpdateCount[itemId] <= 0) {
             delete state.inFlightUpdateCount[itemId];
-            if (state.optimisticQuantities) {
-              delete state.optimisticQuantities[itemId];
-            }
           }
         }
 
@@ -411,8 +424,10 @@ export const cartSlice = createSlice({
 
         state.isMutating = hasInFlight;
 
-        if (!hasInFlight) {
-          rollbackPreviousCart(state);
+        // Roll back this line only, and only if no newer value was chosen
+        // while the request was out (that one is still on its way).
+        if (state.optimisticQuantities?.[itemId] === quantity) {
+          revertItemToServer(state, itemId);
         }
 
         state.error = action.payload ?? "Could not update quantity.";

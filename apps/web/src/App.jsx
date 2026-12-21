@@ -8,6 +8,8 @@ import ProtectedRoute from "./components/auth/ProtectedRoute";
 
 import Footer from "./components/layout/Footer";
 import ScrollToTop from "./components/layout/ScrollToTop";
+import ErrorBoundary from "./components/common/ErrorBoundary";
+import OfflineBanner from "./components/common/OfflineBanner";
 import PageSkeleton from "./components/skeletons/PageSkeleton";
 import ShopSkeleton from "./components/skeletons/ShopSkeleton";
 import CartSkeleton from "./components/skeletons/CartSkeleton";
@@ -183,7 +185,11 @@ export default function App() {
     <>
       <ScrollToTop />
       <Toaster position="top-right" />
+      <OfflineBanner />
 
+      {/* Outside Suspense so a failed lazy chunk is caught too. Keyed by path:
+          navigating away from a crashed page clears the error. */}
+      <ErrorBoundary resetKey={location.pathname}>
       <Suspense fallback={renderRouteSkeleton()}>
         <Routes>
           {/* Auth Public Pages */}
@@ -231,6 +237,7 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
+      </ErrorBoundary>
     </>
   );
 }

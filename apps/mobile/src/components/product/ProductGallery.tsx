@@ -68,6 +68,7 @@ function GalleryImage({
           source={{ uri: freshFabricPhotoUrl(uri) }}
           style={styles.fabricImage}
           resizeMode="cover"
+          contentPosition="center"
           onError={() => setFailed(true)}
           accessible={false}
         />
@@ -93,10 +94,13 @@ export default function ProductGallery({
   images,
   productName,
   tag,
+  dots = false,
 }: {
   images: string[];
   productName: string;
   tag?: string | null;
+  /** The HiFashion kit's look: small dots under the photo instead of thumbnails and the "1 / 4" counter. */
+  dots?: boolean;
 }) {
   const ui = useContext(ThemeContext);
   const { colors } = useAppTheme();
@@ -176,7 +180,7 @@ export default function ProductGallery({
           )}
           <View pointerEvents="none" style={styles.overlays}>
             {badge ? <Text style={[styles.badge, styles.tag, badgeColors]}>{badge}</Text> : <View />}
-            {hasPhotos && (
+            {hasPhotos && !dots && (
               <Text style={[styles.badge, badgeColors]} accessibilityLabel={`Photo ${activeIndex + 1} of ${images.length}`}>
                 {activeIndex + 1} / {images.length}
               </Text>
@@ -184,7 +188,29 @@ export default function ProductGallery({
           </View>
         </View>
       </Card>
-      {hasPhotos && (
+      {hasPhotos && dots && (
+        <View style={styles.dots}>
+          {images.map((_, index) => (
+            <Touchable
+              key={index}
+              accessibilityRole="button"
+              accessibilityLabel={`Show photo ${index + 1} of ${images.length}`}
+              accessibilityState={{ selected: activeIndex === index }}
+              hitSlop={8}
+              onPress={() => {
+                if (activeIndex !== index) haptics.selection();
+                selectImage(index);
+                slides.current?.scrollTo({ x: index * width, animated: true });
+              }}
+            >
+              <View style={[styles.dot, activeIndex === index
+                ? { backgroundColor: colors.text.primary, borderColor: colors.text.primary }
+                : { backgroundColor: 'transparent', borderColor: colors.text.tertiary }]} />
+            </Touchable>
+          ))}
+        </View>
+      )}
+      {hasPhotos && !dots && (
         <ScrollView
           ref={thumbnails}
           horizontal
@@ -231,7 +257,10 @@ export default function ProductGallery({
 
 const styles = StyleSheet.create({
   gallery: { gap: 12 },
-  stage: { aspectRatio: 1.12 },
+  dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10, paddingVertical: 4 },
+  dot: { width: 7, height: 7, borderRadius: 3.5, borderWidth: 1 },
+  // Same 2:3 shape as the product photos, so the whole outfit shows uncropped.
+  stage: { aspectRatio: 2 / 3 },
   slide: { height: '100%' },
   image: { width: '100%', height: '100%' },
   fabricFrame: { width: '100%', height: '100%', overflow: 'hidden' },

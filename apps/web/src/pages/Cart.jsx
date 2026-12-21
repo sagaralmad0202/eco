@@ -13,7 +13,8 @@ export default function Cart() {
   const navigate = useNavigate();
   const {
     items: cartItems,
-    updateQuantity: ctxUpdateQuantity,
+    updateQuantity: setQuantity,
+    changeQuantity,
     removeFromCart,
     subtotal,
     shippingFeeString,
@@ -51,11 +52,10 @@ export default function Cart() {
     }, 600);
   };
 
+  // useCart applies the delta to the latest intended quantity, debounces,
+  // sends one request per line at a time, and rolls back + toasts on failure.
   const updateQuantity = (id, delta) => {
-    const item = cartItems.find((i) => i.id === id);
-    if (item) {
-      ctxUpdateQuantity(id, Math.max(1, item.quantity + delta));
-    }
+    changeQuantity(id, delta);
   };
 
   const removeItem = async (id) => {
@@ -215,8 +215,7 @@ export default function Cart() {
                               id="qty"
                               value={item.quantity}
                               onChange={(e) => {
-                                const newQty = parseInt(e.target.value, 10);
-                                updateQuantity(item.id, newQty - item.quantity);
+                                setQuantity(item.id, parseInt(e.target.value, 10));
                               }}
                               className="form-select rounded-md bg-white px-2 py-1 text-xs outline-1 outline-offset-1 outline-line-control focus:outline-2 focus:-outline-offset-2 focus:outline-indigo-600 dark:bg-neutral-800"
                             >

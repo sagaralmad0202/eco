@@ -40,6 +40,10 @@ export function FadeImage({ source, style, resizeMode, displayWidth, ...props }:
   return (
     <Image
       cachePolicy="memory-disk"
+      // Product photos are tall (2:3) model shots drawn into square or wider frames.
+      // Cropping from the top keeps the model's face in view; only the feet are cut.
+      // Pass contentPosition to override (e.g. "center" for fabric close-ups).
+      contentPosition="top"
       transition={reduceMotion ? 0 : { duration: duration.normal, timing: 'ease-out' }}
       {...props}
       source={sized(source, displayWidth) as ExpoImageProps['source']}

@@ -1,5 +1,9 @@
 import api from "./api";
 
+// Placing an order runs a stock-reservation transaction; give it longer than
+// the default 10s (the server's budget for this route is 25s).
+export const PAYMENT_TIMEOUT_MS = 30_000;
+
 function generateIdempotencyKey(prefix = "idem") {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
@@ -11,6 +15,11 @@ function generateIdempotencyKey(prefix = "idem") {
 }
 
 export const orderApi = {
+  /**
+   * Pass the checkout attempt's key (services/checkoutSession.js). A fresh
+   * key per call would make every re-click a brand-new order; the generated
+   * fallback exists only for callers outside checkout.
+   */
   async create({ addressId, couponCode }, idempotencyKey) {
     const key = idempotencyKey || generateIdempotencyKey("ord");
     const response = await api.post(
@@ -23,6 +32,7 @@ export const orderApi = {
         headers: {
           "Idempotency-Key": key,
         },
+        timeout: PAYMENT_TIMEOUT_MS,
       },
     );
     return response.data;

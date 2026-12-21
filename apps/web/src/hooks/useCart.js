@@ -27,9 +27,29 @@ import {
   selectIsCartOpen,
 } from "../redux/slices/cartSlice";
 
-// Shared module-scoped debounce maps so multi-component operations coalesce seamlessly
-const updateDebounceTimers = new Map();
-const pendingQuantities = new Map();
+export const QUANTITY_DEBOUNCE_MS = 300;
+
+// Quantity sync, per cart line, shared by every component (drawer, bag page,
+// checkout) because it lives at module scope:
+//   desired  — the latest quantity the shopper chose (what the UI shows)
+//   timer    — debounce: only the final value after 300ms of quiet is sent
+//   inFlight — at most ONE PATCH per line at a time. If the shopper keeps
+//              clicking while it is out, the next PATCH carries the newest
+//              value once it returns. Responses therefore can't arrive out
+//              of order and leave a stale quantity on screen.
+//   waiters  — callers awaiting the line to settle
+const lineSync = new Map();
+
+// Variants with an add-to-cart request in flight. POST /cart/items adds to
+// the line (it is not idempotent), so a second click must not send again.
+const addsInFlight = new Set();
+
+function syncFor(itemId) {
+  if (!lineSync.has(itemId)) {
+    lineSync.set(itemId, { desired: null, timer: null, inFlight: false, waiters: [] });
+  }
+  return lineSync.get(itemId);
+}
 
 // Picks which variant a bare "add to bag" or detail page click means.
 function resolveVariantId(product, selectedSize) {
@@ -99,7 +119,18 @@ export function useCart() {
         return { ok: false, error: "No available variant found for this product." };
       }
 
-      const action = await dispatch(addItemToCart({ variantId, quantity }));
+      // Double-click on any add button: the second click is a no-op, not a
+      // second unit in the bag. Callers ignore { skipped: true }.
+      if (addsInFlight.has(variantId)) {
+        return { ok: false, skipped: true };
+      }
+      addsInFlight.add(variantId);
+      let action;
+      try {
+        action = await dispatch(addItemToCart({ variantId, quantity }));
+      } finally {
+        addsInFlight.delete(variantId);
+      }
 
       if (addItemToCart.rejected.match(action)) {
         return { ok: false, error: action.payload };
@@ -123,65 +154,100 @@ export function useCart() {
     [dispatch],
   );
 
+  /** Send the line's desired quantity, one request at a time. */
+  const sendLine = useCallback(
+    async (itemId) => {
+      const sync = syncFor(itemId);
+      if (sync.inFlight) return; // the running request sends the newest value when it returns
+      sync.inFlight = true;
+      const quantity = sync.desired;
+      let result;
+      try {
+        result = await dispatch(updateCartItem({ itemId, quantity }));
+      } finally {
+        sync.inFlight = false;
+      }
+
+      // More clicks are still debouncing: their flush will send.
+      if (sync.timer) return;
+      // The shopper changed it while this was out: send the newest value.
+      if (sync.desired !== quantity) {
+        sendLine(itemId);
+        return;
+      }
+
+      lineSync.delete(itemId);
+      if (updateCartItem.rejected.match(result)) {
+        // One toast per line, however many clicks led here. The reducer has
+        // already rolled this line back to the server's quantity.
+        toast.error(result.payload || "Could not update quantity.", { id: `cart-qty-${itemId}` });
+      }
+      sync.waiters.forEach((resolve) => resolve(result));
+    },
+    [dispatch],
+  );
+
   const flushPendingUpdates = useCallback(() => {
-    for (const [itemId, timer] of updateDebounceTimers.entries()) {
-      clearTimeout(timer);
-      const qty = pendingQuantities.get(itemId);
-      if (qty !== undefined) {
-        dispatch(updateCartItem({ itemId, quantity: qty }));
+    for (const [itemId, sync] of lineSync.entries()) {
+      if (sync.timer) {
+        clearTimeout(sync.timer);
+        sync.timer = null;
+        sendLine(itemId);
       }
     }
-    updateDebounceTimers.clear();
-    pendingQuantities.clear();
-  }, [dispatch]);
+  }, [sendLine]);
 
   const removeFromCart = useCallback(
     (itemId) => {
-      if (updateDebounceTimers.has(itemId)) {
-        clearTimeout(updateDebounceTimers.get(itemId));
-        updateDebounceTimers.delete(itemId);
-        pendingQuantities.delete(itemId);
+      const sync = lineSync.get(itemId);
+      if (sync) {
+        // A pending quantity change for a line being removed is moot.
+        clearTimeout(sync.timer);
+        sync.waiters.forEach((resolve) => resolve({ cancelled: true }));
+        lineSync.delete(itemId);
       }
       return dispatch(removeCartItem(itemId));
     },
     [dispatch],
   );
 
+  /**
+   * Set a line's quantity. Shows it at once (optimistic), sends only the
+   * final value after 300ms of quiet, rolls back with a toast on failure.
+   * Resolves with the settled thunk result.
+   */
   const updateQuantity = useCallback(
     (itemId, newQuantity) => {
-      if (newQuantity < 1) return undefined;
+      if (!Number.isFinite(newQuantity) || newQuantity < 1) return Promise.resolve(undefined);
 
       dispatch(setItemQuantityOptimistic({ itemId, quantity: newQuantity }));
-      pendingQuantities.set(itemId, newQuantity);
+      const sync = syncFor(itemId);
+      sync.desired = newQuantity;
+      clearTimeout(sync.timer);
+      sync.timer = setTimeout(() => {
+        sync.timer = null;
+        sendLine(itemId);
+      }, QUANTITY_DEBOUNCE_MS);
 
-      if (updateDebounceTimers.has(itemId)) {
-        clearTimeout(updateDebounceTimers.get(itemId));
-      }
-
-      return new Promise((resolve) => {
-        const timer = setTimeout(async () => {
-          updateDebounceTimers.delete(itemId);
-          const finalQty = pendingQuantities.get(itemId) ?? newQuantity;
-          pendingQuantities.delete(itemId);
-
-          try {
-            const result = await dispatch(
-              updateCartItem({ itemId, quantity: finalQty }),
-            );
-            if (updateCartItem.rejected.match(result)) {
-              toast.error(result.payload || "Could not update quantity.");
-            }
-            resolve(result);
-          } catch (err) {
-            toast.error(err?.message || "Could not update quantity.");
-            resolve({ error: err });
-          }
-        }, 300);
-
-        updateDebounceTimers.set(itemId, timer);
-      });
+      return new Promise((resolve) => sync.waiters.push(resolve));
     },
-    [dispatch],
+    [dispatch, sendLine],
+  );
+
+  /**
+   * +1 / -1 buttons. The delta is applied to the latest INTENDED quantity,
+   * not to `item.quantity` from the click's render: three clicks inside one
+   * frame give +3, not +1.
+   */
+  const changeQuantity = useCallback(
+    (itemId, delta) => {
+      const current =
+        lineSync.get(itemId)?.desired ??
+        dispatch((_, getState) => getState().cart.items.find((item) => item.id === itemId)?.quantity);
+      if (current === undefined || current === null) return Promise.resolve(undefined);
+      return updateQuantity(itemId, Math.max(1, current + delta));
+    },
+    [dispatch, updateQuantity],
   );
 
   const getItemQuantity = useCallback(
@@ -220,6 +286,7 @@ export function useCart() {
       addToCart,
       removeFromCart,
       updateQuantity,
+      changeQuantity,
       getItemQuantity,
       getVariantQuantity,
       clearCart,
@@ -248,6 +315,7 @@ export function useCart() {
       addToCart,
       removeFromCart,
       updateQuantity,
+      changeQuantity,
       getItemQuantity,
       getVariantQuantity,
       clearCart,

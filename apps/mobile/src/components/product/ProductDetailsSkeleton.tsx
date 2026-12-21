@@ -91,7 +91,7 @@ const styles = StyleSheet.create({
   },
   gallery: {
     width: '100%',
-    aspectRatio: 1.12,
+    aspectRatio: 2 / 3, // matches ProductGallery's stage
     borderRadius: 20,
     marginBottom: 12,
   },

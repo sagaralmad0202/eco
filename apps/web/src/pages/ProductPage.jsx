@@ -12,24 +12,41 @@ import ReviewsSection from "../components/product/ReviewsSection";
 import RelatedProducts from "../components/product/RelatedProducts";
 import QuickViewPanel from "../components/product/QuickViewPanel";
 import PromoBanner from "../components/common/PromoBanner";
+import { ErrorState, SlowNotice } from "../components/common/RequestState";
+import { useApiRequest } from "../hooks/useApiRequest";
+import { ErrorType } from "../services/http/errors";
 
 export default function ProductPage() {
   const { slug, id } = useParams();
   const productParam = id || slug;
 
-  const [fetchState, setFetchState] = useState({
-    param: null,
-    product: null,
-    error: null,
+  // Loading → success → error lives in useApiRequest. Changing product aborts
+  // the previous request, and the loader is derived from "has this product's
+  // request settled?", so it cannot get stuck on after a failure.
+  const {
+    data: product,
+    loading,
+    isSlow,
+    error,
+    retry,
+    mutate: updateProduct,
+  } = useApiRequest(productParam ? `product:${productParam}` : null, async ({ signal }) => {
+    const res = await productsApi.getBySlug(productParam, { signal });
+    return res?.data ? toCardProduct(res.data) : null;
   });
+
+  // Only a real "not there" answer shows the not-found screen. Network,
+  // timeout and server failures get an error state with Retry instead —
+  // before, every failure claimed the product did not exist.
+  // 410: the product belonged to a range the store no longer sells.
+  let unavailable = null;
+  if (error?.type === ErrorType.NOT_FOUND) unavailable = error.status === 410 ? "retired" : "missing";
+  else if (!loading && !error && productParam && product === null) unavailable = "missing";
+
   const [colorSelection, setColorSelection] = useState({
     productId: null,
     color: null,
   });
-
-  const loading = Boolean(productParam) && fetchState.param !== productParam;
-  const product = fetchState.param === productParam ? fetchState.product : null;
-  const error = fetchState.param === productParam ? fetchState.error : null;
 
   const activeColor =
     colorSelection.productId === product?.id
@@ -43,34 +60,6 @@ export default function ProductPage() {
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-    if (!productParam) return;
-
-    let cancelled = false;
-
-    productsApi
-      .getBySlug(productParam)
-      .then((res) => {
-        if (cancelled) return;
-        const adapted = res?.data ? toCardProduct(res.data) : null;
-        setFetchState({
-          param: productParam,
-          product: adapted,
-          error: adapted ? null : "missing",
-        });
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        // 410: the product belonged to a range the store no longer sells.
-        setFetchState({
-          param: productParam,
-          product: null,
-          error: err?.status === 410 ? "retired" : "missing",
-        });
-      });
-
-    return () => {
-      cancelled = true;
-    };
   }, [productParam]);
 
   const [quickViewProduct, setQuickViewProduct] = useState(null);
@@ -87,25 +76,22 @@ export default function ProductPage() {
 
   const handleSummaryUpdate = useCallback((summaryData) => {
     if (summaryData && typeof summaryData.totalReviews === "number") {
-      setFetchState((prev) => {
-        if (!prev.product) return prev;
+      updateProduct((prev) => {
+        if (!prev) return prev;
         if (
-          prev.product.rating === summaryData.averageRating &&
-          prev.product.reviews === summaryData.totalReviews
+          prev.rating === summaryData.averageRating &&
+          prev.reviews === summaryData.totalReviews
         ) {
           return prev;
         }
         return {
           ...prev,
-          product: {
-            ...prev.product,
-            rating: summaryData.averageRating,
-            reviews: summaryData.totalReviews,
-          },
+          rating: summaryData.averageRating,
+          reviews: summaryData.totalReviews,
         };
       });
     }
-  }, []);
+  }, [updateProduct]);
 
   return (
     <div className="bg-white text-neutral-900 dark:bg-neutral-900 dark:text-neutral-200">
@@ -116,15 +102,18 @@ export default function ProductPage() {
 
       {/* Main Content */}
       <main className="container mt-5 lg:mt-11 min-h-[60vh]">
-        {loading && !product ? (
-          <ProductDetailsSkeleton />
-        ) : error ? (
+        {loading ? (
+          <>
+            <ProductDetailsSkeleton />
+            <SlowNotice show={isSlow} className="pb-8" />
+          </>
+        ) : unavailable ? (
           <div className="text-center py-20">
             <h2 className="text-[length:var(--type-2xl)] font-semibold mb-2">
-              {error === "retired" ? "This item is no longer sold" : "Product not found"}
+              {unavailable === "retired" ? "This item is no longer sold" : "Product not found"}
             </h2>
             <p className="text-neutral-500 mb-6 max-w-md mx-auto">
-              {error === "retired"
+              {unavailable === "retired"
                 ? "This item is no longer available. Your earlier orders are unaffected."
                 : "We couldn't find this product. It may have been removed."}
             </p>
@@ -135,6 +124,8 @@ export default function ProductPage() {
               Shop all
             </Link>
           </div>
+        ) : error ? (
+          <ErrorState error={error} onRetry={retry} />
         ) : product ? (
           <>
             {/* Product Section: Gallery + Info */}

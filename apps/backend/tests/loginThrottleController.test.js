@@ -120,6 +120,11 @@ test("Redis completion outages use the shared 503 envelope without error-stack d
   expect(res.setHeader).toHaveBeenCalledWith("Retry-After", 1);
   expect(res.json).toHaveBeenCalledWith({
     success: false,
+    error: {
+      code: "SERVICE_UNAVAILABLE",
+      message: "Service temporarily unavailable. Please try again later.",
+      retryAfter: 1,
+    },
     message: "Service temporarily unavailable. Please try again later.",
     retryAfter: 1,
     requestId: "outage-request",

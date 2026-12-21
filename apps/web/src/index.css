@@ -7,6 +7,18 @@
 @theme {
   --color-fg-tertiary: #696764; /* text.tertiary: meta text, counts, helper icons. 5.6:1 on white */
   --color-line-control: #878682; /* border.control: form field outlines. 3.6:1 on white */
+  --color-fg: #111111; /* text.primary */
+  --color-fg-secondary: #585653; /* text.secondary: 7.3:1 on white */
+  --color-line: #e6e4df; /* border.default: decorative only, never a control's only edge */
+  --color-line-strong: #d3d1cd; /* border.strong */
+  --color-focus: #111111; /* border.focus */
+  --color-surface-muted: #f1efea; /* surface.muted: read-only fields, placeholders, skeletons */
+  --color-action: #111111; /* action.primary */
+  --color-action-pressed: #2c2b29; /* action.primaryPressed */
+  --color-on-action: #ffffff; /* action.onPrimary */
+  --color-danger: #c01323; /* status.danger.text: 5.8:1 on its tint */
+  --radius-input: 14px; /* shape.input */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 }
 
 @font-face {
@@ -138,6 +150,16 @@
   --text-muted: #9b9893; /* was #71717a (3.7:1 on dark cards); now 6.2:1 */
   --color-fg-tertiary: #9b9893;
   --color-line-control: #85827d;
+  --color-fg: #f5f2ee;
+  --color-fg-secondary: #c1bdb8;
+  --color-line: #2f2d2b;
+  --color-line-strong: #464542;
+  --color-focus: #f5f2ee;
+  --color-surface-muted: #22201e;
+  --color-action: #f5f2ee;
+  --color-action-pressed: #d6d4d0;
+  --color-on-action: #111111;
+  --color-danger: #fd8079;
   --border-main: #1f1f23;
   --card-bg: #18181b;
   --accent: #ffffff;

@@ -265,12 +265,14 @@ describe("idempotency middleware", () => {
     const res = makeRes();
     const next = jest.fn();
 
-    await middleware(req, res, next);
+    // No waiting here; the wait-then-replay path has its own tests.
+    await idempotency({ inProgressWaitMs: 0 })(req, res, next);
 
     expect(next).toHaveBeenCalledWith(
       expect.objectContaining({
         statusCode: 409,
-        message: expect.stringContaining("currently being processed"),
+        code: "IDEMPOTENCY_IN_PROGRESS",
+        message: expect.stringContaining("still being processed"),
       }),
     );
   });
@@ -326,7 +328,7 @@ describe("idempotency middleware", () => {
     expect(next).toHaveBeenCalledWith(
       expect.objectContaining({
         statusCode: 409,
-        message: expect.stringContaining("currently being processed"),
+        message: expect.stringContaining("still being processed"),
       }),
     );
   });

@@ -56,3 +56,13 @@ export function prefetchImages(urls: (string | null | undefined)[], displayWidth
   const sized = urls.map((url) => sizedImage(url, displayWidth)).filter((url): url is string => Boolean(url));
   if (sized.length) void Image.prefetch(sized, 'memory-disk').catch(() => undefined);
 }
+
+/**
+ * The same sized Cloudinary copy in black and white (e_grayscale), done by Cloudinary so it
+ * looks the same on iOS and Android. A non-Cloudinary URL comes back sized as usual, in colour.
+ */
+export function grayscaleImage(url: string | null | undefined, displayWidth: number): string | undefined {
+  const sized = sizedImage(url, displayWidth);
+  if (!sized || sized === url) return sized;
+  return sized.replace(/\/image\/upload\/(f_auto,q_auto,c_limit,w_\d+)\//, '/image/upload/$1,e_grayscale/');
+}

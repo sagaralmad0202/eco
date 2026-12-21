@@ -3,7 +3,8 @@ import { API_BASE_URL, authStorage, authApi } from './auth-api';
 export interface ApiErrorResponse {
   message: string;
   status?: number;
-  fieldErrors?: Array<{ path?: string[]; message: string }>;
+  // The API sends { field: "email", message } (422 VALIDATION_ERROR).
+  fieldErrors?: Array<{ field?: string; path?: string[]; message: string }>;
   raw?: any;
 }
 
@@ -80,12 +81,19 @@ async function rawApiRequest<T>(endpoint: string, options: RequestInit = {}): Pr
     let fieldErrors: any = null;
 
     if (data && typeof data === 'object') {
-      if (data.message) {
-        message = data.message;
+      // Validation errors are 422 (they were 400). Nothing here branches on
+      // the status: fields come from the body, so both work. Prefer the new
+      // envelope { error: { code, message, details } }, fall back to the
+      // legacy top-level fields older API builds send.
+      const envelope = data.error && typeof data.error === 'object' ? data.error : null;
+      if (envelope?.message || data.message) {
+        message = envelope?.message ?? data.message;
       }
-      const validationDetails = Array.isArray(data.details)
-        ? data.details
-        : data.errors;
+      const validationDetails = Array.isArray(envelope?.details)
+        ? envelope.details
+        : Array.isArray(data.details)
+          ? data.details
+          : data.errors;
       if (Array.isArray(validationDetails)) {
         fieldErrors = validationDetails;
       }
@@ -97,10 +105,18 @@ async function rawApiRequest<T>(endpoint: string, options: RequestInit = {}): Pr
     error.status = response.status;
     error.data = data;
     error.fieldErrors = fieldErrors;
+    error.code = envelopeCode(data);
     throw error;
   }
 
   return data as T;
+}
+
+/** Stable machine-readable code ("VALIDATION_ERROR", "RATE_LIMITED"), if sent. */
+function envelopeCode(data: any): string | null {
+  return data && typeof data === 'object' && data.error && typeof data.error === 'object'
+    ? data.error.code ?? null
+    : null;
 }
 
 export async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {

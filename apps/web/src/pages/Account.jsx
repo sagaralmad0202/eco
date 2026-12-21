@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useCallback, useId } from "react";
 import toast from "react-hot-toast";
 import { useNavigate, useLocation } from "react-router-dom";
 import Header from "../components/layout/Header";
@@ -42,7 +42,7 @@ const tabRoutes = {
 
 const fieldTextStyle = {
   fontFamily: '"Poppins", "Poppins Fallback", sans-serif',
-  fontSize: "14px",
+  fontSize: "16px",
   fontWeight: 400,
   lineHeight: "24px",
   letterSpacing: "0px",
@@ -64,12 +64,12 @@ const formatOrderStatus = (status) => {
   return `${normalized.charAt(0).toUpperCase()}${normalized.slice(1)}`;
 };
 
-function CameraIcon() {
+function CameraIcon({ size = 30 }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      width="30"
-      height="30"
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       color="currentColor"
@@ -254,42 +254,64 @@ function FieldIcon({ type }) {
   return null;
 }
 
-function TextInput({
-  label,
-  icon,
-  fieldClassName = "",
-  controlHeightClass = "h-11",
-  iconLeftClass = "left-[13px]",
-  iconPaddingClass = "pl-[44px]",
-  inputWidthClass = "flex-1",
-  inputHeightClass = "h-full",
-  style,
-  ...props
-}) {
+/** Error text under a field: icon + words, linked to the field (DESIGN.md 7.1, 7.4). */
+function FieldError({ id, children }) {
   return (
-    <label className={`block text-left ${fieldClassName}`}>
-      <span className="block text-sm/6 font-medium text-neutral-950 select-none dark:text-white">
+    <p id={id} className="mt-1 flex items-start gap-1.5 text-xs/[17px] text-danger">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="mt-px shrink-0">
+        <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.8" />
+        <path d="M12 7.5v5.5M12 16.5h.01" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+      <span>{children}</span>
+    </p>
+  );
+}
+
+/** Field outline shared by inputs, the select and the textarea: border.control at rest,
+ *  ink on focus (2 px in total, no layout shift), danger on error. */
+const fieldFrame = (error) =>
+  `border transition-[border-color,box-shadow] duration-150 ease-standard focus-within:border-focus focus-within:ring-1 focus-within:ring-focus ${
+    error ? "border-danger ring-1 ring-danger" : "border-line-control"
+  }`;
+
+function TextInput({ label, icon, hint, error, fieldClassName = "", style, readOnly, ...props }) {
+  const id = useId();
+  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
+
+  return (
+    <div className={`text-left ${fieldClassName}`}>
+      <label htmlFor={id} className="block text-sm/5 font-medium text-fg select-none">
         {label}
-      </span>
+      </label>
       <div
-        className={`relative mt-2 flex ${controlHeightClass} items-center rounded-full border border-neutral-950/10 bg-white text-neutral-500 shadow-sm transition focus-within:border-transparent focus-within:ring-2 focus-within:ring-inset focus-within:ring-[#3b82f6] dark:border-white/10 dark:bg-white/5 dark:text-neutral-400`}
+        className={`relative mt-2 flex h-[52px] items-center rounded-input ${fieldFrame(error)} ${
+          readOnly ? "bg-surface-muted" : "bg-white dark:bg-white/5"
+        }`}
       >
         {icon ? (
-          <span
-            className={`pointer-events-none absolute ${iconLeftClass} top-1/2 shrink-0 -translate-y-1/2`}
-          >
+          <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-fg-tertiary">
             {icon}
           </span>
         ) : null}
         <input
-          className={`${inputWidthClass} ${inputHeightClass} min-w-0 appearance-none rounded-full border-0 bg-transparent py-[9px] pr-[13px] text-base/6 text-neutral-950 outline-none placeholder:text-neutral-500 focus:ring-0 sm:text-sm/6 dark:text-white ${
-            icon ? iconPaddingClass : "pl-[13px]"
-          }`}
+          id={id}
+          readOnly={readOnly}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
+          className={`h-full w-full min-w-0 appearance-none rounded-input border-0 bg-transparent pr-4 outline-none placeholder:text-fg-tertiary focus:ring-0 ${
+            icon ? "pl-11" : "pl-4"
+          } ${readOnly ? "cursor-default text-fg-secondary" : "text-fg"}`}
           style={{ ...fieldTextStyle, ...style }}
           {...props}
         />
       </div>
-    </label>
+      {hint ? (
+        <p id={`${id}-hint`} className="mt-1 text-xs/[17px] text-fg-tertiary">
+          {hint}
+        </p>
+      ) : null}
+      {error ? <FieldError id={`${id}-error`}>{error}</FieldError> : null}
+    </div>
   );
 }
 
@@ -489,61 +511,43 @@ function BillingPanel() {
   );
 }
 
-function GenderDropdown({ value, onChange }) {
+function GenderDropdown({ value, onChange, error }) {
+  const id = useId();
   return (
-    <label className="block text-left">
-      <span className="block text-sm/6 font-medium text-neutral-950 select-none dark:text-white">
+    <div className="text-left">
+      <label htmlFor={id} className="block text-sm/5 font-medium text-fg select-none">
         Gender
-      </span>
-      <div className="relative mt-2">
+      </label>
+      <div className={`relative mt-2 rounded-input bg-white dark:bg-white/5 ${fieldFrame(error)}`}>
         <select
+          id={id}
           name="gender"
           value={value || ""}
           onChange={onChange}
-          className="block h-11 w-full appearance-none rounded-full border border-line-control bg-white px-4 py-2 pr-10 text-left text-neutral-950 shadow-sm outline-none transition hover:border-neutral-500 focus:border-transparent focus:ring-2 focus:ring-inset focus:ring-[#3b82f6] dark:bg-neutral-900 dark:text-white cursor-pointer"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          className={`block h-[50px] w-full cursor-pointer appearance-none rounded-input border-0 bg-transparent pr-11 pl-4 text-left outline-none focus:ring-0 ${
+            value ? "text-fg" : "text-fg-tertiary"
+          }`}
           style={fieldTextStyle}
         >
-          <option value="" className="dark:bg-neutral-900 text-neutral-500 dark:text-neutral-400 py-1">
+          <option value="" className="text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400">
             Select gender
           </option>
           {genderOptions.map((option) => (
-            <option
-              key={option}
-              value={option}
-              className="dark:bg-neutral-900 text-neutral-900 dark:text-white py-1"
-            >
+            <option key={option} value={option} className="text-neutral-900 dark:bg-neutral-900 dark:text-white">
               {option}
             </option>
           ))}
         </select>
-        <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3.5 text-neutral-500">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="none"
-            aria-hidden="true"
-            className="shrink-0"
-          >
-            <path
-              d="M5 6.5L8 3.5L11 6.5"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="1.5"
-            />
-            <path
-              d="M5 9.5L8 12.5L11 9.5"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="1.5"
-            />
+        <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-4 text-fg-tertiary">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0">
+            <path d="M4.5 6.25L8 9.75L11.5 6.25" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
           </svg>
         </div>
       </div>
-    </label>
+      {error ? <FieldError id={`${id}-error`}>{error}</FieldError> : null}
+    </div>
   );
 }
 
@@ -1211,7 +1215,7 @@ function SettingsPanel({ profile, setProfile }) {
     if (form.aboutYou !== (profile?.aboutYou ?? "")) changes.aboutYou = form.aboutYou || null;
 
     if (Object.keys(changes).length === 0) {
-      toast.error("No changes to save.");
+      toast("No changes to save.");
       return;
     }
 
@@ -1283,134 +1287,152 @@ function SettingsPanel({ profile, setProfile }) {
   const avatarSrc = profile?.avatarUrl || defaultAvatar;
 
   return (
-    <form className="text-left" onSubmit={handleSubmit}>
-      <h1 className="text-2xl font-semibold text-neutral-900 sm:text-3xl dark:text-neutral-200">
-        Account information
-      </h1>
+    <form className="text-left" onSubmit={handleSubmit} noValidate>
+      <div>
+        <h2 className="text-xl/7 font-semibold tracking-[-0.25px] text-fg">Account information</h2>
+        <p className="mt-1 text-sm/5 text-fg-secondary">Keep your details up to date for faster checkout.</p>
+      </div>
 
-      <div className="mt-16 flex flex-col gap-10 md:flex-row md:items-start md:gap-20">
-        <div className="relative h-32 w-32 shrink-0 overflow-hidden rounded-full">
-          <img
-            src={avatarSrc}
-            alt={form.fullName || "Profile"}
-            className="h-full w-full object-cover"
-          />
-          <div className={`absolute inset-0 flex cursor-pointer flex-col items-center justify-center bg-black/60 text-neutral-50 ${uploadingAvatar ? "opacity-80" : ""}`}>
-            {uploadingAvatar ? (
-              <span className="text-xs">Uploading…</span>
-            ) : (
-              <>
-                <CameraIcon />
-                <span className="mt-1 text-xs">Change Image</span>
-              </>
-            )}
+      <div className="mt-8 flex flex-col gap-8 md:mt-10 md:flex-row md:items-start md:gap-16">
+        {/* Photo: a camera badge shows it can be changed on touch screens too;
+            on hover or keyboard focus the photo dims with a "Change photo" label. */}
+        <div className="flex items-center gap-4 md:flex-col md:items-start md:gap-3">
+          <div className="group relative size-28 shrink-0 rounded-full has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 has-[:focus-visible]:outline-focus md:size-32">
+            <div className="size-full overflow-hidden rounded-full bg-surface-muted ring-1 ring-line">
+              <img src={avatarSrc} alt={form.fullName || "Profile"} className="size-full object-cover" />
+            </div>
+            <div
+              className={`absolute inset-0 flex flex-col items-center justify-center rounded-full bg-black/50 text-white transition-opacity duration-200 ease-standard ${
+                uploadingAvatar ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100"
+              }`}
+              aria-hidden="true"
+            >
+              {uploadingAvatar ? (
+                <>
+                  <span className="size-5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                  <span className="mt-2 text-xs font-medium">Uploading…</span>
+                </>
+              ) : (
+                <>
+                  <CameraIcon size={24} />
+                  <span className="mt-1 text-xs font-medium">Change photo</span>
+                </>
+              )}
+            </div>
+            <span
+              className="pointer-events-none absolute right-0.5 bottom-0.5 grid size-9 place-items-center rounded-full bg-action text-on-action ring-4 ring-white dark:ring-neutral-950"
+              aria-hidden="true"
+            >
+              <CameraIcon size={18} />
+            </span>
+            <input
+              ref={fileInputRef}
+              aria-label="Change profile photo"
+              className="absolute inset-0 cursor-pointer rounded-full opacity-0 disabled:cursor-wait"
+              type="file"
+              name="avatar"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={uploadingAvatar}
+              onChange={handleAvatarChange}
+            />
           </div>
-          <input
-            ref={fileInputRef}
-            aria-label="Choose File"
-            className="absolute inset-0 cursor-pointer opacity-0"
-            type="file"
-            name="avatar"
-            accept="image/jpeg,image/png,image/webp"
-            disabled={uploadingAvatar}
-            onChange={handleAvatarChange}
-          />
+          <div>
+            <p className="text-sm/5 font-medium text-fg">Profile photo</p>
+            <p className="mt-0.5 text-xs/[17px] text-fg-tertiary">JPG, PNG or WebP</p>
+          </div>
         </div>
 
-        <div className="w-full space-y-8">
-          <div>
-            <TextInput
-              label="Full name"
-              type="text"
-              name="fullName"
-              value={form.fullName}
-              onChange={handleChange}
-            />
-            {fieldErrors.fullName ? <p className="mt-1 text-sm text-red-500">{fieldErrors.fullName}</p> : null}
-          </div>
-          <div>
-            <TextInput
-              label="Email"
-              type="email"
-              name="email"
-              value={form.email}
-              readOnly
-              style={{ color: "#6b7280" }}
-              icon={<FieldIcon type="mail" />}
-            />
-            <p className="mt-1 text-xs text-fg-tertiary">Email cannot be changed here.</p>
-          </div>
-          <div>
-            <TextInput
-              label="Date of birth"
-              type="date"
-              name="dateOfBirth"
-              value={form.dateOfBirth}
-              onChange={handleChange}
-              fieldClassName="w-[512px] max-w-full"
-              controlHeightClass="h-[43.6px]"
-              inputWidthClass="w-full flex-1"
-              inputHeightClass="h-[43.6px]"
-              icon={<FieldIcon type="calendar" />}
-            />
-            {fieldErrors.dateOfBirth ? <p className="mt-1 text-sm text-red-500">{fieldErrors.dateOfBirth}</p> : null}
-          </div>
-          <div>
-            <TextInput
-              label="Address"
-              type="text"
-              name="address"
-              value={form.address}
-              onChange={handleChange}
-              icon={<FieldIcon type="location" />}
-            />
-            {fieldErrors.address ? <p className="mt-1 text-sm text-red-500">{fieldErrors.address}</p> : null}
-          </div>
+        <div className="flex w-full flex-col gap-5 md:max-w-[480px]">
+          <TextInput
+            label="Full name"
+            type="text"
+            name="fullName"
+            autoComplete="name"
+            value={form.fullName}
+            onChange={handleChange}
+            error={fieldErrors.fullName}
+          />
+          <TextInput
+            label="Email"
+            type="email"
+            name="email"
+            value={form.email}
+            readOnly
+            icon={<FieldIcon type="mail" />}
+            hint="Your email can’t be changed here."
+          />
+          <TextInput
+            label="Date of birth"
+            type="date"
+            name="dateOfBirth"
+            autoComplete="bday"
+            value={form.dateOfBirth}
+            onChange={handleChange}
+            icon={<FieldIcon type="calendar" />}
+            error={fieldErrors.dateOfBirth}
+          />
+          <TextInput
+            label="Address"
+            type="text"
+            name="address"
+            autoComplete="street-address"
+            value={form.address}
+            onChange={handleChange}
+            icon={<FieldIcon type="location" />}
+            error={fieldErrors.address}
+          />
+          <GenderDropdown value={form.gender} onChange={handleChange} error={fieldErrors.gender} />
+          <TextInput
+            label="Phone number"
+            type="tel"
+            name="phone"
+            autoComplete="tel"
+            value={form.phone}
+            onChange={handleChange}
+            icon={<FieldIcon type="phone" />}
+            error={fieldErrors.phone}
+          />
 
-          <div>
-            <GenderDropdown value={form.gender} onChange={handleChange} />
-            {fieldErrors.gender ? <p className="mt-1 text-sm text-red-500">{fieldErrors.gender}</p> : null}
+          <AboutField value={form.aboutYou} onChange={handleChange} error={fieldErrors.aboutYou} />
+
+          <div className="pt-2">
+            <button
+              type="submit"
+              disabled={saving}
+              aria-busy={saving || undefined}
+              className="inline-flex h-[52px] w-full min-w-[168px] cursor-pointer items-center justify-center rounded-full bg-action px-6 text-base font-semibold whitespace-nowrap text-on-action transition-colors duration-150 ease-standard hover:bg-action-pressed disabled:cursor-wait disabled:opacity-80 sm:w-auto"
+            >
+              {saving ? "Saving…" : "Update account"}
+            </button>
           </div>
-
-          <div>
-            <TextInput
-              label="Phone number"
-              type="tel"
-              name="phone"
-              value={form.phone}
-              onChange={handleChange}
-              iconLeftClass="left-[17px]"
-              iconPaddingClass="pl-[42px]"
-              icon={<FieldIcon type="phone" />}
-            />
-            {fieldErrors.phone ? <p className="mt-1 text-sm text-red-500">{fieldErrors.phone}</p> : null}
-          </div>
-
-          <label className="block text-left">
-            <span className="block text-sm/6 font-medium text-neutral-950 select-none dark:text-white">
-              About you
-            </span>
-            <textarea
-              rows="5"
-              name="aboutYou"
-              value={form.aboutYou}
-              onChange={handleChange}
-              className="mt-2 w-full resize-none rounded-3xl border border-line-control bg-white px-[13px] py-[9px] text-base/6 text-neutral-950 shadow-sm outline-none transition focus:border-transparent focus:ring-2 focus:ring-inset focus:ring-[#3b82f6] sm:text-sm/6 dark:bg-white/5 dark:text-white"
-              style={fieldTextStyle}
-            />
-            {fieldErrors.aboutYou ? <p className="mt-1 text-sm text-red-500">{fieldErrors.aboutYou}</p> : null}
-          </label>
-
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex h-[46px] w-[160.24px] items-center justify-center rounded-full bg-neutral-900 px-[16px] py-[11px] text-sm/6 font-medium whitespace-nowrap text-white transition hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
-          >
-            {saving ? "Saving…" : "Update account"}
-          </button>
         </div>
       </div>
     </form>
+  );
+}
+
+function AboutField({ value, onChange, error }) {
+  const id = useId();
+  return (
+    <div className="text-left">
+      <label htmlFor={id} className="block text-sm/5 font-medium text-fg select-none">
+        About you <span className="font-normal text-fg-tertiary">(optional)</span>
+      </label>
+      <div className={`mt-2 rounded-input bg-white dark:bg-white/5 ${fieldFrame(error)}`}>
+        <textarea
+          id={id}
+          rows="4"
+          name="aboutYou"
+          value={value}
+          onChange={onChange}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          className="block w-full resize-y rounded-input border-0 bg-transparent px-4 py-3 text-fg outline-none placeholder:text-fg-tertiary focus:ring-0"
+          style={fieldTextStyle}
+        />
+      </div>
+      {error ? <FieldError id={`${id}-error`}>{error}</FieldError> : null}
+    </div>
   );
 }
 
@@ -1468,61 +1490,59 @@ export default function Account({ initialTab = "Settings" }) {
       </div>
 
       <main className="container">
-        <div className="mt-14 sm:mt-20">
-          <div className="mx-auto max-w-4xl">
-            <section className="max-w-2xl text-left">
-              <h1 className="text-3xl font-semibold xl:text-4xl">Account</h1>
-              <span className="mt-4 block text-base text-neutral-500 sm:text-lg dark:text-neutral-400">
-                {profileStatus === "loading" ? (
-                  <span className="inline-block h-5 w-48 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
-                ) : (
-                  <span className="font-semibold text-neutral-950 dark:text-neutral-50">
-                    {headerName}
-                  </span>
-                )}
-              </span>
-            </section>
+        <div className="mx-auto max-w-4xl pt-10 sm:pt-12 lg:pt-16">
+          <section className="text-left">
+            <h1 className="text-2xl/8 font-semibold tracking-[-0.35px] text-fg lg:text-[28px]/9">Account</h1>
+            {profileStatus === "loading" ? (
+              <span className="mt-2 block h-5 w-48 animate-pulse rounded bg-surface-muted" />
+            ) : headerName || profile?.email ? (
+              <p className="mt-1 text-base/6 text-fg-secondary">
+                {headerName}
+                {headerName && profile?.email ? <span aria-hidden="true"> · </span> : null}
+                {profile?.email ? <span className="text-fg-tertiary">{profile.email}</span> : null}
+              </p>
+            ) : null}
+          </section>
 
-            <hr className="mt-10 w-full border-t border-neutral-200 dark:border-neutral-800" />
-
-            <div>
-              <div className="hidden-scrollbar flex gap-x-8 overflow-x-auto md:gap-x-14">
-                {tabs.map((tab) => (
+          <nav aria-label="Account sections" className="mt-8 border-b border-line">
+            <div className="hidden-scrollbar -mb-px flex gap-x-6 overflow-x-auto md:gap-x-10">
+              {tabs.map((tab) => {
+                const active = activeTab === tab;
+                return (
                   <a
                     key={tab}
                     href={tabRoutes[tab]}
+                    aria-current={active ? "page" : undefined}
                     onClick={(event) => {
                       event.preventDefault();
                       navigate(tabRoutes[tab]);
                     }}
-                    className={`block shrink-0 border-b-2 py-5 text-sm sm:text-base md:py-8 ${
-                      activeTab === tab
-                        ? "border-[#0ea5e9] font-medium text-neutral-950 dark:text-neutral-100"
-                        : "border-transparent text-neutral-500 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-neutral-100"
+                    className={`block shrink-0 border-b-2 py-4 text-sm/5 transition-colors duration-150 ease-standard sm:text-base/6 ${
+                      active
+                        ? "border-fg font-medium text-fg"
+                        : "border-transparent text-fg-secondary hover:border-line-strong hover:text-fg"
                     }`}
                   >
                     {tab}
                   </a>
-                ))}
-              </div>
+                );
+              })}
             </div>
-
-            <hr className="w-full border-t border-neutral-200 dark:border-neutral-800" />
-          </div>
+          </nav>
         </div>
 
-        <div className="mx-auto max-w-4xl pt-14 pb-24 sm:pt-16 lg:pb-32">
+        <div className="mx-auto max-w-4xl pt-10 pb-16 sm:pt-12 lg:pb-24">
           {activeTab === "Settings" ? (
             profileStatus === "loading" ? (
-              <div className="space-y-6">
-                <div className="h-8 w-64 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
-                <div className="mt-16 flex flex-col gap-10 md:flex-row md:items-start md:gap-20">
-                  <div className="h-32 w-32 shrink-0 animate-pulse rounded-full bg-neutral-200 dark:bg-neutral-700" />
-                  <div className="w-full space-y-8">
+              <div aria-busy="true" aria-label="Loading account information">
+                <div className="h-7 w-56 animate-pulse rounded bg-surface-muted" />
+                <div className="mt-8 flex flex-col gap-8 md:mt-10 md:flex-row md:items-start md:gap-16">
+                  <div className="size-28 shrink-0 animate-pulse rounded-full bg-surface-muted md:size-32" />
+                  <div className="flex w-full flex-col gap-5 md:max-w-[480px]">
                     {Array.from({ length: 6 }).map((_, i) => (
                       <div key={i} className="space-y-2">
-                        <div className="h-4 w-24 animate-pulse rounded bg-neutral-200 dark:bg-neutral-700" />
-                        <div className="h-11 w-full animate-pulse rounded-full bg-neutral-200 dark:bg-neutral-700" />
+                        <div className="h-4 w-24 animate-pulse rounded bg-surface-muted" />
+                        <div className="h-[52px] w-full animate-pulse rounded-input bg-surface-muted" />
                       </div>
                     ))}
                   </div>

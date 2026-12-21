@@ -10,8 +10,18 @@ import { useAppSelector } from "../redux/hooks";
 import { selectUser } from "../redux/slices/authSlice";
 import addressApi from "../services/addressApi";
 import orderApi from "../services/orderApi";
-import paymentApi from "../services/paymentApi";
 import { loadRazorpayCheckout } from "../services/razorpayCheckout";
+import {
+  placeOrder,
+  createPayment,
+  confirmPayment,
+  endPaymentAttempt,
+  resolveBeforePaying,
+  unconfirmedPayment,
+} from "../services/checkoutFlow";
+import { clearCheckoutSession } from "../services/checkoutSession";
+import { useAsyncAction } from "../hooks/useAsyncAction";
+import { useSlowFlag } from "../hooks/useSlowFlag";
 import PriceTag from "../components/product/PriceTag";
 
 const PENDING_ORDER_KEY = "razorpay_pending_order";
@@ -73,7 +83,10 @@ const paymentLabels = {
   creating_payment: "Starting secure payment…",
   opening: "Opening Razorpay…",
   verifying: "Verifying payment…",
+  recovering: "Checking payment status…",
   processing: "Awaiting payment capture…",
+  // Razorpay reported success but we couldn't confirm it: never "Retry payment".
+  unconfirmed: "Check payment status",
   failed: "Retry payment",
 };
 
@@ -106,7 +119,8 @@ export default function Checkout() {
   const [activeTab, setActiveTab] = useState(0);
   const {
     items,
-    updateQuantity: ctxUpdateQuantity,
+    updateQuantity: setQuantity,
+    changeQuantity,
     removeFromCart,
     subtotal,
     shippingFeeString,
@@ -158,6 +172,7 @@ export default function Checkout() {
     "creating_payment",
     "opening",
     "verifying",
+    "recovering",
   ].includes(paymentPhase);
   const cartFingerprint = createCartFingerprint(items);
   const activePendingOrder =
@@ -308,6 +323,8 @@ export default function Checkout() {
 
   const finishVerifiedPayment = async (verification) => {
     if (!verification.confirmed) {
+      // Authorized, not captured yet. The money is reserved; paying again
+      // would double it. The button now re-checks status instead.
       setPaymentPhase("processing");
       setPaymentError(
         "Payment is authorized and awaiting capture. You can retry verification shortly.",
@@ -316,6 +333,7 @@ export default function Checkout() {
     }
 
     sessionStorage.removeItem(PENDING_ORDER_KEY);
+    clearCheckoutSession();
     setPendingOrder(null);
     try {
       await refreshCart();
@@ -349,7 +367,24 @@ export default function Checkout() {
     setPendingOrder(null);
   };
 
-  const handlePayment = async () => {
+  // A page reloaded after a network drop may hold a payment Razorpay
+  // confirmed but our server never verified. Read once at mount.
+  const [reloadedWithUnconfirmed] = useState(() => {
+    const saved = readPendingOrder();
+    return saved ? Boolean(unconfirmedPayment(saved.id)) : false;
+  });
+  const [paymentRun, setPaymentRun] = useState(0);
+  const showCheckStatus =
+    paymentPhase === "idle" && reloadedWithUnconfirmed && Boolean(activePendingOrder);
+  const payButtonLabel = showCheckStatus
+    ? paymentLabels.unconfirmed
+    : (paymentLabels[paymentPhase] ?? paymentLabels.idle);
+
+  // Every Pay click runs this at most once at a time (useAsyncAction's ref
+  // guard), so two clicks in the same tick cannot both create an order.
+  // isPaymentBusy additionally covers the Razorpay handler, which runs
+  // after this function has returned.
+  const startPayment = async () => {
     if (isPaymentBusy) return;
     if (items.length === 0 && !activePendingOrder) {
       setPaymentError("Your cart is empty.");
@@ -364,22 +399,46 @@ export default function Checkout() {
     if (!activePendingOrder && !validateAndRevealShipping()) return;
 
     setPaymentError(null);
+    setPaymentRun((n) => n + 1);
     const checkoutScript = loadRazorpayCheckout();
     let internalOrder = activePendingOrder;
+    let step = "start";
 
     try {
       if (pendingOrder && !activePendingOrder) {
         await discardStalePendingOrder();
       }
 
-      if (!internalOrder) {
+      if (internalOrder) {
+        // An order already exists (Retry, reload, dismissed modal). Before
+        // offering Razorpay again, ask the server whether money moved.
+        step = "recover";
+        setPaymentPhase("recovering");
+        const state = await resolveBeforePaying(internalOrder.id);
+        if (state.action === "done" || state.action === "wait") {
+          await finishVerifiedPayment(state.verification);
+          return;
+        }
+        if (state.action === "cancelled") {
+          sessionStorage.removeItem(PENDING_ORDER_KEY);
+          setPendingOrder(null);
+          setPaymentPhase("failed");
+          setPaymentError(
+            "This order expired before it was paid. Your bag is unchanged — please place the order again.",
+          );
+          return;
+        }
+      } else {
+        step = "order";
         setPaymentPhase("creating_order");
         const resolvedAddressId = await ensureAddress();
-        const response = await orderApi.create({
+        // Same cart + address + coupon = same Idempotency-Key, so a re-click
+        // after a timeout returns the first order instead of a second one.
+        internalOrder = await placeOrder({
+          cartFingerprint,
           addressId: resolvedAddressId,
           couponCode: couponCode.trim().toUpperCase() || undefined,
         });
-        internalOrder = response.data;
         const resumable = {
           id: internalOrder.id,
           orderNumber: internalOrder.orderNumber,
@@ -393,12 +452,14 @@ export default function Checkout() {
         setPendingOrder(resumable);
       }
 
+      step = "payment";
       setPaymentPhase("creating_payment");
-      const [RazorpayCheckout, paymentResponse] = await Promise.all([
+      // Amount, currency and order id all come from the server's response;
+      // nothing the browser holds decides what is charged.
+      const [RazorpayCheckout, checkout] = await Promise.all([
         checkoutScript,
-        paymentApi.createRazorpayOrder(internalOrder.id),
+        createPayment(internalOrder.id),
       ]);
-      const checkout = paymentResponse.data;
 
       if (checkout.reconciled) {
         await finishVerifiedPayment(checkout);
@@ -424,21 +485,27 @@ export default function Checkout() {
         handler: async (result) => {
           setPaymentPhase("verifying");
           try {
-            const response = await paymentApi.verifyRazorpayPayment({
-              orderId: internalOrder.id,
-              razorpayPaymentId: result.razorpay_payment_id,
-              razorpayOrderId: result.razorpay_order_id,
-              razorpaySignature: result.razorpay_signature,
-            });
-            await finishVerifiedPayment(response.data);
+            const verification = await confirmPayment(internalOrder.id, result);
+            await finishVerifiedPayment(verification);
           } catch (error) {
-            setPaymentPhase("failed");
-            setPaymentError(error.message);
-            toast.error(error.message);
+            if (unconfirmedPayment(internalOrder.id)) {
+              // We could not reach the server, but the customer may well
+              // have been charged. The next click re-checks the order and
+              // re-verifies THIS payment; it never opens Razorpay again.
+              setPaymentPhase("unconfirmed");
+              setPaymentError(
+                "We received your payment but couldn't confirm it yet. Please don't pay again — tap “Check payment status”.",
+              );
+            } else {
+              setPaymentPhase("failed");
+              setPaymentError(error.userMessage ?? error.message);
+              toast.error(error.userMessage ?? error.message);
+            }
           }
         },
         modal: {
           ondismiss: () => {
+            endPaymentAttempt(internalOrder.id);
             setPaymentPhase("failed");
             setPaymentError(
               "Payment was cancelled. Please try again to complete your order.",
@@ -448,6 +515,7 @@ export default function Checkout() {
       });
 
       razorpay.on("payment.failed", (response) => {
+        endPaymentAttempt(internalOrder.id);
         const message =
           response.error?.description ??
           "Payment could not be completed. Please try again or use another payment method.";
@@ -464,24 +532,39 @@ export default function Checkout() {
         }))
         .filter(({ field }) => field);
       if (addressErrors.length > 0) {
+        setPaymentPhase("idle");
         revealShippingError(addressErrors);
         toast.error(addressErrors[0].message);
         return;
       }
 
+      const friendly =
+        step === "recover"
+          ? "We couldn't check your payment status. Please retry — you won't be charged twice."
+          : (error.userMessage ?? error.message ?? "Could not start payment. Please retry.");
       setPaymentPhase("failed");
-      setPaymentError(
-        error.message ?? "Could not start payment. Please retry.",
-      );
-      toast.error(error.message ?? "Could not start payment. Please retry.");
+      setPaymentError(friendly);
+      toast.error(friendly, { id: "checkout-payment" });
     }
   };
 
+  const { run: runPayment, pending: paymentStarting } = useAsyncAction(startPayment);
+  const handlePayment = () => {
+    runPayment();
+  };
+  const paymentDisabled = isPaymentBusy || paymentStarting;
+  // "Payment is taking longer than usual" after 3s in any server-bound
+  // phase. Not while Razorpay's modal is open: that's the customer typing.
+  const slowPaymentKey =
+    (isPaymentBusy || paymentStarting) && paymentPhase !== "opening"
+      ? `${paymentRun}:${paymentPhase}`
+      : null;
+  const paymentSlow = useSlowFlag(slowPaymentKey);
+
+  // Deltas are applied to the latest intended quantity inside useCart (not
+  // this render's item.quantity), so fast clicks are never lost.
   const updateQuantity = (id, delta) => {
-    const item = items.find((i) => i.id === id);
-    if (item) {
-      ctxUpdateQuantity(id, Math.max(1, item.quantity + delta));
-    }
+    changeQuantity(id, delta);
   };
 
   const removeItem = (id) => {
@@ -1666,7 +1749,8 @@ export default function Checkout() {
                     <button
                       type="button"
                       onClick={handlePayment}
-                      disabled={isPaymentBusy}
+                      disabled={paymentDisabled}
+                      aria-busy={paymentDisabled}
                       className="relative inline-flex items-center justify-center gap-2.5 rounded-full px-6 py-3 text-sm font-medium text-white transition-all w-full sm:w-auto hover:opacity-90 active:scale-[0.98]"
                       style={{
                         background:
@@ -1689,7 +1773,7 @@ export default function Checkout() {
                           strokeLinejoin="round"
                         />
                       </svg>
-                      {paymentLabels[paymentPhase] ?? paymentLabels.idle}
+                      {payButtonLabel}
                     </button>
                     <button
                       type="button"
@@ -1699,6 +1783,13 @@ export default function Checkout() {
                       Back to shipping address
                     </button>
                   </div>
+                  {paymentSlow || showCheckStatus ? (
+                    <p role="status" aria-live="polite" className="mt-3 text-sm text-neutral-500 dark:text-neutral-400">
+                      {paymentSlow
+                        ? "Payment is taking longer than usual… Please don't close this page."
+                        : "A payment for this order hasn't been confirmed yet. Check its status before paying again."}
+                    </p>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -1803,11 +1894,7 @@ export default function Checkout() {
                                 id="qty"
                                 value={item.quantity}
                                 onChange={(e) => {
-                                  const newQty = parseInt(e.target.value, 10);
-                                  updateQuantity(
-                                    item.id,
-                                    newQty - item.quantity,
-                                  );
+                                  setQuantity(item.id, parseInt(e.target.value, 10));
                                 }}
                                 className="form-select rounded-md bg-white px-2 py-1 text-xs outline-1 outline-offset-1 outline-line-control focus:outline-2 focus:-outline-offset-2 focus:outline-indigo-600 dark:bg-neutral-800"
                               >
@@ -2048,7 +2135,8 @@ export default function Checkout() {
                     <button
                       type="button"
                       onClick={handlePayment}
-                      disabled={isPaymentBusy}
+                      disabled={paymentDisabled}
+                      aria-busy={paymentDisabled}
                       className="mt-8 w-full rounded-full py-4 text-white transition-all hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 flex items-center justify-center gap-2.5"
                       style={{
                         background:
@@ -2074,8 +2162,16 @@ export default function Checkout() {
                           strokeLinejoin="round"
                         />
                       </svg>
-                      {paymentLabels[paymentPhase] ?? paymentLabels.idle}
+                      {payButtonLabel}
                     </button>
+
+                    {paymentSlow || showCheckStatus ? (
+                      <p role="status" aria-live="polite" className="mt-3 text-center text-sm text-neutral-500 dark:text-neutral-400">
+                        {paymentSlow
+                          ? "Payment is taking longer than usual… Please don't close this page."
+                          : "A payment for this order hasn't been confirmed yet. Check its status before paying again."}
+                      </p>
+                    ) : null}
 
                     <div className="mt-5 flex items-center justify-center text-sm text-neutral-500 dark:text-neutral-400">
                       <p

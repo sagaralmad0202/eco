@@ -344,6 +344,7 @@ function QuickViewContent({ product, onClose }) {
         selectedSize || "One Size",
       );
 
+      if (result?.skipped) return; // a second click while the first add is in flight
       if (!result?.ok) {
         toast.error(result?.error ?? "Could not add this to your cart.");
         return;

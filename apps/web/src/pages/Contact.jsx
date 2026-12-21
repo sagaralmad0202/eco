@@ -6,6 +6,9 @@ import Footer from "../components/layout/Footer";
 import PromoBanner from "../components/common/PromoBanner";
 import { submitContactMessage } from "../services/contactApi";
 import { selectUser } from "../redux/slices/authSlice";
+import { useAsyncAction } from "../hooks/useAsyncAction";
+import { ErrorType, fieldErrorMap } from "../services/http/errors";
+import { notifyError } from "../services/http/notify";
 
 /* ──────────────────────────────────────────────
    Social Brand Icons – 24×24 circle with embedded SVG
@@ -93,8 +96,10 @@ export default function Contact() {
     email: currentUser?.email || "",
     message: "",
   });
-  const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
+  // Ref-guarded: a double-click sends one message, not two. `submitting`
+  // drives the disabled button and spinner; it is cleared in a finally.
+  const { run: sendMessage, pending: submitting } = useAsyncAction(submitContactMessage);
 
   useEffect(() => {
     if (currentUser) {
@@ -139,35 +144,34 @@ export default function Contact() {
       return;
     }
 
-    setSubmitting(true);
-    try {
-      await submitContactMessage({
-        fullName: formData.fullName.trim(),
-        email: formData.email.trim(),
-        message: formData.message.trim(),
-      });
+    const result = await sendMessage({
+      fullName: formData.fullName.trim(),
+      email: formData.email.trim(),
+      message: formData.message.trim(),
+    });
+    if (result.skipped) return; // a send is already in flight
+
+    if (result.ok) {
       toast.success("Your message has been sent successfully.");
       setFormData({
         fullName: currentUser?.fullName || "",
         email: currentUser?.email || "",
         message: "",
       });
-    } catch (err) {
-      if (err.status === 429) {
-        toast.error(err.message || "Too many requests. Please try again later.");
-      } else if (err.fieldErrors && Array.isArray(err.fieldErrors)) {
-        const mapped = {};
-        err.fieldErrors.forEach((fe) => {
-          if (fe.field) mapped[fe.field] = fe.message;
-        });
-        setFieldErrors(mapped);
-        toast.error(err.message || "Please fix the errors below.");
-      } else {
-        toast.error(err.message || "Something went wrong. Please try again.");
-      }
-    } finally {
-      setSubmitting(false);
+      return;
     }
+
+    // 422 → messages under the right inputs; everything else → one toast.
+    // userMessage is always safe to show (429 reads "please wait X seconds").
+    const { error } = result;
+    if (error.type === ErrorType.VALIDATION) {
+      const mapped = fieldErrorMap(error);
+      if (Object.keys(mapped).length > 0) {
+        setFieldErrors(mapped);
+        return;
+      }
+    }
+    notifyError(error);
   };
 
   return (

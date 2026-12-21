@@ -53,14 +53,14 @@ describe("product routes", () => {
   it("defaults the suggestion limit and rejects an empty or oversized request", async () => {
     await request(app).get("/api/products/suggestions?q=tote").expect(200);
     expect(productService.suggestProducts).toHaveBeenCalledWith({ q: "tote", limit: 6 });
-    await request(app).get("/api/products/suggestions?q=%20%20").expect(400);
-    await request(app).get("/api/products/suggestions").expect(400);
-    await request(app).get("/api/products/suggestions?q=tote&limit=50").expect(400);
+    await request(app).get("/api/products/suggestions?q=%20%20").expect(422);
+    await request(app).get("/api/products/suggestions").expect(422);
+    await request(app).get("/api/products/suggestions?q=tote&limit=50").expect(422);
     expect(productService.suggestProducts).toHaveBeenCalledTimes(1);
   });
 
   it("rejects an inverted price range", async () => {
-    await request(app).get("/api/products?minPrice=3000&maxPrice=1500").expect(400);
+    await request(app).get("/api/products?minPrice=3000&maxPrice=1500").expect(422);
     expect(productService.listProducts).not.toHaveBeenCalled();
   });
 });

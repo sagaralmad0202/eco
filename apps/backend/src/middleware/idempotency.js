@@ -19,6 +19,16 @@
 //   5. For keys stuck in PROCESSING past a lock timeout (server crash),
 //      reclaims the key so a retry can succeed.
 //   6. Intercepts the response to persist status + body for future replays.
+//
+// Storage: PostgreSQL, not Redis, on purpose. The unique (userId, key) row is
+// the atomic lock AND the durable record, and expiresAt + idempotencyCleanup
+// give it a TTL. A Redis SET NX EX would be faster, but a Redis restart or
+// LRU eviction would silently forget a key, which is exactly when a retry
+// storm creates duplicate orders. Money paths get the durable store.
+//
+// Concurrency: a duplicate that arrives while the first request is still
+// running (double-click, client auto-retry after a timeout) WAITS for the
+// first to finish and replays its response, instead of failing with 409.
 // ---------------------------------------------------------------------------
 
 const { createHash } = require("crypto");
@@ -39,13 +49,25 @@ const MAX_KEY_LENGTH = 256;
 const KEY_PATTERN = /^[\w.~-]{8,256}$/;
 
 /**
- * Produces a deterministic SHA-256 hex digest of the request body.
- * Uses stable JSON stringification (sorted keys) so semantically identical
- * payloads always produce the same hash regardless of key order.
+ * Stable JSON: object keys sorted at every depth, so semantically identical
+ * payloads always hash the same regardless of key order. (The previous
+ * JSON.stringify(body, sortedTopLevelKeys) dropped every NESTED key that was
+ * not also a top-level key, so { address: { city: "A" } } and
+ * { address: { city: "B" } } hashed identically.) For flat bodies the output
+ * is byte-for-byte the same as before, so keys stored before this change
+ * still match.
  */
+function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object" && !(value instanceof Date)) {
+    const keys = Object.keys(value).filter((k) => value[k] !== undefined).sort();
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
 function hashRequestBody(body) {
-  const canonical = JSON.stringify(body ?? {}, Object.keys(body ?? {}).sort());
-  return createHash("sha256").update(canonical).digest("hex");
+  return createHash("sha256").update(canonicalJson(body ?? {})).digest("hex");
 }
 
 /**
@@ -160,6 +182,42 @@ async function deleteFailedRecord(id) {
   }
 }
 
+/** Current status of a record, or null if it was deleted. */
+async function readRecord(id) {
+  const rows = await prisma.$queryRawUnsafe(
+    `SELECT "id", "status"::"text" AS "status", "responseStatus", "responseBody", "updatedAt"
+     FROM "idempotency_keys" WHERE "id" = $1::uuid`,
+    id,
+  );
+  return rows[0] ?? null;
+}
+
+/**
+ * Wait (bounded) for an in-flight request with the same key to finish.
+ * Returns the settled record, or the still-PROCESSING one if time ran out.
+ */
+async function waitForSettled(record, waitMs, pollMs = 150) {
+  const deadline = Date.now() + waitMs;
+  let current = record;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, pollMs));
+    current = await readRecord(record.id);
+    if (!current || current.status !== "PROCESSING") return current;
+  }
+  return current;
+}
+
+function inProgressError() {
+  const err = new ApiError(
+    409,
+    "Your previous attempt is still being processed. Please wait a moment.",
+    undefined,
+    "IDEMPOTENCY_IN_PROGRESS",
+  );
+  err.retryAfter = 2;
+  return err;
+}
+
 // ---------------------------------------------------------------------------
 // Express middleware factory
 // ---------------------------------------------------------------------------
@@ -169,8 +227,10 @@ async function deleteFailedRecord(id) {
  *
  * @param {object} [options]
  * @param {number} [options.ttlHours=24]  How long completed keys are retained.
+ * @param {number} [options.inProgressWaitMs=8000]  How long a duplicate waits
+ *   for the original request before giving up with 409 IDEMPOTENCY_IN_PROGRESS.
  */
-function idempotency({ ttlHours = DEFAULT_TTL_HOURS } = {}) {
+function idempotency({ ttlHours = DEFAULT_TTL_HOURS, inProgressWaitMs = 8000 } = {}) {
   return async function idempotencyMiddleware(req, res, next) {
     // 1. Extract and validate the key ----------------------------------------
     const key = req.headers["idempotency-key"];
@@ -296,11 +356,7 @@ function idempotency({ ttlHours = DEFAULT_TTL_HOURS } = {}) {
               { idempotencyKey: key },
               "idempotency.request_in_progress",
             );
-            return next(
-              ApiError.conflict(
-                "A request with this Idempotency-Key is currently being processed",
-              ),
-            );
+            return next(inProgressError());
           }
 
           log.info(
@@ -308,16 +364,24 @@ function idempotency({ ttlHours = DEFAULT_TTL_HOURS } = {}) {
             "idempotency.request_expired",
           );
         } else {
-          // The record is currently being processed by another active request.
-          log.info(
-            { idempotencyKey: key },
-            "idempotency.request_in_progress",
-          );
-          return next(
-            ApiError.conflict(
-              "A request with this Idempotency-Key is currently being processed",
-            ),
-          );
+          // Another request with this key is running right now (double-click,
+          // or the client retried after its own timeout). Wait for it and
+          // replay its answer: the user sees one order, not an error.
+          log.info({ idempotencyKey: key }, "idempotency.waiting_for_in_progress");
+          const settled = await waitForSettled(record, inProgressWaitMs);
+
+          if (settled?.status === "COMPLETED") {
+            log.info({ idempotencyKey: key }, "idempotency.key_reused_after_wait");
+            return res.status(settled.responseStatus || 200).json(settled.responseBody);
+          }
+          // FAILED or deleted: the original did not succeed, so the caller
+          // may retry from scratch with the same key.
+          if (!settled || settled.status === "FAILED") {
+            if (settled) await deleteFailedRecord(settled.id);
+            return next(inProgressError());
+          }
+          log.info({ idempotencyKey: key }, "idempotency.request_in_progress");
+          return next(inProgressError());
         }
       }
     }
@@ -333,44 +397,47 @@ function idempotency({ ttlHours = DEFAULT_TTL_HOURS } = {}) {
     res.json = function captureAndSend(body) {
       const statusCode = res.statusCode || 200;
 
-      // Persist asynchronously — the client gets their response immediately.
-      // If persistence fails, the next retry will re-execute (safe because
-      // the key stays in PROCESSING and will eventually be reclaimed/expired).
-      if (statusCode >= 200 && statusCode < 500) {
-        completeIdempotencyRecord(idempotencyId, statusCode, body).catch(
-          (err) => {
-            log.error(
-              { err, idempotencyId, idempotencyKey: key },
-              "idempotency.complete_record_error",
-            );
-          },
-        );
-
-        log.info(
-          { idempotencyKey: key, statusCode },
-          "idempotency.request_completed",
-        );
-      } else {
-        // 5xx — mark as failed so the client can retry with the same key.
-        failIdempotencyRecord(idempotencyId).catch((err) => {
-          log.error(
-            { err, idempotencyId, idempotencyKey: key },
-            "idempotency.fail_record_error",
-          );
-        });
+      // Our request-timeout middleware answered 503 while the handler is
+      // still running. Do NOT mark the key FAILED: that would let the
+      // client's retry run the order a second time in parallel. Leave it
+      // PROCESSING; when the handler finishes, its res.json lands here again
+      // and stores the real result for the retry to replay.
+      if (req.timedOut && statusCode >= 500 && !res.headersSent) {
+        log.warn({ idempotencyKey: key }, "idempotency.timed_out_still_processing");
+        return originalJson(body);
       }
 
-      return originalJson(body);
+      const send = () => {
+        // After a timeout the 503 has already gone out; the late handler
+        // result is persisted for replay, but must not be written twice.
+        if (res.headersSent) return;
+        try {
+          originalJson(body);
+        } catch (err) {
+          log.warn({ err, idempotencyKey: key }, "idempotency.send_error");
+        }
+      };
+
+      if (statusCode >= 200 && statusCode < 500) {
+        // Persist BEFORE responding. If we answered first, a retry arriving
+        // in the gap would still see PROCESSING. Now any request that sees
+        // our response can replay it.
+        completeIdempotencyRecord(idempotencyId, statusCode, body)
+          .then(() => log.info({ idempotencyKey: key, statusCode }, "idempotency.request_completed"))
+          .catch((err) => {
+            log.error({ err, idempotencyId, idempotencyKey: key }, "idempotency.complete_record_error");
+          })
+          .finally(send);
+      } else {
+        // 5xx from the handler itself: the key may be retried.
+        failIdempotencyRecord(idempotencyId).finally(send);
+      }
+      return res;
     };
 
     // If the handler throws (caught by asyncHandler/errorHandler), mark the
     // record as failed so the key can be retried.
     const originalNext = next;
-    res.on("finish", () => {
-      // If the response was sent with a status >= 500 and res.json was never
-      // called (e.g., the error handler used res.json, which we intercepted),
-      // the record was already handled above.
-    });
 
     // Wrap next to detect errors propagated via next(err)
     const wrappedNext = (err) => {
@@ -398,4 +465,4 @@ function idempotency({ ttlHours = DEFAULT_TTL_HOURS } = {}) {
   };
 }
 
-module.exports = { idempotency, hashRequestBody, LOCK_TIMEOUT_MS };
+module.exports = { idempotency, hashRequestBody, canonicalJson, LOCK_TIMEOUT_MS };

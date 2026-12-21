@@ -244,7 +244,7 @@ describe("Rate limiting on the actual application routes", () => {
       "/Api/Auth/Login/?attempt=3",
     ]) {
       const response = await request(app).post(path).send({});
-      expect(response.status).toBe(400);
+      expect(response.status).toBe(422);
       expect(response.headers["x-ratelimit-limit"]).toBe("3");
     }
     expect((await request(app).post("/api/auth/LoGiN").send({})).status).toBe(

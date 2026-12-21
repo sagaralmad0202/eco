@@ -238,6 +238,13 @@ const envSchema = z.object({
   REDIS_COMMAND_TIMEOUT_MS: blankToUndefined(
     z.coerce.number().int().min(50).max(5000).default(1000),
   ),
+  // Application-level request deadline (middleware/requestTimeout.js). Kept
+  // just under the web client's 10s timeout so it sees a clean 503. 0 = off.
+  REQUEST_TIMEOUT_MS: blankToUndefined(z.coerce.number().int().min(0).default(9000)),
+  UPLOAD_REQUEST_TIMEOUT_MS: blankToUndefined(z.coerce.number().int().min(0).default(55000)),
+  // Placing an order and talking to Razorpay can legitimately take longer
+  // (stock reservation transaction + a provider round trip).
+  PAYMENT_REQUEST_TIMEOUT_MS: blankToUndefined(z.coerce.number().int().min(0).default(25000)),
   RATE_LIMIT_NAMESPACE: blankToUndefined(
     z
       .string()

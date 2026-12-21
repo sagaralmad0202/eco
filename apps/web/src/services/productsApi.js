@@ -74,10 +74,11 @@ export const productsApi = {
    * the gallery need this call rather than reusing a list row.
    *
    * @param {string} slug
+   * @param {Object} [config] - axios config, e.g. { signal } so a page change cancels it
    * @returns {Promise<{success: boolean, data: Object}>}
    */
-  async getBySlug(slug) {
-    const response = await api.get(`/products/${slug}`);
+  async getBySlug(slug, config = {}) {
+    const response = await api.get(`/products/${encodeURIComponent(slug)}`, config);
     return response.data;
   },
 

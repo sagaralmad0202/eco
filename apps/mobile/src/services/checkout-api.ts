@@ -83,7 +83,31 @@ function makeIdempotencyKey(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
+/** A card saved at Razorpay. eco only ever sees these display fields; never the card number or CVV. */
+export interface SavedCard {
+  id: string;
+  network: string | null;
+  type: string | null;
+  issuer: string | null;
+  last4: string | null;
+  expiryMonth: number | null;
+  expiryYear: number | null;
+}
+
 export const checkoutApi = {
+  /** The user's Razorpay customer, so Razorpay can offer to save the card and show saved ones. */
+  async getPaymentCustomer(): Promise<{ success: boolean; data: { customerId: string } }> {
+    return apiRequest('/payments/saved-cards/customer', { method: 'POST' });
+  },
+
+  async listSavedCards(): Promise<{ success: boolean; data: SavedCard[] }> {
+    return apiRequest('/payments/saved-cards');
+  },
+
+  async removeSavedCard(id: string): Promise<{ success: boolean }> {
+    return apiRequest(`/payments/saved-cards/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
   async listAddresses(): Promise<{ success: boolean; data: ShippingAddress[] }> {
     return apiRequest('/addresses');
   },

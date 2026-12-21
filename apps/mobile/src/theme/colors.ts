@@ -116,6 +116,98 @@ export type ColorTokens = {
     inStock: string;
     lowStock: string;
   };
+  /**
+   * Home campaign surfaces (promo carousel, floating search). Gradients run start → end.
+   * `on*` text keeps ≥ 4.5:1 on both stops.
+   */
+  promo: {
+    /** Lead campaign card and floating search: eco green. */
+    start: string;
+    end: string;
+    onPromo: string;
+    onPromoMuted: string;
+    /** Secondary campaign cards (departments): soft green. */
+    softStart: string;
+    softEnd: string;
+    onSoft: string;
+    onSoftMuted: string;
+    /** Saving tag on product tiles. */
+    saleStart: string;
+    saleEnd: string;
+    onSale: string;
+    /** Count bubble on the bag button. */
+    count: string;
+    onCount: string;
+  };
+  /** The store-front Products screen (UIPro "26 Products"). Light values are the spec's. */
+  store: {
+    bannerStart: string;
+    bannerEnd: string;
+    onBanner: string;
+    logo: string;
+    onLogo: string;
+    /** Names, titles, the back arrow. */
+    ink: string;
+    /** Brand green text: Verified, active tab, Popularity, prices. */
+    accent: string;
+    body: string;
+    meta: string;
+    divider: string;
+    underlineStart: string;
+    underlineEnd: string;
+    star: string;
+    starEmpty: string;
+    card: string;
+    warmBandStart: string;
+    warmBandEnd: string;
+    warmTag: string;
+    coolBandStart: string;
+    coolBandEnd: string;
+    coolTag: string;
+    onTag: string;
+  };
+  /**
+   * Editorial home page (HiFashion kit design). Light values are the kit's, except where text
+   * needed darker shades to reach 4.5:1: `price` and `muted` (the kit's #DD8560 and #888888
+   * are 2.7:1 and 3.5:1 on its off-white).
+   */
+  editorial: {
+    /** Page and section background (the kit's "Off white"). */
+    page: string;
+    /** Header bar. */
+    header: string;
+    /** Brand story band and hashtag chips. */
+    band: string;
+    chip: string;
+    /** Titles: "NEW ARRIVAL", product names in the carousel. */
+    ink: string;
+    /** Logo text in the header and brand story (kit "Title-Active"). */
+    logo: string;
+    /** Body copy and product names. */
+    body: string;
+    /** Secondary copy: chips, the brand story, the copyright line (kit "Label" #555). */
+    label: string;
+    /** Footer background (white in the kit) and its copyright strip. */
+    footer: string;
+    footerStrip: string;
+    /** Inactive tabs, footer meta. */
+    muted: string;
+    /** Price text. */
+    price: string;
+    /** Decorative accent: the active-tab diamond. Not for text. */
+    accent: string;
+    /** Divider rules and outline button borders. */
+    rule: string;
+    /** Solid "Explore collection" button. */
+    button: string;
+    onButton: string;
+    /** Serif headline over the hero photo (stays dark on the light photo in both schemes). */
+    heroInk: string;
+    /** Light text and indicators over photos. */
+    onPhoto: string;
+    /** Caption strip over photos. */
+    photoScrim: string;
+  };
   overlay: {
     /** Behind modals and sheets. */
     scrim: string;
@@ -213,6 +305,66 @@ export const lightColors: ColorTokens = {
     inStock: p.green[600],
     lowStock: p.amber[600],
   },
+  promo: {
+    start: p.green[700],
+    end: p.green[600],
+    onPromo: p.white,
+    onPromoMuted: p.green[100],
+    softStart: p.green[100],
+    softEnd: p.green[200],
+    onSoft: p.green[800],
+    onSoftMuted: p.green[700],
+    saleStart: p.red[600],
+    saleEnd: p.red[500],
+    onSale: p.white,
+    count: p.green[600],
+    onCount: p.white,
+  },
+  store: {
+    bannerStart: '#0A5C3A',
+    bannerEnd: '#22C17A',
+    onBanner: p.white,
+    logo: '#0E8A55',
+    onLogo: p.white,
+    ink: '#020202',
+    accent: '#0B7A4B',
+    body: '#3F424D',
+    meta: '#6B7280',
+    divider: '#E5E7EB',
+    underlineStart: '#0E8A55',
+    underlineEnd: '#22C17A',
+    star: '#F5A524',
+    starEmpty: '#E5E7EB',
+    card: p.white,
+    warmBandStart: '#FF6B4A',
+    warmBandEnd: '#FF9A62',
+    warmTag: '#EA580C',
+    coolBandStart: '#7C3AED',
+    coolBandEnd: '#A78BFA',
+    coolTag: '#DB2777',
+    onTag: p.white,
+  },
+  editorial: {
+    page: '#FCFCFC',
+    header: '#E7EAEF',
+    band: '#F7F7F7',
+    chip: '#F9F9F9',
+    ink: '#000000',
+    logo: '#14142B',
+    body: '#333333',
+    label: '#555555',
+    footer: '#FFFFFF',
+    footerStrip: '#F9F9F9',
+    muted: '#6B6B6B',
+    price: '#A9522F',
+    accent: '#DD8560',
+    rule: '#DEDEDE',
+    button: '#000000',
+    onButton: '#FCFCFC',
+    heroInk: '#333333',
+    onPhoto: '#FCFCFC',
+    photoScrim: 'rgba(0, 0, 0, 0.45)',
+  },
   overlay: {
     scrim: 'rgba(17, 17, 17, 0.48)',
     pressed: 'rgba(17, 17, 17, 0.06)',
@@ -303,6 +455,66 @@ export const darkColors: ColorTokens = {
     onBadgeSale: p.white,
     inStock: p.green[400],
     lowStock: p.amber[300],
+  },
+  promo: {
+    start: p.green[800],
+    end: p.green[700],
+    onPromo: p.white,
+    onPromoMuted: p.green[200],
+    softStart: '#0F271A',
+    softEnd: p.green[900],
+    onSoft: p.green[200],
+    onSoftMuted: p.green[300],
+    saleStart: p.red[600],
+    saleEnd: p.red[700],
+    onSale: p.white,
+    count: p.green[500],
+    onCount: p.white,
+  },
+  store: {
+    bannerStart: '#06432A',
+    bannerEnd: '#0E8A55',
+    onBanner: p.white,
+    logo: '#0E8A55',
+    onLogo: p.white,
+    ink: '#F5F2EE',
+    accent: p.green[400],
+    body: '#C1BDB8',
+    meta: '#9B9893',
+    divider: '#2F2D2B',
+    underlineStart: '#0E8A55',
+    underlineEnd: '#22C17A',
+    star: '#F5A524',
+    starEmpty: '#464542',
+    card: '#1B1917',
+    warmBandStart: '#C2410C',
+    warmBandEnd: '#EA580C',
+    warmTag: '#EA580C',
+    coolBandStart: '#5B21B6',
+    coolBandEnd: '#7C3AED',
+    coolTag: '#DB2777',
+    onTag: p.white,
+  },
+  editorial: {
+    page: '#141414',
+    header: '#1C1C1E',
+    band: '#1F1F1F',
+    chip: '#262626',
+    ink: '#F5F5F5',
+    logo: '#F5F5F5',
+    body: '#D4D4D4',
+    label: '#BDBDBD',
+    footer: '#101010',
+    footerStrip: '#1C1C1C',
+    muted: '#A8A8A8',
+    price: '#E9A27F',
+    accent: '#DD8560',
+    rule: '#3A3A3A',
+    button: '#F5F5F5',
+    onButton: '#141414',
+    heroInk: '#333333',
+    onPhoto: '#FCFCFC',
+    photoScrim: 'rgba(0, 0, 0, 0.55)',
   },
   overlay: {
     scrim: 'rgba(0, 0, 0, 0.6)',

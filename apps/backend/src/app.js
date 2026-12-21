@@ -9,6 +9,7 @@ const pinoHttp = require("pino-http");
 const env = require("./config/env");
 const logger = require("./lib/logger");
 const requestId = require("./middleware/requestId");
+const requestTimeout = require("./middleware/requestTimeout");
 const { createRateLimiterMiddleware } = require("./middleware/rateLimiter");
 const routes = require("./routes");
 const { errorHandler, notFoundHandler } = require("./middleware/errorHandler");
@@ -109,7 +110,9 @@ app.use(
       }
     },
     credentials: true,
-    exposedHeaders: ["x-access-token", "retry-after"],
+    // x-request-id: readable by the browser, so the web app can show it as a
+    // support reference and match a user's report to a log line.
+    exposedHeaders: ["x-access-token", "retry-after", "x-request-id"],
   }),
 );
 
@@ -134,6 +137,10 @@ app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 // Anti-CSRF protection on state-changing requests
 const csrfProtection = require("./middleware/csrf");
 app.use(csrfProtection);
+
+// Application deadline: answer 503 + Retry-After instead of hanging. Mounted
+// after the request id and logger so the timeout response carries both.
+app.use(requestTimeout());
 
 // Product assets are owned by the backend catalogue. A stable /media URL
 // keeps product, cart, wishlist and immutable order snapshots consistent.
