@@ -32,7 +32,7 @@ import { EditorialFooter } from '@/components/home/editorial/editorial-footer';
 import { KitHeart } from '@/components/home/editorial/kit-heart';
 import { KitIcon, type KitIconName } from '@/components/home/editorial/kit-icon';
 import { StoreHeader } from '@/components/home/editorial/store-header';
-import { headingFace, MAX_CONTENT_WIDTH, SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { headingFace, MAX_CONTENT_WIDTH, SectionTitle, useEditorialLayout, kitBarHeight } from '@/components/home/editorial/primitives';
 
 /**
  * Product page in the HiFashion kit's style (Figma 969:9389): photo with dots, tracked brand,
@@ -339,8 +339,7 @@ export default function ProductDetailScreen() {
     // The heart answers at once and goes back if the server says no.
     setIsLiked(!wasLiked);
     try {
-      const res = await wishlistApi.toggle(product.id);
-      const added = res.action === 'added';
+      const { saved: added } = await wishlistApi.toggle(product.id);
       setIsLiked(added);
       if (added) haptics.success();
       Toast.success(added ? 'Added to wishlist' : 'Removed from wishlist', 1.5);
@@ -367,8 +366,7 @@ export default function ProductDetailScreen() {
     // The heart answers at once and goes back if the server says no.
     setSavedIds((current) => ({ ...current, [item.id]: !wasSaved }));
     try {
-      const res = await wishlistApi.toggle(item.id);
-      const added = res.action === 'added';
+      const { saved: added } = await wishlistApi.toggle(item.id);
       setSavedIds((current) => ({ ...current, [item.id]: added }));
       Toast.success(added ? 'Added to wishlist' : 'Removed from wishlist', 1.5);
     } catch {
@@ -616,7 +614,7 @@ export default function ProductDetailScreen() {
               </Reveal>
 
               {/* The kit's black bar: + ADD TO BASKET on the left, the heart on the right. */}
-              <View style={[styles.row, { backgroundColor: colors.editorial.button, marginTop: s(square ? 36 : 44), minHeight: s(56) }]}>
+              <View style={[styles.row, { backgroundColor: colors.editorial.button, marginTop: s(square ? 36 : 44), minHeight: kitBarHeight(s) }]}>
                 <Touchable
                   accessibilityRole="button"
                   accessibilityState={{ disabled: isSoldOut, busy: isAdding }}

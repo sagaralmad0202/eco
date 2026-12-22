@@ -6,7 +6,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { EditorialPage } from '@/components/editorial/editorial-page';
 import { KitIcon } from '@/components/home/editorial/kit-icon';
 import { KitLineField } from '@/components/home/editorial/kit-line-field';
-import { headingFace, SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { headingFace, SectionTitle, useEditorialLayout, kitBarHeight } from '@/components/home/editorial/primitives';
 import { Text } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
 import { OUR_STORY } from '@/constants/our-story';
@@ -113,7 +113,7 @@ function SignUp() {
           accessibilityState={{ disabled: busy, busy }}
           disabled={busy}
           onPress={() => void submit()}
-          style={[styles.submit, { minHeight: Math.max(52, s(56)), gap: s(24), backgroundColor: button }]}
+          style={[styles.submit, { minHeight: kitBarHeight(s), gap: s(24), backgroundColor: button }]}
         >
           {busy ? <ActivityIndicator size="small" color={onButton} /> : (
             <>

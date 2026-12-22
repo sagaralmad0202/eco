@@ -79,6 +79,11 @@ export function useEditorialLayout(): EditorialLayout {
   }, [windowWidth]);
 }
 
+/** Height of the kit's full-width black bars: 56, a little less on narrow phones, never more. */
+export function kitBarHeight(s: EditorialLayout['s']) {
+  return Math.min(56, Math.max(48, s(56)));
+}
+
 /** A 45°-turned square: the kit's bullet, tab marker and carousel dot. */
 export function Diamond({
   size = 5.66,

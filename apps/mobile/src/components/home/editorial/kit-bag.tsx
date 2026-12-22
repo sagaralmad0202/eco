@@ -4,10 +4,11 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { FadeImage } from '@/components/ui/fade-image';
 import { Text } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
+import { useKeyboardOpen } from '@/hooks/use-keyboard-open';
 import { useAppTheme } from '@/theme';
 
 import { KitIcon, type KitIconName } from './kit-icon';
-import { headingFace, useEditorialLayout } from './primitives';
+import { headingFace, useEditorialLayout, kitBarHeight } from './primitives';
 
 type KitBagItemProps = {
   name: string;
@@ -81,7 +82,11 @@ export function KitBagItem({ name, brand, variant, outOfStock, image, quantity, 
   );
 }
 
-/** The kit's full-width black bar (56 tall): a 20pt icon, 24 of space, then the label (16/26). */
+/**
+ * The kit's full-width black bar (56 tall): a 20pt icon, 24 of space, then the label (16/26).
+ * `bottomInset` clears the phone's bottom edge with page-coloured space under the bar, dropped
+ * while the keyboard covers that edge.
+ */
 export function KitBlackBar({ icon, label, a11y, busy, disabled, bottomInset = 0, onPress }: {
   icon?: KitIconName;
   label: string;
@@ -93,23 +98,26 @@ export function KitBlackBar({ icon, label, a11y, busy, disabled, bottomInset = 0
 }) {
   const { colors } = useAppTheme();
   const { s, fs } = useEditorialLayout();
-  const { button, onButton } = colors.editorial;
+  const { button, onButton, sheet } = colors.editorial;
+  const keyboardOpen = useKeyboardOpen();
   const off = !!disabled || !!busy;
   return (
-    <Touchable
-      accessibilityRole="button"
-      accessibilityLabel={a11y ?? label}
-      accessibilityState={{ disabled: off, busy: !!busy }}
-      disabled={off}
-      activeOpacity={0.85}
-      onPress={onPress}
-      style={{ backgroundColor: button, paddingBottom: bottomInset, opacity: disabled ? 0.5 : 1 }}
-    >
-      <View style={[styles.row, styles.middle, styles.bar, { minHeight: s(56), gap: s(24) }]}>
-        {busy ? <ActivityIndicator color={onButton} /> : icon ? <KitIcon name={icon} size={s(20)} color={onButton} /> : null}
-        <Text maxFontSizeMultiplier={1.4} style={[headingFace, { color: onButton, fontSize: fs(16), lineHeight: fs(16) * (26 / 16), letterSpacing: 0.16 }]}>{label.toUpperCase()}</Text>
-      </View>
-    </Touchable>
+    <View style={{ backgroundColor: sheet, paddingBottom: keyboardOpen ? 0 : bottomInset }}>
+      <Touchable
+        accessibilityRole="button"
+        accessibilityLabel={a11y ?? label}
+        accessibilityState={{ disabled: off, busy: !!busy }}
+        disabled={off}
+        activeOpacity={0.85}
+        onPress={onPress}
+        style={{ backgroundColor: button, opacity: disabled ? 0.5 : 1 }}
+      >
+        <View style={[styles.row, styles.middle, styles.bar, { minHeight: kitBarHeight(s), gap: s(24) }]}>
+          {busy ? <ActivityIndicator color={onButton} /> : icon ? <KitIcon name={icon} size={s(20)} color={onButton} /> : null}
+          <Text maxFontSizeMultiplier={1.4} style={[headingFace, { color: onButton, fontSize: fs(16), lineHeight: fs(16) * (26 / 16), letterSpacing: 0.16 }]}>{label.toUpperCase()}</Text>
+        </View>
+      </Touchable>
+    </View>
   );
 }
 

@@ -1,8 +1,9 @@
 import { useState, type ReactNode, type Ref } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, type ScrollView, StyleSheet, View } from 'react-native';
 import { useIsFocused, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
+import { FormScrollView } from '@/components/ui/form-scroll-view';
 import { EditorialFooter } from '@/components/home/editorial/editorial-footer';
 import { EditorialHeader } from '@/components/home/editorial/editorial-header';
 import { EditorialMenu } from '@/components/home/editorial/editorial-menu';
@@ -64,7 +65,7 @@ export function EditorialPage({ children, back, dark = false, white = false, foo
         ),
       )}
       <KeyboardAvoidingView behavior="padding" style={styles.flex}>
-        <ScrollView
+        <FormScrollView
           ref={scrollRef}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
@@ -73,7 +74,7 @@ export function EditorialPage({ children, back, dark = false, white = false, foo
         >
           {inScope(<View style={[styles.column, { width }]}>{children}</View>)}
           {footer ? <EditorialFooter /> : null}
-        </ScrollView>
+        </FormScrollView>
       </KeyboardAvoidingView>
       {back && !fullHeader ? null : (
         <EditorialMenu

@@ -4,6 +4,7 @@ import { Toast } from '@ant-design/react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 
+import { FormScrollView } from '@/components/ui/form-scroll-view';
 import { KitLineField } from '@/components/home/editorial/kit-line-field';
 import { DiamondDots, headingFace, SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
 import { Reveal } from '@/components/ui/motion';
@@ -157,7 +158,7 @@ export function AddCardScreen({ savedCards, phone, onAdded, onChoose, onRemove, 
 
   return (
     <>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: s(33.75), paddingBottom: s(20) }}>
+      <FormScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: s(33.75), paddingBottom: s(20) }}>
         <View style={[styles.column, { maxWidth: layoutWidth }]}>
           <Reveal style={{ marginBottom: s(12.9), paddingHorizontal: gutter }}>
             <SectionTitle ruleTop={32.57}>Payment method</SectionTitle>
@@ -267,7 +268,7 @@ export function AddCardScreen({ savedCards, phone, onAdded, onChoose, onRemove, 
             </Text>
           </View>
         </View>
-      </ScrollView>
+      </FormScrollView>
       {renderBar({ icon: 'plus', label: busy ? 'VERIFYING' : 'ADD CARD', busy, a11y: 'Add card. Charges 1 rupee to verify it, then refunds it', onPress: () => void submit() })}
     </>
   );

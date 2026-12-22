@@ -113,8 +113,9 @@ export default function CollectionScreen() {
     pendingLikes.current.add(id);
     setLiked((current) => ({ ...current, [id]: !wasLiked }));
     try {
-      const added = (await wishlistApi.toggle(id)).action === 'added';
+      const { saved: added } = await wishlistApi.toggle(id);
       setLiked((current) => ({ ...current, [id]: added }));
+      Toast.success(added ? 'Added to wishlist' : 'Removed from wishlist', 1.5);
     } catch {
       setLiked((current) => ({ ...current, [id]: wasLiked }));
       haptics.error();

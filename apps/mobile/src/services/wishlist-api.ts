@@ -1,38 +1,37 @@
 import { apiRequest } from './api-client';
 
-export interface WishlistItem {
+/** A saved product as the server sends it: its id is only inside `product`. */
+type ServerEntry = {
   id: string;
-  userId: string;
-  productId: string;
   addedAt: string;
-  product?: {
+  product: {
     id: string;
     name: string;
     slug: string;
-    image?: string;
-    price?: string;
+    brand?: string | null;
+    image?: string | null;
+    priceFrom?: string | null;
+    compareAtPrice?: string | null;
+    inStock?: boolean;
+    available?: boolean;
   };
-}
+};
+
+export type WishlistItem = ServerEntry & { productId: string };
 
 export const wishlistApi = {
-  /**
-   * List all products currently in the user's wishlist.
-   */
-  async list(): Promise<{ success: boolean; data: WishlistItem[] }> {
-    return apiRequest<{ success: boolean; data: WishlistItem[] }>('/wishlist', {
-      method: 'GET',
-    });
+  /** Everything in the shopper's wishlist, most recently saved first. */
+  async list(): Promise<{ data: WishlistItem[] }> {
+    const res = await apiRequest<{ data?: ServerEntry[] }>('/wishlist', { method: 'GET' });
+    return { data: (res.data ?? []).map((entry) => ({ ...entry, productId: entry.product.id })) };
   },
 
-  /**
-   * Toggle item in wishlist (idempotent add or remove).
-   */
-  async toggle(productId: string): Promise<{ success: boolean; action: 'added' | 'removed' }> {
-    return apiRequest<{ success: boolean; action: 'added' | 'removed' }>('/wishlist/toggle', {
+  /** Saves the product, or removes it if it was already saved; `saved` says which happened. */
+  async toggle(productId: string): Promise<{ saved: boolean }> {
+    const { saved } = await apiRequest<{ saved: boolean }>('/wishlist/toggle', {
       method: 'POST',
       body: JSON.stringify({ productId }),
     });
+    return { saved };
   },
 };
-
-export default wishlistApi;

@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useBackTo } from '@/hooks/use-back-to';
 
-import { Diamond, headingFace, SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { Diamond, headingFace, SectionTitle, useEditorialLayout, kitBarHeight } from '@/components/home/editorial/primitives';
 import { KitHeader } from '@/components/orders/kit-header';
 import { FadeImage } from '@/components/ui/fade-image';
 import { Reveal, staggerDelay } from '@/components/ui/motion';
@@ -319,7 +319,7 @@ function OrderDetailContent({ orderId }: { orderId?: string }) {
             disabled={isPreparing}
             activeOpacity={0.85}
             onPress={downloadInvoice}
-            style={[styles.bar, { backgroundColor: button, minHeight: Math.max(52, s(56)), gap: s(12), paddingHorizontal: gutter }]}
+            style={[styles.bar, { backgroundColor: button, minHeight: kitBarHeight(s), gap: s(12), paddingHorizontal: gutter }]}
           >
             <Ionicons name="download-outline" size={20} color={onButton} />
             <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3} style={[headingFace, { color: onButton, fontSize: fs(15), letterSpacing: fs(15) * 0.15, flexShrink: 1 }]}>

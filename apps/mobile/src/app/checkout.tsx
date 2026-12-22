@@ -9,6 +9,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { FormScrollView } from '@/components/ui/form-scroll-view';
 import { Text, TextInput } from '@/components/ui/text';
 import Animated, { ReduceMotion, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -705,7 +706,7 @@ export default function CheckoutScreen() {
           />
         ) : (
         <View style={[styles.flex, styles.column]}>
-          <ScrollView
+          <FormScrollView
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: s(33.75), paddingBottom: s(16) }}
             showsVerticalScrollIndicator={false}
@@ -962,7 +963,7 @@ export default function CheckoutScreen() {
                 <View style={hairline} />
               </>
             )}
-          </ScrollView>
+          </FormScrollView>
 
           {showNewAddress || step === 'pick' || step === 'payment' ? null : (
             <View style={[styles.row, { justifyContent: 'space-between', paddingHorizontal: gutter, paddingTop: s(8), paddingBottom: s(23.3) }]}>

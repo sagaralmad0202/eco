@@ -10,7 +10,7 @@ import { EditorialMenu } from '@/components/home/editorial/editorial-menu';
 import { EditorialProductCard } from '@/components/home/editorial/editorial-product-card';
 import { KitIcon } from '@/components/home/editorial/kit-icon';
 import { KitHeart } from '@/components/home/editorial/kit-heart';
-import { headingFace, SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { headingFace, SectionTitle, useEditorialLayout, kitBarHeight } from '@/components/home/editorial/primitives';
 import { Reveal } from '@/components/ui/motion';
 import { Text } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
@@ -121,7 +121,14 @@ export default function WishlistScreen() {
   const toggleLike = (id: string) => {
     setLeaving((current) => ({ ...current, [id]: true }));
     wishlistApi.toggle(id)
-      .then(() => {
+      .then(({ saved }) => {
+        // Already removed elsewhere, so this tap saved it again: keep the card and its heart.
+        if (saved) {
+          setLeaving(({ [id]: _done, ...rest }) => rest);
+          Toast.success('Added to wishlist', 1.5);
+          return;
+        }
+        Toast.success('Removed from wishlist', 1.5);
         setTimeout(() => {
           setItems((current) => current.filter((item) => item.card.id !== id));
           setLeaving(({ [id]: _done, ...rest }) => rest);
@@ -259,7 +266,7 @@ export default function WishlistScreen() {
           accessibilityLabel={signedOut ? 'Sign in' : 'Explore the collection'}
           activeOpacity={0.85}
           onPress={bar.onPress}
-          style={[styles.bar, { backgroundColor: colors.editorial.button, minHeight: Math.max(52, s(56)), paddingHorizontal: gutter }]}
+          style={[styles.bar, { backgroundColor: colors.editorial.button, minHeight: kitBarHeight(s), paddingHorizontal: gutter }]}
         >
           <Text
             numberOfLines={1}

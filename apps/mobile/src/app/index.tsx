@@ -6,7 +6,6 @@ import { Toast } from '@ant-design/react-native';
 
 import { EditorialMenu } from '@/components/home/editorial/editorial-menu';
 import { BrandStory } from '@/components/home/editorial/brand-story';
-import { BrandRow } from '@/components/home/editorial/brand-row';
 import { CollectionBanners, MoodBanner } from '@/components/home/editorial/collection-banners';
 import { EditorialFooter } from '@/components/home/editorial/editorial-footer';
 import { EditorialHeader } from '@/components/home/editorial/editorial-header';
@@ -27,7 +26,7 @@ import { useOpenSearch } from '@/hooks/use-open-search';
 /**
  * Home, after the HiFashion kit's "Home page" frame (Figma, CC BY 4.0; credited in the footer).
  * Everything shoppable comes from the catalogue API: department tabs, new arrivals, picks,
- * brands and trending tags. Every size scales with the window width (see useEditorialLayout).
+ * and trending tags. Every size scales with the window width (see useEditorialLayout).
  *
  * The previous Home (UIPro design) is saved at eco/local/backups/index.before-hifashion-2026-12-22.tsx.
  */
@@ -69,7 +68,6 @@ export default function HomeScreen() {
   const [arrivalsAttempt, setArrivalsAttempt] = useState(0);
   const [picks, setPicks] = useState<CardProduct[]>([]);
   const [picksLoading, setPicksLoading] = useState(true);
-  const [brands, setBrands] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -77,7 +75,7 @@ export default function HomeScreen() {
   // Tapping the Home tab while on Home scrolls back to the top.
   useScrollToTop(scrollRef);
 
-  // Departments, picks, brands and tags in one round; each section survives the others failing.
+  // Departments, picks and tags in one round; each section survives the others failing.
   const loadPage = useCallback(async () => {
     const [treeRes, picksRes, facetsRes] = await Promise.allSettled([
       productsApi.listCategoryTree(),
@@ -88,7 +86,6 @@ export default function HomeScreen() {
     if (picksRes.status === 'fulfilled') setPicks(picksRes.value);
     if (facetsRes.status === 'fulfilled') {
       const facets = facetsRes.value;
-      setBrands((facets.brands ?? []).filter((b) => b.count > 0).map((b) => b.value));
       setTags(
         [...(facets.occasions ?? []), ...(facets.patterns ?? [])]
           .filter((t) => t.count > 0)
@@ -204,9 +201,6 @@ export default function HomeScreen() {
           onOpenProduct={openProduct}
           onExploreMore={() => openShop({ collection: 'new-arrivals', category: activeTab })}
         />
-
-        <View style={{ height: s(22) }} />
-        <BrandRow brands={brands} onOpenBrand={searchShop} />
 
         <View style={{ height: s(47) }} />
         <CollectionBanners

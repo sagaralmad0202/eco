@@ -6,6 +6,7 @@ import { StyleSheet, View } from 'react-native';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import AppTabs from '@/components/app-tabs';
 import { BiometricLock } from '@/components/auth/BiometricLock';
+import { KeyboardSafeInsets } from '@/components/ui/keyboard-safe-insets';
 import { AuthProvider, useAuth } from '@/context/auth-context';
 import { CartProvider } from '@/context/cart-context';
 import { AppThemeProvider, appFonts, useThemePreference } from '@/theme';
@@ -24,7 +25,9 @@ export default function RootLayout() {
         <CartProvider>
           <SplashGate />
           <AnimatedSplashOverlay />
-          <LockableApp />
+          <KeyboardSafeInsets>
+            <LockableApp />
+          </KeyboardSafeInsets>
         </CartProvider>
       </AuthProvider>
     </AppThemeProvider>

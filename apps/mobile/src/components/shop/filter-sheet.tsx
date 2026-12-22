@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { DiamondRule, headingFace, MAX_CONTENT_WIDTH, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { DiamondRule, headingFace, MAX_CONTENT_WIDTH, useEditorialLayout, kitBarHeight } from '@/components/home/editorial/primitives';
 import { Text } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
 import { productsApi, type CatalogueQuery, type Facets } from '@/services/products-api';
@@ -226,7 +226,7 @@ export function FilterSheet({ visible, baseQuery, selection, onApply, onClose }:
             disabled={total === 0}
             activeOpacity={0.85}
             onPress={() => onApply(draft)}
-            style={[styles.row, styles.bar, { backgroundColor: colors.editorial.button, minHeight: Math.max(52, s(56)), gap: s(12), opacity: total === 0 ? 0.5 : 1 }]}
+            style={[styles.row, styles.bar, { backgroundColor: colors.editorial.button, minHeight: kitBarHeight(s), gap: s(12), opacity: total === 0 ? 0.5 : 1 }]}
           >
             {counting && total === null ? (
               <ActivityIndicator color={colors.editorial.onButton} />

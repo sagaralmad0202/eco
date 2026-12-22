@@ -514,8 +514,7 @@ export default function ShopScreen() {
     // The heart answers at once and goes back if the server says no.
     setLikedItems((current) => ({ ...current, [product.id]: !wasLiked }));
     try {
-      const res = await wishlistApi.toggle(product.id);
-      const added = res.action === 'added';
+      const { saved: added } = await wishlistApi.toggle(product.id);
       setLikedItems((current) => ({ ...current, [product.id]: added }));
       Toast.success(added ? 'Added to wishlist' : 'Removed from wishlist', 1.5);
     } catch {

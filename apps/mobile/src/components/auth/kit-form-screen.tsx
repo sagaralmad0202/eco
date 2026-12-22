@@ -1,8 +1,9 @@
 import type { ReactNode, Ref } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, type ScrollView, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FormScrollView } from '@/components/ui/form-scroll-view';
 import { SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
 import { StoreHeader } from '@/components/home/editorial/store-header';
 import { useAppTheme } from '@/theme';
@@ -37,7 +38,7 @@ export function KitFormScreen({ backLabel, onBack, children, scrollRef, bottomIn
       {/* "padding" on Android too: the app draws edge-to-edge there, so the window no longer
           resizes for the keyboard and the lower fields would sit under it. */}
       <KeyboardAvoidingView behavior="padding" style={styles.flex}>
-        <ScrollView
+        <FormScrollView
           ref={scrollRef}
           keyboardShouldPersistTaps="handled"
           // Interactive dismissal is iOS-only; on Android dragging the form dismisses the keyboard.
@@ -46,7 +47,7 @@ export function KitFormScreen({ backLabel, onBack, children, scrollRef, bottomIn
           contentContainerStyle={{ flexGrow: 1, paddingTop: s(24), paddingHorizontal: gutter, paddingBottom: s(24) + (bottomInset ? insets.bottom : 0) }}
         >
           <View style={styles.column}>{children}</View>
-        </ScrollView>
+        </FormScrollView>
         {bar}
       </KeyboardAvoidingView>
     </View>

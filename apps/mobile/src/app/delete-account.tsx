@@ -2,9 +2,10 @@ import { Toast } from '@ant-design/react-native';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { FormScrollView } from '@/components/ui/form-scroll-view';
 import { AuthError, AuthField } from '@/components/auth/AuthUI';
 import { ScreenHeader } from '@/components/screen-header';
 import { Button } from '@/components/ui/button';
@@ -112,7 +113,7 @@ export default function DeleteAccountScreen() {
       />
       {/* "padding" on Android too: the app draws edge-to-edge there, so the window no longer resizes for the keyboard. */}
       <KeyboardAvoidingView behavior="padding" style={styles.flex}>
-        <ScrollView
+        <FormScrollView
           style={{ backgroundColor: colors.background.default }}
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
@@ -188,7 +189,7 @@ export default function DeleteAccountScreen() {
               </>
             )}
           </View>
-        </ScrollView>
+        </FormScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
