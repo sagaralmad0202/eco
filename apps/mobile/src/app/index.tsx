@@ -18,6 +18,7 @@ import { TrendingTags } from '@/components/home/editorial/trending-tags';
 import { useAuth } from '@/context/auth-context';
 import { useCart } from '@/context/cart-context';
 import { productsApi, type CardProduct, type CategoryNode } from '@/services/products-api';
+import { MONTH_NAMES } from '@/constants/months';
 import { useAppTheme } from '@/theme';
 import { prefetchProductImage } from '@/utils/sized-image';
 
@@ -32,8 +33,6 @@ import { prefetchProductImage } from '@/utils/sized-image';
 const ARRIVALS_PER_TAB = 4;
 const PICKS = 8;
 const MAX_TAGS = 7;
-
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** New arrivals for a department; the newest styles when the collection has none there. */
 async function fetchArrivals(slug: string): Promise<CardProduct[]> {
@@ -209,9 +208,9 @@ export default function HomeScreen() {
         <CollectionBanners
           wide={{
             key: 'month',
-            title: MONTHS[now.getMonth()],
+            title: MONTH_NAMES[now.getMonth()],
             numeral: String(now.getMonth() + 1),
-            onPress: () => openShop({ collection: 'new-arrivals', category: 'all' }),
+            onPress: () => router.push('/collection'),
           }}
           portrait={{ key: 'festive', title: 'Festive', onPress: () => searchShop('festive') }}
         />

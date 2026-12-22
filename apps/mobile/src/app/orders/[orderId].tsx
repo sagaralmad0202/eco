@@ -1,41 +1,27 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
-import { Text } from '@/components/ui/text';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { Card, Toast } from '@ant-design/react-native';
+import { Toast } from '@ant-design/react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
-import { ScreenHeader } from '@/components/screen-header';
-import { Button } from '@/components/ui/button';
+import { Diamond, headingFace, SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { KitHeader } from '@/components/orders/kit-header';
 import { FadeImage } from '@/components/ui/fade-image';
 import { Reveal, staggerDelay } from '@/components/ui/motion';
 import { Bone, Skeleton } from '@/components/ui/skeleton';
-import { useStorefrontTheme } from '@/hooks/use-storefront-theme';
-import { duration, easing, font, haptics, typography, useAppTheme } from '@/theme';
+import { Text } from '@/components/ui/text';
+import { Touchable } from '@/components/ui/touchable';
 import { checkoutApi, type OrderDetail } from '@/services/checkout-api';
-import { InvoicePrintSheet, type PrintStage } from '@/components/orders/invoice-print-sheet';
-import {
-  deliverOrderInvoice,
-  discardPreparedInvoice,
-  prepareOrderInvoice,
-  type PreparedInvoice,
-} from '@/utils/download-order-invoice';
+import { duration, easing, haptics, useAppTheme } from '@/theme';
+import { downloadOrderInvoice } from '@/utils/download-order-invoice';
 import { displayOrderStatus, formatOrderDate, formatOrderMoney, orderPayment, orderShippingLines } from '@/utils/order-display';
 
-type StorefrontTheme = ReturnType<typeof useStorefrontTheme>;
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
 const trackingSteps = ['Placed', 'Preparing', 'Shipped', 'Delivered'];
 
-/** How long "Invoice ready" shows before the share sheet / folder picker opens. */
-const INVOICE_READY_HOLD_MS = 650;
-/** How long "Saved to your device" shows (Android) before the sheet closes. */
-const INVOICE_SAVED_HOLD_MS = 1000;
-const INVOICE_SHEET_FADE_MS = 280;
-const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const orderStates: Record<string, { title: string; step: number | null; icon: IconName }> = {
   PENDING: { title: 'Payment pending', step: 0, icon: 'time-outline' },
   CONFIRMED: { title: 'Order confirmed', step: 1, icon: 'checkmark-circle-outline' },
@@ -48,74 +34,52 @@ const orderStates: Record<string, { title: string; step: number | null; icon: Ic
   RETURNED: { title: 'Order returned', step: null, icon: 'return-down-back-outline' },
 };
 
-function OrderItemImage({ item, ui }: { item: OrderDetail['items'][number]; ui: StorefrontTheme }) {
-  const [remoteFailed, setRemoteFailed] = useState(false);
+/** Item photo at checkout's size (the kit's 100 x 133). */
+function OrderItemImage({ uri }: { uri?: string | null }) {
+  const { colors } = useAppTheme();
+  const { s } = useEditorialLayout();
+  const [failed, setFailed] = useState(false);
 
   return (
-    <View style={[styles.thumbnail, { backgroundColor: ui.fill_tap, borderRadius: ui.radius_sm }]}>
-      {item.imageUrl && !remoteFailed ? (
-        <FadeImage accessible={false} source={{ uri: item.imageUrl }} style={styles.productImage} displayWidth={66} onError={() => setRemoteFailed(true)} />
+    <View style={[styles.photo, { width: s(100), height: s(133), backgroundColor: colors.editorial.band }]}>
+      {uri && !failed ? (
+        <FadeImage accessible={false} source={{ uri }} style={StyleSheet.absoluteFill} displayWidth={s(100)} onError={() => setFailed(true)} />
       ) : (
-        <Ionicons name="cube-outline" size={21} color={ui.color_text_caption} />
+        <Ionicons name="bag-handle-outline" size={24} color={colors.editorial.muted} />
       )}
     </View>
   );
 }
 
-function DetailCard({ title, icon, ui, children }: {
-  title: string;
-  icon: IconName;
-  ui: StorefrontTheme;
-  children: ReactNode;
-}) {
+/** A part of the page under a hairline, with the kit's small tracked heading. */
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const { colors } = useAppTheme();
+  const { s, fs } = useEditorialLayout();
   return (
-    <Card style={{
-      backgroundColor: ui.fill_base,
-      borderColor: ui.border_color_base,
-      borderRadius: ui.radius_md,
-    }}>
-      <View style={styles.cardBody}>
-        <View style={styles.cardHeader}>
-          <View style={[styles.sectionIcon, { backgroundColor: ui.fill_tap, borderRadius: ui.radius_sm }]}>
-            <Ionicons name={icon} size={18} color={ui.color_text_base} />
-          </View>
-          <Text accessibilityRole="header" style={[styles.sectionTitle, { color: ui.color_text_base }]}>{title}</Text>
-        </View>
-        {children}
-      </View>
-    </Card>
-  );
-}
-
-function DetailRow({ label, value, ui, emphasized = false }: {
-  label: string;
-  value: string;
-  ui: StorefrontTheme;
-  emphasized?: boolean;
-}) {
-  return (
-    <View style={styles.detailRow}>
-      <Text style={[
-        styles.detailLabel,
-        { color: emphasized ? ui.color_text_base : ui.color_text_caption },
-        emphasized && styles.emphasized,
-      ]}>{label}</Text>
-      <Text style={[
-        styles.detailValue,
-        { color: ui.color_text_base },
-        emphasized && styles.emphasized,
-      ]}>{value}</Text>
+    <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.editorial.rule, paddingTop: s(18), paddingBottom: s(20) }}>
+      <Text accessibilityRole="header" style={[headingFace, { color: colors.editorial.muted, fontSize: fs(12), letterSpacing: fs(12) * 0.2, marginBottom: s(12) }]}>{title.toUpperCase()}</Text>
+      {children}
     </View>
   );
 }
 
-function OrderProgress({ activeStep, ui, trackColor, surface }: {
-  activeStep: number;
-  ui: StorefrontTheme;
-  trackColor: string;
-  surface: string;
-}) {
-  // The rail fills to the current step once the card is in, and the current step breathes
+function DetailRow({ label, value }: { label: string; value: string }) {
+  const { colors } = useAppTheme();
+  const { s, fs } = useEditorialLayout();
+  return (
+    <View style={[styles.detailRow, { marginBottom: s(8) }]}>
+      <Text style={[headingFace, styles.flex, { color: colors.editorial.body, fontSize: fs(14) }]}>{label}</Text>
+      <Text selectable style={[headingFace, styles.detailValue, { color: colors.editorial.ink, fontSize: fs(14) }]}>{value}</Text>
+    </View>
+  );
+}
+
+/** Placed to Delivered as the kit's diamonds on a hairline. */
+function OrderProgress({ activeStep }: { activeStep: number }) {
+  const { colors } = useAppTheme();
+  const { s, fs } = useEditorialLayout();
+  const { ink, muted, rule, page, accent } = colors.editorial;
+  // The rail fills to the current step once the page is in, and the current step breathes
   // softly while the order is still on its way. Both hold still under Reduce Motion.
   const live = activeStep < trackingSteps.length - 1;
   const fill = useSharedValue(0);
@@ -132,104 +96,61 @@ function OrderProgress({ activeStep, ui, trackColor, surface }: {
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }));
   const pulseStyle = useAnimatedStyle(() => ({
     opacity: 0.35 * (1 - pulse.value),
-    transform: [{ scale: 1 + 0.9 * pulse.value }],
+    transform: [{ rotate: '45deg' }, { scale: 1 + 1.2 * pulse.value }],
   }));
 
   return (
-    <View style={styles.tracking} accessible accessibilityLabel={`Order progress, ${trackingSteps[activeStep]}, step ${activeStep + 1} of 4`}>
-      <View style={[styles.trackingRail, { backgroundColor: trackColor }]}>
-        <Animated.View style={[styles.completedRail, {
-          width: `${(activeStep / (trackingSteps.length - 1)) * 100}%`,
-          backgroundColor: ui.brand_primary,
-        }, fillStyle]} />
+    <View style={[styles.tracking, { marginTop: s(20) }]} accessible accessibilityLabel={`Order progress, ${trackingSteps[activeStep]}, step ${activeStep + 1} of 4`}>
+      <View style={[styles.trackingRail, { backgroundColor: rule }]}>
+        <Animated.View style={[styles.completedRail, { width: `${(activeStep / (trackingSteps.length - 1)) * 100}%`, backgroundColor: accent }, fillStyle]} />
       </View>
-      {trackingSteps.map((label, index) => {
-        const complete = index < activeStep;
-        const active = index === activeStep;
-        return (
-          <View key={label} style={styles.trackingStep}>
-            <View style={[styles.stepDot, {
-              backgroundColor: complete || active ? ui.brand_primary : surface,
-              borderColor: complete || active ? ui.brand_primary : trackColor,
-            }]}>
-              {active && live && (
-                <Animated.View pointerEvents="none" style={[styles.stepPulse, { backgroundColor: ui.brand_primary }, pulseStyle]} />
-              )}
-              {complete && <Ionicons name="checkmark" size={12} color={ui.color_text_base_inverse} />}
-              {active && <View style={[styles.currentDot, { backgroundColor: ui.color_text_base_inverse }]} />}
-            </View>
-            <Text style={[
-              styles.stepLabel,
-              { color: index <= activeStep ? ui.color_text_base : ui.color_text_caption },
-              active && styles.currentLabel,
-            ]}>{label}</Text>
+      {trackingSteps.map((label, index) => (
+        <View key={label} style={styles.trackingStep}>
+          <View style={[styles.stepMark, { backgroundColor: page }]}>
+            {index === activeStep && live ? (
+              <Animated.View pointerEvents="none" style={[styles.stepPulse, { backgroundColor: accent }, pulseStyle]} />
+            ) : null}
+            <Diamond size={10} color={index <= activeStep ? accent : muted} filled={index <= activeStep} />
           </View>
-        );
-      })}
+          <Text maxFontSizeMultiplier={1.3} style={[headingFace, { color: index <= activeStep ? ink : muted, fontSize: fs(11), textAlign: 'center' }]}>{label}</Text>
+        </View>
+      ))}
     </View>
   );
 }
 
-/**
- * Placeholder for an order: the status hero with its four tracking steps, then the items
- * and summary cards, laid out like the real page so nothing jumps when it loads.
- */
-function OrderDetailSkeleton({ ui }: { ui: StorefrontTheme }) {
-  const card = {
-    borderWidth: 1,
-    backgroundColor: ui.fill_base,
-    borderColor: ui.border_color_base,
-    borderRadius: ui.radius_md,
-  };
-
+/** Placeholder laid out like the real page, so nothing jumps when it loads. */
+function OrderDetailSkeleton() {
+  const { s, gutter } = useEditorialLayout();
   return (
-    <Skeleton label="Loading order details" style={styles.content}>
-      <View style={[styles.hero, card, { borderRadius: ui.radius_lg }]}>
-        <View style={styles.heroHeading}>
-          <View style={[styles.heroCopy, styles.boneStack]}>
-            <Bone width="62%" height={28} />
-            <Bone width="46%" height={12} />
-            <Bone width="34%" height={12} />
-          </View>
-          <Bone width={46} height={46} round />
-        </View>
-        <View style={styles.tracking}>
-          {trackingSteps.map((label) => (
-            <View key={label} style={styles.trackingStep}>
-              <Bone width={22} height={22} round />
-              <Bone width={44} height={10} />
-            </View>
-          ))}
-        </View>
+    <Skeleton label="Loading order details" style={{ paddingHorizontal: gutter, paddingTop: s(24), gap: s(14) }}>
+      <View style={[styles.center, { gap: s(12) }]}>
+        <Bone width="58%" height={20} />
+        <Bone width="44%" height={12} />
+        <Bone width="50%" height={18} />
       </View>
-
-      <View style={[styles.cardBody, card]}>
-        <View style={styles.cardHeader}>
-          <Bone width={34} height={34} radius={ui.radius_sm} />
-          <Bone width="48%" height={16} />
-        </View>
-        <View style={[styles.itemRow, { borderTopColor: ui.border_color_base }]}>
-          <Bone width={66} height={77} radius={ui.radius_sm} />
-          <View style={[styles.itemCopy, styles.boneStack]}>
-            <Bone width="70%" height={16} />
-            <Bone width="44%" height={12} />
-            <Bone width="30%" height={12} />
-          </View>
-        </View>
-      </View>
-
-      <View style={[styles.cardBody, card]}>
-        <View style={styles.cardHeader}>
-          <Bone width={34} height={34} radius={ui.radius_sm} />
-          <Bone width="40%" height={16} />
-        </View>
-        {[0, 1, 2, 3].map((row) => (
-          <View key={row} style={styles.detailRow}>
-            <Bone width="30%" height={14} />
-            <Bone width="22%" height={row === 3 ? 18 : 14} />
+      <View style={[styles.row, { marginVertical: s(14) }]}>
+        {trackingSteps.map((label) => (
+          <View key={label} style={styles.trackingStep}>
+            <Bone width={10} height={10} />
+            <Bone width={44} height={10} />
           </View>
         ))}
       </View>
+      <View style={[styles.row, { gap: s(12) }]}>
+        <Bone width={s(100)} height={s(133)} radius={0} />
+        <View style={[styles.flex, { gap: s(10), paddingTop: s(6) }]}>
+          <Bone width="80%" height={14} />
+          <Bone width="48%" height={12} />
+          <Bone width="32%" height={14} />
+        </View>
+      </View>
+      {[0, 1, 2, 3].map((row) => (
+        <View key={row} style={styles.detailRow}>
+          <Bone width="30%" height={14} />
+          <Bone width="22%" height={14} />
+        </View>
+      ))}
     </Skeleton>
   );
 }
@@ -243,14 +164,13 @@ export default function OrderDetailScreen() {
 function OrderDetailContent({ orderId }: { orderId?: string }) {
   const router = useRouter();
   const { colors, isDark } = useAppTheme();
-  const ui = useStorefrontTheme();
+  const { width, s, fs, gutter } = useEditorialLayout();
+  const { page, ink, body, muted, accent, price, button, onButton } = colors.editorial;
   const invoiceLock = useRef(false);
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [isPreparing, setIsPreparing] = useState(false);
-  const [printStage, setPrintStage] = useState<PrintStage | null>(null);
-  const markPrinted = useRef<() => void>(() => {});
   const payment = order ? orderPayment(order) : null;
   const downloadLabel = payment?.hasInvoice ? 'Download invoice PDF' : 'Download order summary';
 
@@ -276,42 +196,23 @@ function OrderDetailContent({ orderId }: { orderId?: string }) {
     else router.replace('/orders');
   }
 
-  /**
-   * The bill prints on screen while the PDF renders behind it; once both are done the
-   * shopper sees "Invoice ready", then the share sheet (iOS) or folder picker (Android).
-   */
+  /** Makes the PDF and saves it: straight to Downloads on Android, the system save sheet on iOS. */
   async function downloadInvoice() {
     if (!order || invoiceLock.current) return;
     invoiceLock.current = true;
     setIsPreparing(true);
     haptics.light();
-    const printed = new Promise<void>((resolve) => {
-      markPrinted.current = resolve;
-    });
-    setPrintStage('printing');
-
-    let pending: PreparedInvoice | undefined;
+    const name = payment?.hasInvoice ? 'Invoice' : 'Order summary';
     try {
-      const [file] = await Promise.all([prepareOrderInvoice(order), printed]);
-      pending = file;
-      haptics.success();
-      setPrintStage('ready');
-      await pause(INVOICE_READY_HOLD_MS);
-
-      pending = undefined; // delivery removes the file itself
-      const result = await deliverOrderInvoice(file);
-      if (result === 'saved') {
-        setPrintStage('saved');
-        await pause(INVOICE_SAVED_HOLD_MS);
+      const result = await downloadOrderInvoice(order);
+      if (result === 'downloads' || result === 'saved') {
+        haptics.success();
+        Toast.success(result === 'downloads' ? `${name} saved to Downloads` : `${name} saved`, 2.5);
       }
-      setPrintStage(null);
     } catch (downloadError: unknown) {
-      setPrintStage(null);
       haptics.error();
-      await pause(INVOICE_SHEET_FADE_MS); // let the sheet fade so the message isn't hidden behind it
       Toast.fail(downloadError instanceof Error ? downloadError.message : 'Could not download the PDF.', 3);
     } finally {
-      if (pending) void discardPreparedInvoice(pending);
       invoiceLock.current = false;
       setIsPreparing(false);
     }
@@ -322,186 +223,131 @@ function OrderDetailContent({ orderId }: { orderId?: string }) {
     step: null,
     icon: 'receipt-outline' as const,
   } : null;
-  const heroSurface = colors.surface.sand;
-  const trackColor = colors.border.strong;
   const money = (value: string) => formatOrderMoney(value, order?.currency ?? 'INR');
+  const small = [headingFace, { color: body, fontSize: fs(12), lineHeight: fs(12) * 1.6 }];
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.safeArea, { backgroundColor: colors.background.canvas }]}>
-        <StatusBar style={isDark ? 'light' : 'dark'} />
-        <View style={styles.page}>
-          <ScreenHeader
-            title="Order details"
-            leading={(
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Back to orders"
-                onPress={goBack}
-                style={({ pressed }) => [styles.backButton, { backgroundColor: pressed ? ui.fill_tap : 'transparent' }]}
-              >
-                <Ionicons name="arrow-back" size={21} color={ui.color_text_base} />
-              </Pressable>
-            )}
-          />
+    <View style={[styles.flex, { backgroundColor: page }]}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <KitHeader backLabel="Back to orders" onBack={goBack} />
 
-          {error ? (
-            <View style={styles.centerState}>
-              <Ionicons name="alert-circle-outline" size={26} color={ui.color_text_base} />
-              <Text style={[styles.sectionTitle, { color: ui.color_text_base }]}>Order unavailable</Text>
-              <Text style={[styles.stateMessage, { color: ui.color_text_caption }]}>{error}</Text>
-              {orderId && (
-                <Button title="Try again" size="md" onPress={() => { setError(''); setAttempt(attempt + 1); }} style={styles.retryButton} />
-              )}
-            </View>
-          ) : order && state && payment ? (
-            <>
-              <ScrollView
-                contentContainerStyle={styles.content}
-                showsVerticalScrollIndicator={false}
-                style={styles.scroll}
-              >
-                <Reveal>
-                <View style={[styles.hero, { backgroundColor: heroSurface, borderRadius: ui.radius_lg }]}>
-                  <View style={styles.heroHeading}>
-                    <View style={styles.heroCopy}>
-                      <Text accessibilityRole="header" style={[styles.heroTitle, { color: ui.color_text_base }]}>
-                        {state.title}
-                      </Text>
-                      <Text style={[styles.orderReference, { color: ui.color_text_caption }]}>{order.orderNumber}</Text>
-                      <Text style={[styles.meta, { color: ui.color_text_caption }]}>Placed {formatOrderDate(order.placedAt)}</Text>
-                    </View>
-                    <View style={[styles.heroIcon, { backgroundColor: ui.fill_base }]}>
-                      <Ionicons name={state.icon} size={27} color={ui.brand_primary} />
-                    </View>
-                  </View>
-                  {state.step !== null && (
-                    <OrderProgress activeStep={state.step} ui={ui} trackColor={trackColor} surface={heroSurface} />
-                  )}
+      {error ? (
+        <View style={[styles.flex, styles.center, { padding: gutter, gap: s(12) }]}>
+          <Ionicons name="alert-circle-outline" size={28} color={ink} />
+          <Text accessibilityRole="header" style={[headingFace, { color: ink, fontSize: fs(18), textAlign: 'center' }]}>Order unavailable</Text>
+          <Text style={[headingFace, { color: body, fontSize: fs(14), textAlign: 'center' }]}>{error}</Text>
+          {orderId ? (
+            <Touchable accessibilityRole="button" onPress={() => { setError(''); setAttempt(attempt + 1); }} style={[styles.center, { backgroundColor: button, minHeight: 48, paddingHorizontal: s(28), marginTop: s(8) }]}>
+              <Text style={[headingFace, { color: onButton, fontSize: fs(14), letterSpacing: 2 }]}>TRY AGAIN</Text>
+            </Touchable>
+          ) : null}
+        </View>
+      ) : order && state && payment ? (
+        <>
+          <ScrollView style={styles.flex} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: s(14), paddingBottom: s(8) }}>
+            <View style={[styles.column, { maxWidth: width, paddingHorizontal: gutter }]}>
+              <Reveal>
+                <SectionTitle>Order details</SectionTitle>
+                <View style={[styles.center, { marginTop: s(16), marginBottom: s(24) }]}>
+                  <Ionicons name={state.icon} size={s(30)} color={accent} />
+                  <Text accessibilityRole="header" style={[headingFace, { color: ink, fontSize: fs(18), textAlign: 'center', marginTop: s(8) }]}>{state.title}</Text>
+                  <Text selectable style={[small, { textAlign: 'center', marginTop: s(4) }]}>{order.orderNumber}</Text>
+                  <Text style={[small, { color: muted, textAlign: 'center' }]}>Placed {formatOrderDate(order.placedAt)}</Text>
+                  {state.step !== null ? <OrderProgress activeStep={state.step} /> : null}
                 </View>
-                </Reveal>
+              </Reveal>
 
-                <Reveal delay={staggerDelay(1, 50)}>
-                <DetailCard title="Items in your order" icon="bag-handle-outline" ui={ui}>
-                  {order.items.length === 0 && (
-                    <Text style={[styles.meta, { color: ui.color_text_caption }]}>Item details are unavailable.</Text>
-                  )}
-                  {order.items.map((item) => (
-                    <View key={item.id} style={[styles.itemRow, { borderTopColor: ui.border_color_base }]}>
-                      <OrderItemImage item={item} ui={ui} />
-                      <View style={styles.itemCopy}>
-                        <Text style={[styles.itemName, { color: ui.color_text_base }]}>{item.productName}</Text>
-                        {!!item.variantTitle && <Text style={[styles.meta, { color: ui.color_text_caption }]}>{item.variantTitle}</Text>}
-                        {!!item.sku && <Text style={[styles.meta, { color: ui.color_text_caption }]}>SKU {item.sku}</Text>}
-                        <View style={styles.itemPriceRow}>
-                          <Text style={[styles.meta, { color: ui.color_text_caption }]}>
-                            Qty {item.quantity}
-                            {item.quantity > 1 && item.unitPrice ? ` · ${money(item.unitPrice)} each` : ''}
-                          </Text>
-                          <Text style={[styles.itemPrice, { color: ui.color_text_base }]}>{money(item.lineTotal)}</Text>
-                        </View>
+              <Reveal delay={staggerDelay(1, 50)}>
+                <Section title="Items">
+                  {order.items.length === 0 ? <Text style={small}>Item details are unavailable.</Text> : null}
+                  {order.items.map((item, index) => (
+                    <View key={item.id} style={[styles.row, { gap: s(12), marginTop: index > 0 ? s(16) : 0 }]}>
+                      <OrderItemImage uri={item.imageUrl} />
+                      <View style={[styles.flex, { paddingTop: s(6) }]}>
+                        <Text style={[headingFace, { color: ink, fontSize: fs(14), lineHeight: fs(14) * 1.45 }]}>{item.productName}</Text>
+                        {item.variantTitle ? <Text style={[small, { marginTop: s(2) }]}>{item.variantTitle}</Text> : null}
+                        {item.sku ? <Text style={[small, { color: muted }]}>SKU {item.sku}</Text> : null}
+                        <Text style={small}>
+                          Qty {item.quantity}
+                          {item.quantity > 1 && item.unitPrice ? ` · ${money(item.unitPrice)} each` : ''}
+                        </Text>
+                        <Text style={[headingFace, { color: price, fontSize: fs(15), marginTop: s(6) }]}>{money(item.lineTotal)}</Text>
                       </View>
                     </View>
                   ))}
-                </DetailCard>
-                </Reveal>
+                </Section>
+              </Reveal>
 
-                <Reveal delay={staggerDelay(2, 50)}>
-                <DetailCard title="Order summary" icon="receipt-outline" ui={ui}>
-                  <DetailRow label="Subtotal" value={money(order.subtotal)} ui={ui} />
-                  {Number(order.discount) > 0 && (
-                    <DetailRow label={order.couponCode ? `Discount · ${order.couponCode}` : 'Discount'} value={`−${money(order.discount)}`} ui={ui} />
-                  )}
-                  <DetailRow label="Shipping" value={Number(order.shippingFee) === 0 ? 'Free' : money(order.shippingFee)} ui={ui} />
-                  <DetailRow label="Tax" value={money(order.tax)} ui={ui} />
-                  <View style={[styles.divider, { backgroundColor: ui.border_color_base }]} />
-                  <DetailRow label={payment.paid ? 'Total paid' : 'Order total'} value={money(order.total)} ui={ui} emphasized />
-                </DetailCard>
-                </Reveal>
+              <Reveal delay={staggerDelay(2, 50)}>
+                <Section title="Summary">
+                  <DetailRow label="Subtotal" value={money(order.subtotal)} />
+                  {Number(order.discount) > 0 ? (
+                    <DetailRow label={order.couponCode ? `Discount · ${order.couponCode}` : 'Discount'} value={`−${money(order.discount)}`} />
+                  ) : null}
+                  <DetailRow label="Shipping" value={Number(order.shippingFee) === 0 ? 'Free' : money(order.shippingFee)} />
+                  <DetailRow label="Tax" value={money(order.tax)} />
+                  <View style={[styles.detailRow, { marginTop: s(8) }]}>
+                    <Text style={[headingFace, styles.flex, { color: ink, fontSize: fs(14), letterSpacing: fs(14) * 0.15 }]}>{payment.paid ? 'TOTAL PAID' : 'ORDER TOTAL'}</Text>
+                    <Text style={[headingFace, { color: price, fontSize: fs(16), letterSpacing: 1 }]}>{money(order.total)}</Text>
+                  </View>
+                </Section>
+              </Reveal>
 
-                <Reveal delay={staggerDelay(3, 50)}>
-                <DetailCard title="Shipping address" icon="location-outline" ui={ui}>
-                  <Text style={[styles.itemName, { color: ui.color_text_base }]}>{order.shippingName}</Text>
-                  <Text style={[styles.address, { color: ui.color_text_caption }]}>{orderShippingLines(order).join('\n')}</Text>
-                  {!!order.shippingPhone && <Text style={[styles.meta, { color: ui.color_text_caption }]}>{order.shippingPhone}</Text>}
-                  {!!order.user?.email && <Text style={[styles.meta, { color: ui.color_text_caption }]}>{order.user.email}</Text>}
-                </DetailCard>
-                </Reveal>
+              <Reveal delay={staggerDelay(3, 50)}>
+                <Section title="Shipping address">
+                  <Text style={[headingFace, { color: ink, fontSize: fs(15) }]}>{order.shippingName}</Text>
+                  <Text style={[small, { marginTop: s(4) }]}>{orderShippingLines(order).join('\n')}</Text>
+                  {order.shippingPhone ? <Text style={small}>{order.shippingPhone}</Text> : null}
+                  {order.user?.email ? <Text style={small}>{order.user.email}</Text> : null}
+                </Section>
+              </Reveal>
 
-                <Reveal delay={staggerDelay(4, 50)}>
-                <DetailCard title="Payment details" icon="card-outline" ui={ui}>
-                  {payment.provider && <DetailRow label="Provider" value={payment.provider} ui={ui} />}
-                  <DetailRow label="Status" value={payment.status ? displayOrderStatus(payment.status) : 'Unavailable'} ui={ui} />
-                  {payment.reference && <DetailRow label="Reference" value={payment.reference} ui={ui} />}
-                </DetailCard>
-                </Reveal>
-              </ScrollView>
+              <Reveal delay={staggerDelay(4, 50)}>
+                <Section title="Payment">
+                  {payment.provider ? <DetailRow label="Provider" value={payment.provider} /> : null}
+                  <DetailRow label="Status" value={payment.status ? displayOrderStatus(payment.status) : 'Unavailable'} />
+                  {payment.reference ? <DetailRow label="Payment ID" value={payment.reference} /> : null}
+                </Section>
+              </Reveal>
+            </View>
+          </ScrollView>
 
-              {/* Sits on the tab bar, which already clears the home indicator. */}
-              <View style={[styles.footer, {
-                backgroundColor: ui.fill_base,
-                borderTopColor: ui.border_color_base,
-              }]}>
-                <Button
-                  title={downloadLabel}
-                  icon="download-outline"
-                  loading={isPreparing}
-                  accessibilityLabel={isPreparing ? 'Preparing PDF' : downloadLabel}
-                  onPress={downloadInvoice}
-                  fullWidth
-                />
-              </View>
-            </>
-          ) : (
-            <OrderDetailSkeleton ui={ui} />
-          )}
-          <InvoicePrintSheet order={order} stage={printStage} onPrinted={() => markPrinted.current()} />
-        </View>
-      </SafeAreaView>
+          {/* The kit's black bar. It sits on the tab bar, which already clears the home indicator. */}
+          <Touchable
+            accessibilityRole="button"
+            accessibilityLabel={isPreparing ? 'Preparing PDF' : downloadLabel}
+            accessibilityState={{ disabled: isPreparing, busy: isPreparing }}
+            disabled={isPreparing}
+            activeOpacity={0.85}
+            onPress={downloadInvoice}
+            style={[styles.bar, { backgroundColor: button, minHeight: Math.max(52, s(56)), gap: s(12), paddingHorizontal: gutter }]}
+          >
+            <Ionicons name="download-outline" size={20} color={onButton} />
+            <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3} style={[headingFace, { color: onButton, fontSize: fs(15), letterSpacing: fs(15) * 0.15, flexShrink: 1 }]}>
+              {isPreparing ? 'PREPARING' : payment.hasInvoice ? 'DOWNLOAD INVOICE' : 'DOWNLOAD SUMMARY'}
+            </Text>
+          </Touchable>
+        </>
+      ) : (
+        <View style={[styles.column, { maxWidth: width }]}><OrderDetailSkeleton /></View>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
-  page: { flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center' },
-  scroll: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 24, gap: 14 },
-  backButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  centerState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
-  boneStack: { gap: 6 },
-  stateMessage: { textAlign: 'center', ...typography.body },
-  retryButton: { alignSelf: 'center', minWidth: 132 },
-  hero: { padding: 18, gap: 20 },
-  heroHeading: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  heroCopy: { flex: 1, minWidth: 0, gap: 4 },
-  heroTitle: { ...typography.display },
-  orderReference: { ...typography.labelSmall, ...font('semibold') },
-  heroIcon: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
-  tracking: { flexDirection: 'row', position: 'relative' },
-  trackingRail: { height: 2, position: 'absolute', top: 10, left: '12.5%', right: '12.5%' },
-  completedRail: { height: '100%', transformOrigin: 'left' },
-  stepPulse: { position: 'absolute', top: -1, left: -1, right: -1, bottom: -1, borderRadius: 12 },
-  trackingStep: { flex: 1, alignItems: 'center', gap: 6, paddingHorizontal: 2 },
-  stepDot: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  currentDot: { width: 6, height: 6, borderRadius: 3 },
-  stepLabel: { ...typography.micro, textAlign: 'center' },
-  currentLabel: { ...font('bold') },
-  cardBody: { padding: 15, gap: 10 },
-  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 3 },
-  sectionIcon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
-  sectionTitle: { flexShrink: 1, ...typography.titleSmall },
-  itemRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
-  thumbnail: { width: 66, aspectRatio: 0.86, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  productImage: { width: '100%', height: '100%', resizeMode: 'cover' },
-  itemCopy: { flex: 1, minWidth: 0, gap: 2 },
-  itemName: { ...typography.labelLarge },
-  meta: { ...typography.caption },
-  itemPriceRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 6, marginTop: 2 },
-  itemPrice: { ...typography.priceSmall },
+  flex: { flex: 1, minWidth: 0 },
+  column: { width: '100%', alignSelf: 'center' },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'flex-start' },
+  photo: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 },
-  detailLabel: { flex: 1, ...typography.body },
-  detailValue: { flexShrink: 1, maxWidth: '66%', ...typography.label, ...font('semibold'), textAlign: 'right' },
-  emphasized: { ...typography.title },
-  divider: { height: StyleSheet.hairlineWidth, marginVertical: 2 },
-  address: { ...typography.body },
-  footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 12 },
+  detailValue: { flexShrink: 1, maxWidth: '66%', textAlign: 'right' },
+  tracking: { flexDirection: 'row', alignSelf: 'stretch' },
+  trackingRail: { height: 1, position: 'absolute', top: 11, left: '12.5%', right: '12.5%' },
+  completedRail: { height: '100%', transformOrigin: 'left' },
+  trackingStep: { flex: 1, alignItems: 'center', gap: 6, paddingHorizontal: 2 },
+  stepMark: { width: 24, height: 22, alignItems: 'center', justifyContent: 'center' },
+  stepPulse: { position: 'absolute', width: 10, height: 10 },
+  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
 });

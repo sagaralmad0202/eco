@@ -63,3 +63,10 @@ Join our community of developers creating universal apps.
 
 - [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+
+## Saved cards
+
+Checkout's card screen (`src/components/checkout/add-card-screen.tsx`) sends card details straight
+to Razorpay through `src/services/card-vault.ts`, using `react-native-customui`. It needs a native
+build; Expo Go can't add cards. `patches/` fixes that package's iOS imports and stops it logging or
+saving card details, so keep the `postinstall` script and re-check the patch when upgrading it.

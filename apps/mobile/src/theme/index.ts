@@ -31,4 +31,4 @@ export { createNavigationTheme } from './navigation';
 export { contrastGrade, contrastRatio } from './contrast';
 export { appFonts } from './fonts';
 export type { ThemePreference } from './preference-storage';
-export { AppThemeProvider, createThemedStyles, useAppTheme, useThemePreference } from './provider';
+export { AppThemeProvider, createThemedStyles, ThemeScope, useAppTheme, useThemePreference } from './provider';

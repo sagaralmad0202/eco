@@ -1,0 +1,70 @@
+diff --git a/node_modules/react-native-customui/Razorpay.js b/node_modules/react-native-customui/Razorpay.js
+index ca7781e..91d76a6 100644
+--- a/node_modules/react-native-customui/Razorpay.js
++++ b/node_modules/react-native-customui/Razorpay.js
+@@ -57,8 +57,7 @@ class Razorpay {
+       });
+       const payload = options;
+       payload['FRAMEWORK'] = "react_native"
+-      console.log("data");
+-      console.log(payload);
++      // eco patch: the payload holds the card number and CVV, so it is never logged.
+       NativeModules.RazorpayCustomui.open(payload);
+     });
+   }
+diff --git a/node_modules/react-native-customui/android/src/main/java/com/razorpay/rn/custom/RazorpayPaymentActivity.java b/node_modules/react-native-customui/android/src/main/java/com/razorpay/rn/custom/RazorpayPaymentActivity.java
+index 965ac69..556bc6e 100644
+--- a/node_modules/react-native-customui/android/src/main/java/com/razorpay/rn/custom/RazorpayPaymentActivity.java
++++ b/node_modules/react-native-customui/android/src/main/java/com/razorpay/rn/custom/RazorpayPaymentActivity.java
+@@ -59,9 +59,7 @@ public class RazorpayPaymentActivity extends Activity implements PaymentResultWi
+     @Override
+     protected void onSaveInstanceState(Bundle outState) {
+         super.onSaveInstanceState(outState);
+-        if (payload != null) {
+-            outState.putString(KEY_OPTIONS_STRING, payload.toString());
+-        }
++        // eco patch: the options hold the card number and CVV, so they are not saved.
+         if (apiKey != null) {
+             outState.putString(KEY_API_KEY, apiKey);
+         }
+diff --git a/node_modules/react-native-customui/ios/RazorpayCustomui.h b/node_modules/react-native-customui/ios/RazorpayCustomui.h
+index 577cac2..aa427a4 100644
+--- a/node_modules/react-native-customui/ios/RazorpayCustomui.h
++++ b/node_modules/react-native-customui/ios/RazorpayCustomui.h
+@@ -6,7 +6,7 @@
+ //  Copyright © 2016 Razorpay. All rights reserved.
+ //
+ 
+-#import "RCTBridgeModule.h"
++#import <React/RCTBridgeModule.h>
+ 
+ @interface RazorpayCustomui : NSObject <RCTBridgeModule>
+ 
+diff --git a/node_modules/react-native-customui/ios/RazorpayEventEmitterCustom.h b/node_modules/react-native-customui/ios/RazorpayEventEmitterCustom.h
+index a20c17f..c7ec213 100644
+--- a/node_modules/react-native-customui/ios/RazorpayEventEmitterCustom.h
++++ b/node_modules/react-native-customui/ios/RazorpayEventEmitterCustom.h
+@@ -6,7 +6,7 @@
+ //  Copyright © 2016 Facebook. All rights reserved.
+ //
+ 
+-#import "RCTEventEmitter.h"
++#import <React/RCTEventEmitter.h>
+ 
+ @interface RazorpayEventEmitterCustom : RCTEventEmitter
+ 
+diff --git a/node_modules/react-native-customui/ios/RazorpayEventEmitterCustom.m b/node_modules/react-native-customui/ios/RazorpayEventEmitterCustom.m
+index 0d14f13..2851fb5 100644
+--- a/node_modules/react-native-customui/ios/RazorpayEventEmitterCustom.m
++++ b/node_modules/react-native-customui/ios/RazorpayEventEmitterCustom.m
+@@ -8,8 +8,8 @@
+ 
+ #import "RazorpayEventEmitterCustom.h"
+ 
+-#import "RCTBridge.h"
+-#import "RCTEventDispatcher.h"
++#import <React/RCTBridge.h>
++#import <React/RCTEventDispatcher.h>
+ 
+ 
+ NSString *const kPaymentErrorCustom = @"PAYMENT_ERROR";

@@ -410,6 +410,26 @@ async function getOrder(userId, id) {
   return serialiseOrder(order);
 }
 
+// Saves the face picked after paying. Picking again replaces the earlier one.
+async function rateOrder(userId, id, rating) {
+  const order = await prisma.order.findFirst({
+    where: { id, userId },
+    select: { id: true, payments: { where: { status: "PAID" }, select: { id: true }, take: 1 } },
+  });
+
+  if (!order) throw ApiError.notFound("Order not found");
+  if (order.payments.length === 0) {
+    throw ApiError.conflict("Only a paid order can be rated");
+  }
+
+  return prisma.orderRating.upsert({
+    where: { orderId: id },
+    create: { orderId: id, rating },
+    update: { rating },
+    select: { orderId: true, rating: true },
+  });
+}
+
 async function cancelOrder(userId, id) {
   return prisma.$transaction(async (tx) => {
     const order = await tx.order.findFirst({
@@ -534,6 +554,7 @@ module.exports = {
   listOrders,
   getOrder,
   cancelOrder,
+  rateOrder,
   releaseExpiredReservations,
   serialiseOrder,
   orderInclude,

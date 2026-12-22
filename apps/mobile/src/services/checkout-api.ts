@@ -86,6 +86,8 @@ function makeIdempotencyKey(prefix: string): string {
 /** A card saved at Razorpay. eco only ever sees these display fields; never the card number or CVV. */
 export interface SavedCard {
   id: string;
+  /** Name on the card, when Razorpay returns it. */
+  name?: string | null;
   network: string | null;
   type: string | null;
   issuer: string | null;
@@ -94,7 +96,31 @@ export interface SavedCard {
   expiryYear: number | null;
 }
 
+/** A ₹1 Razorpay order that saves a new card; eco refunds it once it is confirmed. */
+export interface CardVerification {
+  keyId: string;
+  customerId: string;
+  razorpayOrderId: string;
+  amount: number;
+  currency: string;
+  email: string | null;
+  contact: string | null;
+}
+
 export const checkoutApi = {
+  async startCardVerification(): Promise<{ success: boolean; data: CardVerification }> {
+    return apiRequest('/payments/saved-cards/verification', { method: 'POST' });
+  },
+
+  /** Only Razorpay's ids are sent: never pass card details here (the server rejects them). */
+  async confirmCardVerification(payload: {
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature: string;
+  }): Promise<{ success: boolean; data: { card: SavedCard | null; refunded: boolean } }> {
+    return apiRequest('/payments/saved-cards/verification/confirm', { method: 'POST', body: JSON.stringify(payload) });
+  },
+
   /** The user's Razorpay customer, so Razorpay can offer to save the card and show saved ones. */
   async getPaymentCustomer(): Promise<{ success: boolean; data: { customerId: string } }> {
     return apiRequest('/payments/saved-cards/customer', { method: 'POST' });
@@ -126,6 +152,25 @@ export const checkoutApi = {
     return apiRequest('/addresses', {
       method: 'POST',
       body: JSON.stringify(payload),
+    });
+  },
+
+  async updateAddress(id: string, payload: Omit<ShippingAddress, 'id'>): Promise<{ success: boolean; data: ShippingAddress }> {
+    return apiRequest(`/addresses/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async removeAddress(id: string): Promise<void> {
+    await apiRequest(`/addresses/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  /** The face picked after paying: 1 unhappy, 2 happy, 3 love it. */
+  async rateOrder(orderId: string, rating: number): Promise<{ success: boolean }> {
+    return apiRequest(`/orders/${encodeURIComponent(orderId)}/rating`, {
+      method: 'PUT',
+      body: JSON.stringify({ rating }),
     });
   },
 

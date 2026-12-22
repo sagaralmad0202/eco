@@ -1,27 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
-  Image,
-  Modal,
   Platform,
-  Pressable,
   ScrollView,
   type StyleProp,
   StyleSheet,
   TextInputProps,
-  type TextStyle,
   View,
   type ViewStyle,
 } from 'react-native';
 import { Text, TextInput } from '@/components/ui/text';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { usePathname, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 
 import { Button } from '@/components/ui/button';
-import { PressableScale } from '@/components/ui/pressable';
 import { Touchable } from '@/components/ui/touchable';
 import { font, haptics, radius, shape, typography, useAppTheme } from '@/theme';
 
@@ -153,7 +147,7 @@ type AuthFieldProps = TextInputProps & {
 };
 
 export function AuthField({ label, right, helper, password, outlined, dense, fieldHeight, ref, style, onFocus, onBlur, ...props }: AuthFieldProps) {
-  const { colors, field, line, placeholder } = usePalette();
+  const { colors, field, placeholder } = usePalette();
   const [focused, setFocused] = useState(false);
   const [visible, setVisible] = useState(false);
 
@@ -235,118 +229,9 @@ export function AuthButton({ label, onPress, loading, disabled }: AuthButtonProp
   return <Button title={label} onPress={onPress} loading={loading} disabled={disabled} fullWidth />;
 }
 
-export function AuthCheckbox({
-  checked,
-  onChange,
-  label,
-  accessibilityLabel,
-}: {
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  /** Plain text, or text with an inline link (pass accessibilityLabel then). */
-  label: React.ReactNode;
-  accessibilityLabel?: string;
-}) {
-  const { colors, line, action, onAction } = usePalette();
-
-  return (
-    <PressableScale
-      onPress={() => onChange(!checked)}
-      haptic="selection"
-      scaleTo={0.99}
-      style={styles.checkRow}
-      accessibilityRole="checkbox"
-      accessibilityLabel={accessibilityLabel ?? (typeof label === 'string' ? label : undefined)}
-      accessibilityState={{ checked }}
-      // react-native-web reads the ARIA prop, not accessibilityState.
-      aria-checked={checked}
-    >
-      <View
-        style={[
-          styles.checkbox,
-          {
-            backgroundColor: checked ? action : 'transparent',
-            borderColor: checked ? action : colors.border.control,
-          },
-        ]}
-      >
-        {checked && <Ionicons name="checkmark" size={13} color={onAction} />}
-      </View>
-      <Text style={[styles.checkLabel, { color: colors.text.primary }]}>{label}</Text>
-    </PressableScale>
-  );
-}
-
-/** The privacy notice must be shown before a social sign-in creates an account (DPDP Act). */
-export function OAuthPrivacyNote({
-  style,
-  lead = 'By continuing with Google, you confirm you are 18 or older and agree to the',
-}: {
-  style?: StyleProp<TextStyle>;
-  /** The sentence before "Privacy Notice". Sign up covers both of its sign-up buttons with one note. */
-  lead?: string;
-}) {
-  const { colors } = usePalette();
-  const router = useRouter();
-  const pathname = usePathname();
-
-  return (
-    <Text style={[styles.oauthNote, { color: colors.text.secondary }, style]}>
-      {lead}{' '}
-      <Text
-        accessibilityRole="link"
-        onPress={() => router.push({ pathname: '/privacy', params: { from: pathname } })}
-        style={[styles.inlineLink, { color: colors.text.primary }]}
-      >
-        Privacy Notice
-      </Text>
-      .
-    </Text>
-  );
-}
-
 export function AuthDivider({ label = 'OR CONTINUE WITH' }: { label?: string }) {
   const { colors } = usePalette();
   return <Text style={[styles.divider, { color: colors.text.secondary }]}>{label}</Text>;
-}
-
-export function GoogleButton({ onPress, loading, disabled, style }: {
-  onPress: () => void;
-  loading?: boolean;
-  disabled?: boolean;
-  style?: StyleProp<ViewStyle>;
-}) {
-  const { colors, line } = usePalette();
-
-  return (
-    <PressableScale
-      onPress={onPress}
-      disabled={loading || disabled}
-      pressedOpacity={0.9}
-      accessibilityLabel="Continue with Google"
-      accessibilityState={{ disabled: !!(loading || disabled), busy: !!loading }}
-      style={[
-        styles.googleButton,
-        {
-          backgroundColor: colors.surface.default,
-          borderColor: line,
-        },
-        style,
-      ]}
-    >
-      {loading ? (
-        <ActivityIndicator size="small" color={colors.text.primary} style={styles.googleIcon} />
-      ) : (
-        <Image
-          source={require('@/assets/images/google-g.png')}
-          style={styles.googleIcon}
-          resizeMode="contain"
-          accessible={false}
-        />
-      )}
-      <Text style={[styles.googleLabel, { color: colors.text.primary }]}>Continue with Google</Text>
-    </PressableScale>
-  );
 }
 
 export function AuthError({ message, style }: { message: string; style?: StyleProp<ViewStyle> }) {
@@ -388,66 +273,6 @@ export function AuthFooter({
         <Text style={[styles.footerAction, { color: colors.text.primary }]}>{action}</Text>
       </Touchable>
     </View>
-  );
-}
-
-export function AuthModalShell({
-  visible,
-  onClose,
-  children,
-  fieldFocused = false,
-}: {
-  visible: boolean;
-  onClose: () => void;
-  children: React.ReactNode;
-  /**
-   * True while a field in the dialog has focus. On Android the dialog then moves to the top of the
-   * screen: dialogs draw edge-to-edge, so the window doesn't resize for the keyboard and a centred
-   * dialog would end up under it.
-   */
-  fieldFocused?: boolean;
-}) {
-  const { colors, elevation, line } = usePalette();
-  const insets = useSafeAreaInsets();
-  const liftAboveKeyboard = Platform.OS === 'android' && fieldFocused;
-
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior="padding" style={[styles.flex, { backgroundColor: colors.overlay.scrim }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} />
-        <View
-          pointerEvents="box-none"
-          style={[
-            styles.modalBackdrop,
-            liftAboveKeyboard && { justifyContent: 'flex-start', paddingTop: insets.top + 24 },
-          ]}
-        >
-          <View
-            accessibilityViewIsModal
-            style={[
-              styles.modalCard,
-              elevation.xl,
-              {
-                backgroundColor: colors.surface.raised,
-                borderColor: line,
-              },
-            ]}
-          >
-            <Touchable
-              onPress={onClose}
-              activeOpacity={0.7}
-              hitSlop={8}
-              style={[styles.modalClose, { backgroundColor: colors.surface.muted }]}
-              accessibilityRole="button"
-              accessibilityLabel="Close dialog"
-            >
-              <Ionicons name="close" size={20} color={colors.icon.primary} />
-            </Touchable>
-            {children}
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
   );
 }
 
@@ -570,55 +395,11 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
 
-  checkRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    alignSelf: 'stretch',
-    gap: 10,
-    paddingVertical: 4,
-  },
-  checkbox: {
-    width: 20,
-    height: 20,
-    marginTop: 0,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkLabel: {
-    ...typography.bodySmall,
-    ...font('medium'),
-    flex: 1,
-  },
-  inlineLink: {
-    ...font('semibold'),
-    textDecorationLine: 'underline',
-  },
-  oauthNote: {
-    ...typography.caption,
-    textAlign: 'center',
-  },
-
   divider: {
     marginTop: 18,
     marginBottom: 12,
     ...typography.overline,
     textAlign: 'center',
-  },
-
-  googleButton: {
-    height: 52,
-    borderRadius: shape.button,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  googleIcon: { width: 18, height: 18, marginRight: 10 },
-  googleLabel: {
-    ...typography.label,
-    ...font('semibold'),
   },
 
   errorBox: {
@@ -650,31 +431,5 @@ const styles = StyleSheet.create({
   footerAction: {
     ...typography.bodySmall,
     ...font('semibold'),
-  },
-
-  modalBackdrop: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  modalCard: {
-    width: '100%',
-    maxWidth: 380,
-    borderRadius: shape.dialog,
-    borderWidth: 1,
-    padding: 24,
-    paddingTop: 26,
-  },
-  modalClose: {
-    position: 'absolute',
-    top: 14,
-    right: 14,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 2,
   },
 });

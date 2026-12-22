@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { headingFace, useEditorialLayout } from '@/components/home/editorial/primitives';
 import { FadeImage } from '@/components/ui/fade-image';
 import { PressableScale } from '@/components/ui/pressable';
 import { Bone } from '@/components/ui/skeleton';
@@ -29,6 +30,8 @@ function orderDate(value: string) {
 type OrderRowProps = {
   order: OrderHistoryItem;
   onPress: () => void;
+  /** The kit's look (Tenor Sans, square photo, price colour), for the Orders page. */
+  kit?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -46,8 +49,11 @@ type OrderRowProps = {
  * reference lives on the details page. Used by the order history and by Profile's
  * "Last order", so both read the same.
  */
-export function OrderRow({ order, onPress, style }: OrderRowProps) {
+export function OrderRow({ order, onPress, kit = false, style }: OrderRowProps) {
   const { colors } = useAppTheme();
+  const { fs } = useEditorialLayout();
+  const { ink, body, muted, price } = colors.editorial;
+  const face = (color: string, size: number) => (kit ? [headingFace, { color, fontSize: fs(size), lineHeight: fs(size) * 1.45 }] : null);
   const status = orderStatusBadge(order.status);
   const cancelled = order.status?.toUpperCase() === 'CANCELLED';
   const refunded = order.paymentStatus?.toUpperCase() === 'REFUNDED';
@@ -72,34 +78,34 @@ export function OrderRow({ order, onPress, style }: OrderRowProps) {
       accessibilityLabel={[statusLabel, title, detail, total, date ? `ordered ${date}` : null].filter(Boolean).join(', ')}
       accessibilityHint="Opens the order details"
       style={[styles.row, style]}>
-      <OrderThumbnail uri={first?.imageUrl} stacked={others > 0} dimmed={cancelled} />
+      <OrderThumbnail uri={first?.imageUrl} stacked={others > 0} dimmed={cancelled} square={kit} />
       <View style={styles.text}>
         <View style={styles.statusRow}>
           <View style={[styles.dot, { backgroundColor: dotColor }]} />
-          <Text variant="label" weight="semibold" tone={cancelled ? 'secondary' : 'primary'} numberOfLines={1} style={styles.status}>
+          <Text variant="label" weight="semibold" tone={cancelled ? 'secondary' : 'primary'} numberOfLines={1} style={[styles.status, face(cancelled ? muted : ink, 12)]}>
             {statusLabel}
           </Text>
-          {date ? <Text variant="bodySmall" tone="tertiary">{date}</Text> : null}
+          {date ? <Text variant="bodySmall" tone="tertiary" style={face(muted, 12)}>{date}</Text> : null}
         </View>
-        <Text variant="body" numberOfLines={1} style={styles.title}>{title}</Text>
-        {detail ? <Text variant="bodySmall" tone="secondary" numberOfLines={1}>{detail}</Text> : null}
-        <Text variant="label" weight="semibold" tone={cancelled ? 'secondary' : 'primary'} style={styles.total}>{total}</Text>
+        <Text variant="body" numberOfLines={1} style={[styles.title, face(ink, 14)]}>{title}</Text>
+        {detail ? <Text variant="bodySmall" tone="secondary" numberOfLines={1} style={face(body, 12)}>{detail}</Text> : null}
+        <Text variant="label" weight="semibold" tone={cancelled ? 'secondary' : 'primary'} style={[styles.total, face(cancelled ? muted : price, 15)]}>{total}</Text>
       </View>
     </PressableScale>
   );
 }
 
 /** The first item's photo; with more items, a second card peeks out behind it. */
-function OrderThumbnail({ uri, stacked, dimmed }: { uri?: string | null; stacked: boolean; dimmed: boolean }) {
+function OrderThumbnail({ uri, stacked, dimmed, square }: { uri?: string | null; stacked: boolean; dimmed: boolean; square: boolean }) {
   const { colors } = useAppTheme();
   const [failed, setFailed] = useState(false);
 
   return (
     <View style={styles.thumbnailFrame}>
       {stacked ? (
-        <View style={[styles.stackCard, { backgroundColor: colors.surface.muted, borderColor: colors.background.default }]} />
+        <View style={[styles.stackCard, { backgroundColor: colors.surface.muted, borderColor: colors.background.default }, square && styles.square]} />
       ) : null}
-      <View style={[styles.thumbnail, { backgroundColor: colors.surface.sand }, dimmed && styles.dimmed]}>
+      <View style={[styles.thumbnail, { backgroundColor: colors.surface.sand }, square && styles.square, dimmed && styles.dimmed]}>
         {uri && !failed ? (
           <FadeImage accessible={false} source={{ uri }} style={styles.fill} resizeMode="cover" displayWidth={THUMBNAIL.width} onError={() => setFailed(true)} />
         ) : null}
@@ -141,6 +147,7 @@ const styles = StyleSheet.create({
     borderRadius: THUMBNAIL_RADIUS,
     borderWidth: 1.5,
   },
+  square: { borderRadius: 0 },
   dimmed: { opacity: 0.5 },
   text: { flex: 1, minWidth: 0, paddingTop: 1 },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

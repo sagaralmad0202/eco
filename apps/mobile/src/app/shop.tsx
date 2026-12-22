@@ -38,6 +38,7 @@ import { Touchable } from '@/components/ui/touchable';
 import { EditorialHeader } from '@/components/home/editorial/editorial-header';
 import { EditorialFooter } from '@/components/home/editorial/editorial-footer';
 import { EditorialMenu } from '@/components/home/editorial/editorial-menu';
+import { KitHeart as Heart } from '@/components/home/editorial/kit-heart';
 import { EditorialProductCard } from '@/components/home/editorial/editorial-product-card';
 import { headingFace, MAX_CONTENT_WIDTH, useEditorialLayout } from '@/components/home/editorial/primitives';
 import { haptics, useAppTheme } from '@/theme';
@@ -84,22 +85,6 @@ function pageWindow(page: number, totalPages: number) {
   const start = Math.max(1, Math.min(page - 2, totalPages - 4));
   const end = Math.min(totalPages, start + 4);
   return Array.from({ length: end - start + 1 }, (_, i) => start + i);
-}
-
-function Heart({ saved, name, onPress, size }: { saved: boolean; name: string; onPress: () => void; size: number }) {
-  const { colors } = useAppTheme();
-  return (
-    <Touchable
-      accessibilityRole="button"
-      accessibilityState={{ selected: saved }}
-      accessibilityLabel={`${saved ? 'Remove' : 'Save'} ${name} ${saved ? 'from' : 'to'} wishlist`}
-      activeOpacity={0.6}
-      onPress={onPress}
-      style={styles.heart}
-    >
-      <Ionicons name={saved ? 'heart' : 'heart-outline'} size={size} color={colors.editorial.accent} />
-    </Touchable>
-  );
 }
 
 /** The kit's full-width card: 3:4 photo with the heart in its corner, then label, name and price. */
@@ -748,7 +733,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   prices: { alignItems: 'flex-end' },
   tag: { position: 'absolute', paddingHorizontal: 8, paddingVertical: 4 },
-  heart: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   heartSpot: { position: 'absolute' },
   sizeDot: { borderWidth: StyleSheet.hairlineWidth * 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   pill: { borderRadius: 999 },

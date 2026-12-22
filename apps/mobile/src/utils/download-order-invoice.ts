@@ -8,9 +8,13 @@ import { orderPayment } from '@/utils/order-display';
 const PDF_MIME_TYPE = 'application/pdf';
 
 /** A rendered PDF waiting to be saved or shared. */
-export type PreparedInvoice = { uri: string; filename: string };
+type PreparedInvoice = { uri: string; filename: string };
 
-export type InvoiceDelivery = 'saved' | 'shared' | 'cancelled';
+/** 'downloads': the phone's Downloads folder; 'saved': a folder the shopper picked; 'shared': the iOS share sheet. */
+export type InvoiceDelivery = 'downloads' | 'saved' | 'shared' | 'cancelled';
+
+/** modules/eco-downloads. Missing in Expo Go and in builds made before it was added. */
+type EcoDownloads = { savePdf(fileUri: string, filename: string): Promise<boolean> };
 
 function assertCanExport() {
   if (Platform.OS === 'web') {
@@ -22,17 +26,32 @@ function assertCanExport() {
   }
 }
 
+/** Tenor Sans, the app's heading face, for the PDF. Without it the PDF uses Helvetica. */
+async function headingFontBase64(): Promise<string | null> {
+  try {
+    const [{ Asset }, FS, { TenorSans_400Regular }] = await Promise.all([
+      import('expo-asset'),
+      import('expo-file-system/legacy'),
+      import('@expo-google-fonts/tenor-sans/400Regular'),
+    ]);
+    const font = await Asset.fromModule(TenorSans_400Regular).downloadAsync();
+    return font.localUri ? await FS.readAsStringAsync(font.localUri, { encoding: FS.EncodingType.Base64 }) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Step 1: render the invoice (or, before payment, the order summary) to a PDF in the
- * cache. Nothing is shown to the shopper yet, so this can run behind an animation.
+ * cache.
  */
-export async function prepareOrderInvoice(order: OrderDetail): Promise<PreparedInvoice> {
+async function prepareOrderInvoice(order: OrderDetail): Promise<PreparedInvoice> {
   assertCanExport();
   const baseName = (order.orderNumber || order.id).replace(/[^a-zA-Z0-9_-]/g, '-');
   const prefix = orderPayment(order).hasInvoice ? 'Invoice' : 'Order-summary';
-  const Print = await import('expo-print');
+  const [Print, headingFont] = await Promise.all([import('expo-print'), headingFontBase64()]);
   const { uri } = await Print.printToFileAsync({
-    html: createOrderInvoiceHtml(order),
+    html: createOrderInvoiceHtml(order, headingFont),
     width: 595,
     height: 842,
     ...(Platform.OS === 'ios' ? { margins: { top: 40, right: 37, bottom: 40, left: 37 } } : {}),
@@ -41,16 +60,19 @@ export async function prepareOrderInvoice(order: OrderDetail): Promise<PreparedI
 }
 
 /**
- * Step 2: hand the PDF to the shopper — Android asks for a folder and saves it there;
- * iOS opens the share sheet (Save to Files, Mail, …). The cached file is always removed.
+ * Step 2: hand the PDF to the shopper. Android saves it to Downloads, like any other
+ * download (Android 9 and older ask for a folder); iOS opens the share sheet (Save to Files,
+ * Mail, …), the system's way to save a file. The cached file is always removed.
  */
-export async function deliverOrderInvoice({ uri, filename }: PreparedInvoice): Promise<InvoiceDelivery> {
+async function deliverOrderInvoice({ uri, filename }: PreparedInvoice): Promise<InvoiceDelivery> {
   const FS = await import('expo-file-system/legacy');
 
   if (Platform.OS === 'android') {
     const storage = FS.StorageAccessFramework;
     let destination: string | undefined;
     try {
+      const downloads = requireOptionalNativeModule<EcoDownloads>('EcoDownloads');
+      if (downloads && (await downloads.savePdf(uri, `${filename}.pdf`))) return 'downloads';
       const folder = await storage.requestDirectoryPermissionsAsync();
       if (!folder.granted) return 'cancelled';
       const contents = await FS.readAsStringAsync(uri, { encoding: FS.EncodingType.Base64 });
@@ -82,12 +104,6 @@ export async function deliverOrderInvoice({ uri, filename }: PreparedInvoice): P
       FS.deleteAsync(uri, { idempotent: true }).catch(() => {}),
     ]);
   }
-}
-
-/** Removes a prepared PDF that was never delivered (the flow failed part-way). */
-export async function discardPreparedInvoice({ uri }: PreparedInvoice) {
-  const FS = await import('expo-file-system/legacy');
-  await FS.deleteAsync(uri, { idempotent: true }).catch(() => {});
 }
 
 /** Render and deliver in one go. */

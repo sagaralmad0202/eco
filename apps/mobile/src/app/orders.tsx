@@ -5,15 +5,14 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { Pressable, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { headingFace, SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { KitHeader } from '@/components/orders/kit-header';
 import { ORDER_ROW_TEXT_INSET, OrderRow, OrderRowSkeleton } from '@/components/orders/order-row';
-import { ScreenHeader } from '@/components/screen-header';
-import { Button } from '@/components/ui/button';
-import { IconButton } from '@/components/ui/icon-button';
 import { Reveal, staggerDelay } from '@/components/ui/motion';
 import { Bone, Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
+import { Touchable } from '@/components/ui/touchable';
 import { checkoutApi, type OrderHistoryItem } from '@/services/checkout-api';
 import { borderWidth, haptics, layout, spacing, spring, useAppTheme } from '@/theme';
 
@@ -56,13 +55,14 @@ function groupByMonth(orders: OrderHistoryItem[]): MonthSection[] {
 }
 
 /**
- * Order history. Quiet and typographic, like Account: filter tabs pinned under the title,
+ * Order history in the kit's style, like checkout: filter tabs pinned under the title,
  * orders grouped by month under small-caps headings that stick while you scroll, and rows
  * that lead with status and product rather than reference numbers.
  */
 export default function OrdersScreen() {
   const router = useRouter();
   const { colors, isDark } = useAppTheme();
+  const { s, fs } = useEditorialLayout();
   const [orders, setOrders] = useState<OrderHistoryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -112,20 +112,10 @@ export default function OrdersScreen() {
   const firstLoad = isLoading && orders.length === 0 && !error;
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background.default }]}>
+    <View style={[styles.screen, { backgroundColor: colors.editorial.page }]}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <ScreenHeader
-        title="Orders"
-        leading={
-          <IconButton
-            icon="arrow-back"
-            accessibilityLabel="Back to account"
-            haptic="light"
-            onPress={() => router.navigate('/profile')}
-            style={styles.back}
-          />
-        }
-      />
+      <KitHeader backLabel="Back to account" onBack={() => router.navigate('/profile')} />
+      <SectionTitle style={{ marginTop: s(14), marginBottom: s(8) }}>Orders</SectionTitle>
 
       {firstLoad ? (
         <OrdersSkeleton />
@@ -172,24 +162,25 @@ export default function OrdersScreen() {
               />
             }
             renderSectionHeader={({ section }) => (
-              <View style={[styles.sectionHeader, { backgroundColor: colors.background.default }]}>
-                <Text variant="overline" tone="secondary" accessibilityRole="header">{section.title}</Text>
+              <View style={[styles.sectionHeader, { backgroundColor: colors.editorial.page }]}>
+                <Text accessibilityRole="header" style={[headingFace, { color: colors.editorial.muted, fontSize: fs(12), letterSpacing: fs(12) * 0.2 }]}>{section.title.toUpperCase()}</Text>
               </View>
             )}
             renderItem={({ item, index }) => (
               <Reveal delay={staggerDelay(Math.min(index, 4))}>
                 <OrderRow
+                  kit
                   order={item}
                   onPress={() => router.push({ pathname: '/orders/[orderId]', params: { orderId: item.id } })}
                   style={styles.row}
                 />
               </Reveal>
             )}
-            ItemSeparatorComponent={() => <View style={[styles.rule, { backgroundColor: colors.border.default }]} />}
+            ItemSeparatorComponent={() => <View style={[styles.rule, { backgroundColor: colors.editorial.rule }]} />}
           />
         </>
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -203,6 +194,7 @@ type FilterTabsProps = {
 /** Text tabs with an ink underline that glides to the chosen one. */
 function FilterTabs({ tabs, counts, value, onChange }: FilterTabsProps) {
   const { colors } = useAppTheme();
+  const { s, fs } = useEditorialLayout();
   const layouts = useRef<Partial<Record<Filter, { x: number; width: number }>>>({});
   const x = useSharedValue(0);
   const width = useSharedValue(0);
@@ -229,7 +221,7 @@ function FilterTabs({ tabs, counts, value, onChange }: FilterTabsProps) {
   const indicatorStyle = useAnimatedStyle(() => ({ width: width.value, transform: [{ translateX: x.value }] }));
 
   return (
-    <View accessibilityRole="tablist" style={[styles.tabs, { borderBottomColor: colors.border.default }]}>
+    <View accessibilityRole="tablist" style={[styles.tabs, { gap: Math.min(s(17), spacing['2xl']), borderBottomColor: colors.border.default }]}>
       {tabs.map((tab) => {
         const selected = tab.value === value;
         return (
@@ -250,14 +242,14 @@ function FilterTabs({ tabs, counts, value, onChange }: FilterTabsProps) {
               onChange(tab.value);
             }}
             style={styles.tab}>
-            <Text variant="label" weight={selected ? 'semibold' : 'medium'} tone={selected ? 'primary' : 'secondary'}>
+            <Text style={[headingFace, { color: selected ? colors.editorial.ink : colors.editorial.muted, fontSize: fs(14) }]}>
               {tab.label}
             </Text>
-            <Text variant="caption" tone="tertiary" style={styles.tabCount}>{counts[tab.value]}</Text>
+            <Text style={[headingFace, styles.tabCount, { color: colors.editorial.muted, fontSize: fs(11) }]}>{counts[tab.value]}</Text>
           </Pressable>
         );
       })}
-      <Animated.View style={[styles.indicator, { backgroundColor: colors.text.primary }, indicatorStyle]} />
+      <Animated.View style={[styles.indicator, { backgroundColor: colors.editorial.accent }, indicatorStyle]} />
     </View>
   );
 }
@@ -270,14 +262,16 @@ function MessageState({ icon, title, body, action, onAction }: {
   onAction: () => void;
 }) {
   const { colors } = useAppTheme();
+  const { s, fs } = useEditorialLayout();
+  const { ink, body: bodyColor, button, onButton, accent } = colors.editorial;
   return (
     <Reveal style={styles.message}>
-      <View style={[styles.messageIcon, { backgroundColor: colors.surface.muted }]}>
-        <Ionicons name={icon} size={26} color={colors.icon.secondary} />
-      </View>
-      <Text variant="title" align="center" accessibilityRole="header">{title}</Text>
-      <Text variant="body" tone="secondary" align="center" style={styles.messageBody}>{body}</Text>
-      <Button title={action} size="md" onPress={onAction} style={styles.messageAction} />
+      <Ionicons name={icon} size={s(34)} color={accent} style={{ marginBottom: s(12) }} />
+      <Text accessibilityRole="header" style={[headingFace, { color: ink, fontSize: fs(18), textAlign: 'center' }]}>{title}</Text>
+      <Text style={[headingFace, styles.messageBody, { color: bodyColor, fontSize: fs(14), lineHeight: fs(14) * 1.5, textAlign: 'center' }]}>{body}</Text>
+      <Touchable accessibilityRole="button" onPress={onAction} style={[styles.messageAction, { backgroundColor: button, minHeight: 48, paddingHorizontal: s(28), alignItems: 'center', justifyContent: 'center' }]}>
+        <Text style={[headingFace, { color: onButton, fontSize: fs(14), letterSpacing: 2 }]}>{action.toUpperCase()}</Text>
+      </Touchable>
     </Reveal>
   );
 }
@@ -309,7 +303,6 @@ const TAB_HEIGHT = 46;
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  back: { marginLeft: -spacing.sm },
   tabs: {
     flexDirection: 'row',
     gap: spacing['2xl'],
@@ -330,7 +323,6 @@ const styles = StyleSheet.create({
   row: { paddingVertical: spacing.lg + 2 },
   rule: { height: borderWidth.hairline, marginLeft: ORDER_ROW_TEXT_INSET },
   message: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing['3xl'], paddingBottom: spacing['5xl'] },
-  messageIcon: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.lg },
   messageBody: { marginTop: spacing.sm, maxWidth: 300 },
   messageAction: { alignSelf: 'center', marginTop: spacing.xl },
 });

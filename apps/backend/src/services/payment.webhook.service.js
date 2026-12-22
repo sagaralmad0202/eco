@@ -8,6 +8,7 @@ const {
   assertGatewayPayment,
   finalizeCapturedPayment,
 } = require("./payment.service");
+const { refundVerificationFromWebhook } = require("./savedCard.service");
 
 function verifyWebhookSignature(rawBody, signature, secret) {
   if (
@@ -164,6 +165,13 @@ async function processPaymentEvent(eventType, entity) {
   });
 
   if (!payment) {
+    // Adding a card is a Rs 1 payment with no local order: make sure it is refunded.
+    if (
+      eventType === "payment.captured" &&
+      (await refundVerificationFromWebhook(entity))
+    ) {
+      return { ignored: false };
+    }
     logger.warn(
       {
         eventType,

@@ -10,6 +10,16 @@ const createRazorpayOrderSchema = z.object({
   orderId: z.string().uuid("Not a valid order id"),
 });
 
+// strict: a card number or CVV sent here by mistake is rejected, never accepted.
+const confirmCardVerificationSchema = z.object({
+  razorpayPaymentId: razorpayId("pay", "Razorpay payment id"),
+  razorpayOrderId: razorpayId("order", "Razorpay order id"),
+  razorpaySignature: z
+    .string()
+    .trim()
+    .regex(/^[a-f0-9]{64}$/i, "Not a valid Razorpay signature"),
+}).strict();
+
 const verifyRazorpayPaymentSchema = z.object({
   orderId: z.string().uuid("Not a valid order id"),
   razorpayPaymentId: razorpayId("pay", "Razorpay payment id"),
@@ -21,6 +31,7 @@ const verifyRazorpayPaymentSchema = z.object({
 });
 
 module.exports = {
+  confirmCardVerificationSchema,
   createRazorpayOrderSchema,
   verifyRazorpayPaymentSchema,
 };

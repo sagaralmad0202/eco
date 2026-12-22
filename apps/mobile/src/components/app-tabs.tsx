@@ -90,9 +90,9 @@ export default function AppTabs() {
   const { colors, typography, fontFamily } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { cartCount } = useCart();
-  // Orders and order details live under Account, so the Profile tab stays lit there.
+  // Orders, order details, addresses and email notifications live under Account, so the Profile tab stays lit there.
   const pathname = usePathname();
-  const inAccountSection = pathname === '/orders' || pathname.startsWith('/orders/');
+  const inAccountSection = pathname === '/orders' || pathname.startsWith('/orders/') || pathname === '/email-notifications' || pathname === '/addresses';
   const reduceMotion = useReducedMotion();
 
   // Bottom inset for Android 3-button navigation or the iOS home indicator.
@@ -185,6 +185,7 @@ export default function AppTabs() {
       <Tabs.Screen name="product/[slug]" options={hidden} />
       <Tabs.Screen name="products/[slug]" options={hidden} />
       <Tabs.Screen name="products/index" options={hidden} />
+      <Tabs.Screen name="collection" options={hidden} />
       <Tabs.Screen name="explore" options={hidden} />
       <Tabs.Screen name="design-system" options={hiddenWithoutBar} />
       <Tabs.Screen name="login" options={hiddenWithoutBar} />
@@ -193,6 +194,10 @@ export default function AppTabs() {
       <Tabs.Screen name="checkout" options={hiddenWithoutBar} />
       <Tabs.Screen name="privacy" options={hiddenWithoutBar} />
       <Tabs.Screen name="delete-account" options={hiddenWithoutBar} />
+      <Tabs.Screen name="forgot-password" options={hiddenWithoutBar} />
+      <Tabs.Screen name="change-password" options={hiddenWithoutBar} />
+      <Tabs.Screen name="addresses" options={hidden} />
+      <Tabs.Screen name="email-notifications" options={hidden} />
       <Tabs.Screen name="orders" options={hidden} />
       <Tabs.Screen name="orders/[orderId]" options={hidden} />
     </Tabs>

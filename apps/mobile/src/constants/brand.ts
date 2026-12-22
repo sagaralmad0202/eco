@@ -30,6 +30,18 @@ export const SUPPORT_PHONE = process.env.EXPO_PUBLIC_SUPPORT_PHONE || PLACEHOLDE
 /** When support answers (e.g. "10:00 - 19:00 - Mon to Sat"). */
 export const SUPPORT_HOURS = process.env.EXPO_PUBLIC_SUPPORT_HOURS || PLACEHOLDER_CONTACT.hours;
 
+/**
+ * Who sells the goods, printed on invoices. Only real details go here: a line is left off
+ * the invoice until its value is set. In EXPO_PUBLIC_SELLER_ADDRESS, "|" starts a new line.
+ * TODO before release: set these to the registered business details.
+ */
+export const SELLER = {
+  name: process.env.EXPO_PUBLIC_SELLER_NAME || 'eco',
+  address: (process.env.EXPO_PUBLIC_SELLER_ADDRESS || '').split('|').map((line) => line.trim()).filter(Boolean),
+  gstin: process.env.EXPO_PUBLIC_SELLER_GSTIN || '',
+  pan: process.env.EXPO_PUBLIC_SELLER_PAN || '',
+};
+
 /** Social accounts for Home's "Follow us" section and footer. Fill in real profile URLs to show them. */
 export const SOCIAL_LINKS: { id: 'instagram' | 'x' | 'youtube'; label: string; url: string }[] = [
   { id: 'instagram', label: 'Instagram', url: process.env.EXPO_PUBLIC_INSTAGRAM_URL || '' },

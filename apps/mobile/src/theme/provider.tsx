@@ -91,6 +91,16 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Draws its children in one colour scheme whatever the app's setting (e.g. a page that is always dark). */
+export function ThemeScope({ scheme, children }: { scheme: ColorScheme; children: ReactNode }) {
+  const context = use(ThemeContext);
+  const value = useMemo(
+    () => ({ preference: 'system' as const, setPreference: () => {}, isReady: true, ...context, theme: themes[scheme] }),
+    [context, scheme],
+  );
+  return <ThemeContext value={value}>{children}</ThemeContext>;
+}
+
 /** The active eco theme: colours, typography, spacing, elevation, motion. */
 export function useAppTheme(): AppTheme {
   return use(ThemeContext)?.theme ?? lightTheme;

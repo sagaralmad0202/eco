@@ -38,4 +38,13 @@ const cancel = asyncHandler(async (req, res) => {
   });
 });
 
-module.exports = { create, list, history, get, cancel };
+const rate = asyncHandler(async (req, res) => {
+  const rating = await orderService.rateOrder(
+    req.user.id,
+    req.params.id,
+    req.body.rating,
+  );
+  res.json({ success: true, message: "Rating saved", data: rating });
+});
+
+module.exports = { create, list, history, get, cancel, rate };

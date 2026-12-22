@@ -11,6 +11,7 @@ const {
   createOrderSchema,
   listOrdersSchema,
   orderIdParamSchema,
+  rateOrderSchema,
 } = require("../middleware/validators/order.validators");
 
 // Every order route is limited before account authentication runs.
@@ -39,6 +40,13 @@ router.post(
   "/:id/cancel",
   validate(orderIdParamSchema, "params"),
   controller.cancel,
+);
+
+router.put(
+  "/:id/rating",
+  validate(orderIdParamSchema, "params"),
+  validate(rateOrderSchema),
+  controller.rate,
 );
 
 module.exports = router;

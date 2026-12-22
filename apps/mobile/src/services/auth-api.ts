@@ -297,6 +297,15 @@ export const authApi = {
     });
   },
 
+  /** Changes the password. The server ends every session and returns a new one for this phone. */
+  async changePassword(payload: { currentPassword: string; newPassword: string }): Promise<void> {
+    const result = await request<TokenResponse>('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (result.data?.accessToken) await authStorage.setTokens(result.data.accessToken, result.data.refreshToken);
+  },
+
   async getMe(): Promise<{ success: boolean; data?: { user: User }; user?: User }> {
     return request('/auth/me', {
       method: 'GET',

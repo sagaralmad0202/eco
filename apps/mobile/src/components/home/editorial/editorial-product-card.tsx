@@ -18,6 +18,13 @@ type EditorialProductCardProps = {
   /** Name size on the 375 frame: 12 in the grid, 16 in the carousel. */
   nameSize: number;
   onOpen: (product: CardProduct) => void;
+  /** The style has been retired: the card is faded, says so and can't be opened. */
+  retired?: boolean;
+  /** Puts the "Sold out" strip at the top of the photo, clear of a heart in the bottom corner. */
+  flagOnTop?: boolean;
+  /** My favorites' layout: the brand over the name, set to the left. */
+  brand?: string;
+  left?: boolean;
 };
 
 /**
@@ -25,14 +32,15 @@ type EditorialProductCardProps = {
  * Prices are the catalogue's (INR, formatted by the products API), with the MRP struck through
  * when the style is genuinely reduced.
  */
-export function EditorialProductCard({ product, width, imageRatio, nameSize, onOpen }: EditorialProductCardProps) {
+export function EditorialProductCard({ product, width, imageRatio, nameSize, onOpen, retired = false, flagOnTop = false, brand, left = false }: EditorialProductCardProps) {
   const { colors } = useAppTheme();
   const { fs } = useEditorialLayout();
   const [failed, setFailed] = useState(false);
   const imageHeight = Math.round(width * imageRatio);
   const nameFont = fs(nameSize);
   const priceFont = fs(nameSize + 3);
-  const label = [product.name, product.price, product.oldPrice ? `was ${product.oldPrice}` : null, product.inStock ? null : 'out of stock']
+  const flag = retired ? 'No longer available' : product.inStock ? null : 'Sold out';
+  const label = [brand, product.name, product.price, product.oldPrice ? `was ${product.oldPrice}` : null, retired ? 'no longer available' : product.inStock ? null : 'out of stock']
     .filter(Boolean)
     .join(', ');
 
@@ -40,12 +48,13 @@ export function EditorialProductCard({ product, width, imageRatio, nameSize, onO
     <Touchable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityHint="Opens the product"
+      accessibilityHint={retired ? undefined : 'Opens the product'}
+      disabled={retired}
       activeOpacity={0.88}
       onPress={() => onOpen(product)}
       style={{ width }}
     >
-      <View style={{ width, height: imageHeight, backgroundColor: colors.editorial.band }}>
+      <View style={{ width, height: imageHeight, backgroundColor: colors.editorial.band, opacity: retired ? 0.55 : 1 }}>
         {product.image && !failed ? (
           <FadeImage
             source={{ uri: product.image }}
@@ -59,17 +68,20 @@ export function EditorialProductCard({ product, width, imageRatio, nameSize, onO
             <Ionicons name="shirt-outline" size={28} color={colors.editorial.muted} />
           </View>
         )}
-        {!product.inStock ? (
-          <View style={[styles.soldOut, { backgroundColor: colors.editorial.photoScrim }]}>
-            <Text maxFontSizeMultiplier={1.3} style={[styles.soldOutText, { color: colors.editorial.onPhoto }]}>Sold out</Text>
+        {flag ? (
+          <View style={[styles.soldOut, flagOnTop ? styles.top : styles.bottom, { backgroundColor: colors.editorial.photoScrim }]}>
+            <Text maxFontSizeMultiplier={1.3} style={[styles.soldOutText, { color: colors.editorial.onPhoto }]}>{flag}</Text>
           </View>
         ) : null}
       </View>
-      <View style={styles.meta}>
+      <View style={[styles.meta, left && styles.metaLeft]}>
+        {brand ? (
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.5} style={[styles.name, { color: colors.editorial.ink, fontSize: nameFont, lineHeight: Math.round(nameFont * 1.45) }]}>{brand}</Text>
+        ) : null}
         <Text
           numberOfLines={2}
           maxFontSizeMultiplier={1.5}
-          style={[styles.name, { color: colors.editorial.body, fontSize: nameFont, lineHeight: Math.round(nameFont * 1.45) }]}
+          style={[styles.name, left && styles.textLeft, { color: colors.editorial.body, fontSize: nameFont, lineHeight: Math.round(nameFont * 1.45) }]}
         >
           {product.name}
         </Text>
@@ -90,10 +102,14 @@ export function EditorialProductCard({ product, width, imageRatio, nameSize, onO
 
 const styles = StyleSheet.create({
   fallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  soldOut: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingVertical: 4, alignItems: 'center' },
+  soldOut: { position: 'absolute', left: 0, right: 0, paddingVertical: 4, alignItems: 'center' },
+  top: { top: 0 },
+  bottom: { bottom: 0 },
   soldOutText: { ...headingFace, fontSize: 12, letterSpacing: 1 },
   meta: { alignItems: 'center', paddingHorizontal: 6, paddingTop: 6 },
+  metaLeft: { alignItems: 'flex-start', paddingHorizontal: 3 },
   name: { ...headingFace, textAlign: 'center' },
+  textLeft: { textAlign: 'left' },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, flexWrap: 'wrap', justifyContent: 'center' },
   price: { ...headingFace },
   oldPrice: { ...headingFace, textDecorationLine: 'line-through' },

@@ -2,9 +2,17 @@ const {
   createOrderSchema,
   listOrdersSchema,
   orderIdParamSchema,
+  rateOrderSchema,
 } = require("../src/middleware/validators/order.validators");
 
 describe("order validators", () => {
+  test("accepts only the three ratings", () => {
+    expect(rateOrderSchema.parse({ rating: 1 })).toEqual({ rating: 1 });
+    for (const rating of [0, 4, 1.5, "3", undefined]) {
+      expect(rateOrderSchema.safeParse({ rating }).success).toBe(false);
+    }
+  });
+
   test("accepts a valid create payload and normalises coupon code", () => {
     expect(
       createOrderSchema.parse({

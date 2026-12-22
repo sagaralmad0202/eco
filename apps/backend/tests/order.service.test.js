@@ -26,6 +26,7 @@ const mockPrisma = {
     findMany: jest.fn(),
     findFirst: jest.fn(),
   },
+  orderRating: { upsert: jest.fn() },
 };
 
 jest.mock("../src/lib/prisma", () => mockPrisma);
@@ -681,3 +682,31 @@ describe("releaseExpiredReservations", () => {
   });
 });
 
+describe("order rating", () => {
+  beforeEach(() => {
+    mockPrisma.order.findFirst.mockReset();
+    mockPrisma.orderRating.upsert.mockReset();
+  });
+
+  test("saves a rating on the customer's own paid order", async () => {
+    mockPrisma.order.findFirst.mockResolvedValue({ id: ORDER_ID, payments: [{ id: "p" }] });
+    mockPrisma.orderRating.upsert.mockResolvedValue({ orderId: ORDER_ID, rating: 3 });
+
+    await expect(orderService.rateOrder(USER_ID, ORDER_ID, 3)).resolves.toEqual({
+      orderId: ORDER_ID,
+      rating: 3,
+    });
+    expect(mockPrisma.order.findFirst.mock.calls[0][0].where).toEqual({
+      id: ORDER_ID,
+      userId: USER_ID,
+    });
+  });
+
+  test("hides another customer's order and refuses an unpaid one", async () => {
+    mockPrisma.order.findFirst.mockResolvedValueOnce(null);
+    await expect(orderService.rateOrder(OTHER_USER_ID, ORDER_ID, 3)).rejects.toMatchObject({ statusCode: 404 });
+    mockPrisma.order.findFirst.mockResolvedValueOnce({ id: ORDER_ID, payments: [] });
+    await expect(orderService.rateOrder(USER_ID, ORDER_ID, 3)).rejects.toMatchObject({ statusCode: 409 });
+    expect(mockPrisma.orderRating.upsert).not.toHaveBeenCalled();
+  });
+});

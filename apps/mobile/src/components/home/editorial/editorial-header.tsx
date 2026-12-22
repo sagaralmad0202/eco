@@ -13,6 +13,8 @@ type EditorialHeaderProps = {
   onOpenMenu: () => void;
   onSearch: () => void;
   onOpenBag: () => void;
+  /** No tint: the bar takes the page colour, as on the kit's dark collection page. */
+  flat?: boolean;
 };
 
 /** Touch area around each 24pt icon (Android asks 48dp; iOS 44pt). */
@@ -24,7 +26,7 @@ const TOUCH = 48;
  * vertically centred. Positions scale with the width. The tint runs up behind the status
  * bar, notch or Dynamic Island; the bar itself starts below the safe-area inset.
  */
-export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag }: EditorialHeaderProps) {
+export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag, flat = false }: EditorialHeaderProps) {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { width, s } = useEditorialLayout();
@@ -33,6 +35,7 @@ export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag }: 
   // Compact bar: just tall enough for the 48pt touch areas.
   const height = Math.max(TOUCH, s(48));
   const ink = colors.editorial.logo;
+  const fill = flat ? colors.editorial.page : colors.editorial.header;
   // Icon centres on the frame: menu 16 + 12, search 288 + 12, bag 328 + 12.
   const leftOf = (centre: number) => s(centre) - TOUCH / 2;
   const rightOf = (centreFromRight: number) => s(centreFromRight) - TOUCH / 2;
@@ -41,7 +44,7 @@ export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag }: 
     <View
       style={[
         styles.outer,
-        { backgroundColor: colors.editorial.header, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right },
+        { backgroundColor: fill, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right },
       ]}
     >
       <View style={{ width, height, alignSelf: 'center' }}>
@@ -78,7 +81,7 @@ export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag }: 
         >
           <Ionicons name="bag-outline" size={icon} color={ink} />
           {cartCount > 0 ? (
-            <View style={[styles.count, { backgroundColor: colors.editorial.accent, borderColor: colors.editorial.header }]}>
+            <View style={[styles.count, { backgroundColor: colors.editorial.accent, borderColor: fill }]}>
               <Text maxFontSizeMultiplier={1} style={[styles.countText, { color: colors.editorial.onPhoto }]}>
                 {cartCount > 99 ? '99+' : cartCount}
               </Text>

@@ -9,6 +9,7 @@ const validate = require("../middleware/validate");
 const controller = require("../controllers/payment.controller");
 const savedCards = require("../controllers/savedCard.controller");
 const {
+  confirmCardVerificationSchema,
   createRazorpayOrderSchema,
   verifyRazorpayPaymentSchema,
 } = require("../middleware/validators/payment.validators");
@@ -37,9 +38,16 @@ router.post(
 );
 
 // Saved cards (Razorpay tokenisation). Card details stay at Razorpay; these only
-// return network, type, last 4 digits and expiry, keyed by an opaque id.
+// return name, network, type, last 4 digits and expiry, keyed by an opaque id.
+// Adding a card is a refunded Rs 1 payment. Confirming it is safe to repeat.
 router.post("/saved-cards/customer", savedCards.getCustomer);
 router.get("/saved-cards", savedCards.listSavedCards);
+router.post("/saved-cards/verification", savedCards.startVerification);
+router.post(
+  "/saved-cards/verification/confirm",
+  validate(confirmCardVerificationSchema),
+  savedCards.confirmVerification,
+);
 router.delete("/saved-cards/:cardId", savedCards.deleteSavedCard);
 
 module.exports = router;

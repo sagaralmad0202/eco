@@ -546,12 +546,26 @@ model Order {
   user     User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
   items    OrderItem[]
   payments Payment[]
+  rating   OrderRating?
 
   @@index([userId])
   @@index([status])
   @@index([placedAt])
   @@index([status, expiresAt])
   @@map("orders")
+}
+
+// The face picked under "Rate your purchase" after paying. Private feedback on the order,
+// separate from public product reviews. Its own table so orders never depend on it.
+model OrderRating {
+  orderId   String   @id @db.Uuid
+  rating    Int // 1 unhappy, 2 happy, 3 love it; enforced by a CHECK constraint in the migration
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("order_ratings")
 }
 
 // Every field here is a snapshot taken at checkout.

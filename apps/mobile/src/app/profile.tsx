@@ -1,39 +1,29 @@
-import { ActionSheet, List, Modal, Toast } from '@ant-design/react-native';
+import { ActionSheet, Modal, Toast } from '@ant-design/react-native';
 import Constants from 'expo-constants';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useRef, useState, type ReactElement } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useCallback, useRef, useState } from 'react';
+import { KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
-import { ScreenHeader } from '@/components/screen-header';
-import { Button } from '@/components/ui/button';
+import { KitButton } from '@/components/auth/kit-auth';
+import { EditorialHeader } from '@/components/home/editorial/editorial-header';
+import { EditorialMenu } from '@/components/home/editorial/editorial-menu';
+import { headingFace, SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { ProfileDetails } from '@/components/profile/profile-details';
 import { OrderRow, OrderRowSkeleton } from '@/components/orders/order-row';
-import { FadeImage } from '@/components/ui/fade-image';
 import { Reveal, staggerDelay } from '@/components/ui/motion';
 import { Bone, Skeleton } from '@/components/ui/skeleton';
-import { PressableScale } from '@/components/ui/pressable';
 import { Text } from '@/components/ui/text';
+import { Touchable } from '@/components/ui/touchable';
 import { useAuth } from '@/context/auth-context';
 import { useCart } from '@/context/cart-context';
 import { authApi } from '@/services/auth-api';
 import { checkoutApi, type OrderHistoryItem } from '@/services/checkout-api';
+import { productsApi, type CategoryNode } from '@/services/products-api';
 import { privacyApi, type PrivacySettings } from '@/services/privacy-api';
 import { saveDataExport } from '@/utils/save-data-export';
-import {
-  borderWidth,
-  controlHeight,
-  haptics,
-  iconSize,
-  layout,
-  pressScale,
-  radius,
-  spacing,
-  typography,
-  useAppTheme,
-  useThemePreference,
-  type ThemePreference,
-} from '@/theme';
+import { haptics, layout, useAppTheme, useThemePreference, type ThemePreference } from '@/theme';
 
 type AccountRow = {
   label: string;
@@ -50,8 +40,6 @@ const APP_VERSION = Constants.expoConfig?.version;
 /** `checkoutApi.listOrders()` returns at most this many orders. */
 const ORDER_PAGE_SIZE = 50;
 
-const AVATAR_SIZE = spacing['5xl'] + spacing.sm;
-
 /** "fingerprint" → "Fingerprint"; "Face ID" stays as it is. */
 function sentenceCase(text: string) {
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -63,6 +51,10 @@ const APPEARANCE: { value: ThemePreference; label: string }[] = [
   { value: 'dark', label: 'Dark' },
 ];
 
+/**
+ * Profile (Figma 973:15747): the shopper's photo, name and details to edit in place. eco's own
+ * account rows (orders, settings, privacy) follow under it in the same style.
+ */
 export default function ProfileScreen() {
   const router = useRouter();
   const { colors, isDark } = useAppTheme();
@@ -70,6 +62,10 @@ export default function ProfileScreen() {
   const { user, isAuthenticated, isLoading, logout, setUser, biometric, enableBiometric, disableBiometric } = useAuth();
   const { cartCount, refreshCart } = useCart();
   const { orders, reload: reloadOrders } = useOrderHistory(isAuthenticated ? user?.id : undefined);
+  const { width, s, fs, gutter } = useEditorialLayout();
+  const { ink, price, muted } = colors.editorial;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [departments, setDepartments] = useState<CategoryNode[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const { privacy, setPrivacy, reload: reloadPrivacy } = usePrivacySettings(isAuthenticated ? user?.id : undefined);
@@ -210,8 +206,18 @@ export default function ProfileScreen() {
     ]);
   }
 
+  const openMenu = () => {
+    setMenuOpen(true);
+    if (!departments.length) productsApi.listCategoryTree().then(setDepartments).catch(() => {});
+  };
+
   const shoppingRows: AccountRow[] = [
-    ...(isAuthenticated ? [{ label: 'Orders', route: '/orders' as const, value: orderCount }] : []),
+    ...(isAuthenticated
+      ? [
+          { label: 'Orders', route: '/orders' as const, value: orderCount },
+          { label: 'Shipping addresses', route: '/addresses' as const },
+        ]
+      : []),
     { label: 'Wishlist', route: '/wishlist' },
     { label: 'Bag', route: '/bag', value: isAuthenticated && cartCount > 0 ? String(cartCount) : undefined },
   ];
@@ -230,6 +236,12 @@ export default function ProfileScreen() {
             onPress: toggleBiometric,
             disabled: savingBiometric,
           },
+        ]
+      : []),
+    ...(isAuthenticated
+      ? [
+          { label: 'Change password', route: '/change-password' as const },
+          { label: 'Email notifications', route: '/email-notifications' as const },
         ]
       : []),
     { label: 'Privacy Notice', route: { pathname: '/privacy', params: { from: '/profile' } } },
@@ -252,93 +264,92 @@ export default function ProfileScreen() {
   ];
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.surface.default }]}>
+    <View style={[styles.flex, { backgroundColor: colors.editorial.page }]}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <ScreenHeader title="Account" />
-      <ScrollView
-        style={{ backgroundColor: colors.background.default }}
-        contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          isAuthenticated ? (
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={refresh}
-              tintColor={colors.text.primary}
-              colors={[colors.text.primary]}
-              progressBackgroundColor={colors.surface.raised}
-            />
-          ) : undefined
-        }>
-        <View style={styles.column}>
-          {/* Blocks rise in one after another; real content fades in over its skeleton. */}
-          <Reveal key={restoringSession ? 'identity-loading' : isAuthenticated ? 'identity' : 'signed-out'}>
-            {restoringSession ? (
-              <IdentitySkeleton />
-            ) : isAuthenticated && user ? (
-              <Identity name={displayName(user.fullName, user.email)} email={user.email} phone={user.phone} avatar={user.avatar} />
-            ) : (
-              <SignedOut onSignIn={() => router.push('/login')} onCreateAccount={() => router.push('/signup')} />
-            )}
-          </Reveal>
+      <EditorialHeader cartCount={cartCount} onOpenMenu={openMenu} onSearch={() => router.push('/shop')} onOpenBag={() => router.push(isAuthenticated ? '/bag' : '/login')} />
+      <KeyboardAvoidingView behavior="padding" style={styles.flex}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ width, flexGrow: 1, paddingTop: s(16), paddingHorizontal: gutter, paddingBottom: s(32) }}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            isAuthenticated ? (
+              <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={ink} colors={[ink]} progressBackgroundColor={colors.surface.raised} />
+            ) : undefined
+          }>
+          <View style={[styles.column, { gap: s(32) }]}>
+            <SectionTitle>Profile</SectionTitle>
 
-          {isAuthenticated && (orders === null || lastOrder) ? (
-            <Reveal delay={staggerDelay(1)} style={styles.lastOrder}>
-              <View style={styles.blockHeader}>
-                <Text variant="titleSmall" accessibilityRole="header">Last order</Text>
-                {lastOrder ? (
-                  <PressableScale
-                    scaleTo={pressScale.chip}
-                    hitSlop={12}
-                    accessibilityLabel="See all orders"
-                    onPress={() => router.push('/orders')}>
-                    <Text variant="label" weight="semibold" style={{ color: colors.text.link }}>See all</Text>
-                  </PressableScale>
-                ) : null}
-              </View>
-              <Reveal key={lastOrder ? lastOrder.id : 'order-loading'}>
-                {lastOrder ? (
-                  <OrderRow
-                    order={lastOrder}
-                    onPress={() => router.push({ pathname: '/orders/[orderId]', params: { orderId: lastOrder.id } })}
-                  />
-                ) : (
-                  <OrderSkeleton />
-                )}
+            {/* Blocks rise in one after another; real content fades in over its skeleton. */}
+            <Reveal key={restoringSession ? 'identity-loading' : isAuthenticated ? 'identity' : 'signed-out'}>
+              {restoringSession ? (
+                <DetailsSkeleton />
+              ) : isAuthenticated && user ? (
+                <ProfileDetails key={user.id} user={user} />
+              ) : (
+                <View style={{ gap: s(12) }}>
+                  <Text style={[headingFace, styles.center, { color: colors.editorial.body, fontSize: fs(14), lineHeight: fs(14) * 1.55, marginBottom: s(8) }]}>
+                    Sign in to see your orders and keep your bag on every device.
+                  </Text>
+                  <KitButton label="Sign in" onPress={() => router.push('/login')} />
+                  <KitButton outline label="Create an account" onPress={() => router.push('/signup')} />
+                </View>
+              )}
+            </Reveal>
+
+            {isAuthenticated && (orders === null || lastOrder) ? (
+              <Reveal delay={staggerDelay(1)} style={{ gap: s(14) }}>
+                <View style={styles.blockHeader}>
+                  <GroupTitle>Last order</GroupTitle>
+                  {lastOrder ? (
+                    <Touchable accessibilityLabel="See all orders" hitSlop={14} activeOpacity={0.6} onPress={() => router.push('/orders')}>
+                      <Text style={[headingFace, { color: price, fontSize: fs(13) }]}>See all</Text>
+                    </Touchable>
+                  ) : null}
+                </View>
+                <Reveal key={lastOrder ? lastOrder.id : 'order-loading'}>
+                  {lastOrder ? (
+                    <OrderRow kit order={lastOrder} onPress={() => router.push({ pathname: '/orders/[orderId]', params: { orderId: lastOrder.id } })} />
+                  ) : (
+                    <Skeleton label="Loading your last order"><OrderRowSkeleton /></Skeleton>
+                  )}
+                </Reveal>
               </Reveal>
-            </Reveal>
-          ) : null}
+            ) : null}
 
-          <Reveal delay={staggerDelay(2)}>
-            <RuledList title="Shopping" rows={shoppingRows} />
-          </Reveal>
-          <Reveal delay={staggerDelay(3)}>
-            <RuledList title="Settings" rows={settingRows} />
-          </Reveal>
-          {isAuthenticated ? (
-            <Reveal delay={staggerDelay(4)}>
-              <RuledList title="Your data" rows={dataRows} />
+            <Reveal delay={staggerDelay(2)}>
+              <RuledList title="Shopping" rows={shoppingRows} />
             </Reveal>
-          ) : null}
-          {isAuthenticated ? (
-            <Reveal delay={staggerDelay(5)}>
-              <RuledList
-                rows={[{
-                  label: isLoggingOut ? 'Signing out…' : 'Sign out',
-                  danger: true,
-                  disabled: isLoggingOut || isLoading,
-                  onPress: confirmLogout,
-                }]}
-              />
+            <Reveal delay={staggerDelay(3)}>
+              <RuledList title="Settings" rows={settingRows} />
             </Reveal>
-          ) : null}
+            {isAuthenticated ? (
+              <Reveal delay={staggerDelay(4)}>
+                <RuledList title="Your data" rows={dataRows} />
+              </Reveal>
+            ) : null}
+            {isAuthenticated ? (
+              <Reveal delay={staggerDelay(5)}>
+                <KitButton outline label="Sign out" busy={isLoggingOut} disabled={isLoading} onPress={confirmLogout} />
+              </Reveal>
+            ) : null}
 
-          {APP_VERSION ? (
-            <Text variant="caption" tone="tertiary" style={styles.version}>Version {APP_VERSION}</Text>
-          ) : null}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+            {APP_VERSION ? (
+              <Text style={[headingFace, styles.center, { color: muted, fontSize: fs(12) }]}>Version {APP_VERSION}</Text>
+            ) : null}
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      <EditorialMenu
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        departments={departments}
+        isAuthenticated={isAuthenticated}
+        user={user}
+        onLogout={() => void logout()}
+      />
+    </View>
   );
 }
 
@@ -404,181 +415,64 @@ function useOrderHistory(userId?: string) {
   return { orders, reload };
 }
 
-function displayName(fullName?: string, email?: string) {
-  return fullName?.trim() || email?.split('@')[0] || 'Your account';
-}
-
-function initialsOf(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => Array.from(part)[0])
-    .join('')
-    .toUpperCase();
-}
-
-function Identity({ name, email, phone, avatar }: { name: string; email: string; phone?: string; avatar?: string }) {
+/** A group's tracked heading, as on Order details. */
+function GroupTitle({ children }: { children: string }) {
   const { colors } = useAppTheme();
-  const [failedAvatar, setFailedAvatar] = useState<string>();
-  const showPhoto = Boolean(avatar) && avatar !== failedAvatar;
-
-  return (
-    <View style={styles.identity} accessible accessibilityLabel={[name, email, phone].filter(Boolean).join(', ')}>
-      <View style={[styles.avatar, { backgroundColor: colors.surface.muted }]}>
-        {showPhoto ? (
-          <FadeImage accessible={false} source={{ uri: avatar }} style={styles.fill} displayWidth={AVATAR_SIZE} onError={() => setFailedAvatar(avatar)} />
-        ) : (
-          <Text variant="title" maxFontSizeMultiplier={1.2}>{initialsOf(name)}</Text>
-        )}
-      </View>
-      <View style={styles.identityText}>
-        <Text variant="title" numberOfLines={1}>{name}</Text>
-        <Text variant="body" tone="secondary" numberOfLines={1}>{email}</Text>
-        {phone ? <Text variant="body" tone="secondary" numberOfLines={1}>{phone}</Text> : null}
-      </View>
-    </View>
-  );
+  const { fs } = useEditorialLayout();
+  return <Text accessibilityRole="header" style={[headingFace, { color: colors.editorial.label, fontSize: fs(13), letterSpacing: fs(13) * 0.18 }]}>{children.toUpperCase()}</Text>;
 }
 
-function SignedOut({ onSignIn, onCreateAccount }: { onSignIn: () => void; onCreateAccount: () => void }) {
-  const { colors } = useAppTheme();
-  return (
-    <View style={styles.signedOut}>
-      <Text variant="headline" accessibilityRole="header">Sign in to eco</Text>
-      <Text variant="body" tone="secondary" style={styles.signedOutBody}>
-        See your orders and keep your bag on every device.
-      </Text>
-      <Button
-        title="Sign in"
-        fullWidth
-        onPress={() => {
-          haptics.light();
-          onSignIn();
-        }}
-      />
-      <View style={styles.signedOutFooter}>
-        <Text variant="body" tone="secondary">New to eco?</Text>
-        <PressableScale scaleTo={pressScale.chip} hitSlop={12} accessibilityLabel="Create an account" onPress={onCreateAccount}>
-          <Text variant="label" weight="semibold" style={{ color: colors.text.link }}>Create an account</Text>
-        </PressableScale>
-      </View>
-    </View>
-  );
-}
-
-/**
- * Text rows ruled with hairlines, as in a printed catalogue. antd List.Item underneath.
- * A titled group reads as one unit; rules sit between rows, never under the last one.
- * An untitled group (Sign out) is ruled above instead.
- */
-function RuledList({ title, rows }: { title?: string; rows: AccountRow[] }) {
+/** Rows ruled with hairlines under a heading. */
+function RuledList({ title, rows }: { title: string; rows: AccountRow[] }) {
   const router = useRouter();
   const { colors } = useAppTheme();
-
-  const items: ReactElement[] = rows.map((row, index) => {
-    const onPress = row.onPress ?? (row.route ? () => router.push(row.route!) : undefined);
-    return (
-      <List.Item
-        key={row.label}
-        arrow={row.danger ? undefined : 'horizontal'}
-        extra={row.value}
-        disabled={row.disabled}
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={row.value ? `${row.label}, ${row.value}` : row.label}
-        accessibilityState={{ disabled: Boolean(row.disabled) }}
-        styles={{
-          underlayColor: { backgroundColor: colors.surface.muted },
-          Item: { paddingLeft: 0, backgroundColor: colors.background.default },
-          Line: {
-            minHeight: controlHeight.lg,
-            paddingVertical: spacing.sm,
-            paddingRight: 0,
-            borderBottomWidth: index === rows.length - 1 ? 0 : borderWidth.hairline,
-            borderBottomColor: colors.border.default,
-          },
-          Content: { ...typography.bodyLarge, color: row.danger ? colors.status.danger.text : colors.text.primary },
-          Extra: { ...typography.body, color: colors.text.secondary },
-          Arrow: { marginTop: 0, marginLeft: spacing.sm, fontSize: iconSize.sm, color: colors.icon.tertiary },
-        }}>
-        {row.label}
-      </List.Item>
-    );
-  });
-
+  const { s, fs } = useEditorialLayout();
+  const { ink, muted, rule } = colors.editorial;
   return (
     <View>
-      {title ? <Text variant="titleSmall" accessibilityRole="header">{title}</Text> : null}
-      {/* Without a heading, a rule above keeps the group (Sign out) anchored. */}
-      <List
-        styles={title ? LIST_CHROME : {
-          ...LIST_CHROME,
-          Body: { ...LIST_CHROME.Body, borderTopWidth: borderWidth.hairline, borderTopColor: colors.border.default },
-        }}>
-        {items}
-      </List>
+      <GroupTitle>{title}</GroupTitle>
+      <View style={{ marginTop: s(4) }}>
+        {rows.map((row, index) => (
+          <Touchable
+            key={row.label}
+            accessibilityRole="button"
+            accessibilityLabel={row.value ? `${row.label}, ${row.value}` : row.label}
+            accessibilityState={{ disabled: Boolean(row.disabled) }}
+            activeOpacity={0.6}
+            disabled={row.disabled}
+            onPress={row.onPress ?? (() => { if (row.route) router.push(row.route); })}
+            style={[styles.row, { minHeight: Math.max(50, s(52)), gap: s(10), borderBottomColor: rule, borderBottomWidth: index === rows.length - 1 ? 0 : StyleSheet.hairlineWidth }]}
+          >
+            <Text style={[headingFace, styles.label, { color: row.danger ? colors.status.danger.text : ink, fontSize: fs(15), lineHeight: fs(15) * 1.4 }]}>{row.label}</Text>
+            {row.value ? <Text style={[headingFace, { color: muted, fontSize: fs(13) }]}>{row.value}</Text> : null}
+            {row.danger ? null : <Ionicons name="chevron-forward" size={16} color={muted} />}
+          </Touchable>
+        ))}
+      </View>
     </View>
   );
 }
 
-function IdentitySkeleton() {
+function DetailsSkeleton() {
+  const { s } = useEditorialLayout();
   return (
-    <Skeleton label="Loading your account" style={styles.identity}>
-      <Bone width={AVATAR_SIZE} height={AVATAR_SIZE} round />
-      <View style={[styles.identityText, styles.boneStack]}>
-        <Bone width="50%" height={typography.title.fontSize} />
-        <Bone width="70%" height={typography.body.fontSize} />
+    <Skeleton label="Loading your account">
+      <View style={[styles.row, { gap: s(12), marginBottom: s(24) }]}>
+        <Bone width={s(65)} height={s(65)} round />
+        <Bone width="45%" height={18} />
+      </View>
+      <View style={{ gap: s(24) }}>
+        {[0, 1, 2, 3].map((line) => <Bone key={line} width="100%" height={s(40)} />)}
       </View>
     </Skeleton>
   );
 }
 
-function OrderSkeleton() {
-  return (
-    <Skeleton label="Loading your last order">
-      <OrderRowSkeleton />
-    </Skeleton>
-  );
-}
-
-/** Strip antd's grouped-list chrome; the hairline rules replace it. */
-const LIST_CHROME = {
-  List: { backgroundColor: 'transparent' },
-  Body: { borderTopWidth: 0, backgroundColor: 'transparent' },
-  BodyBottomLine: { height: 0 },
-};
-
-/**
- * A plain, typographic page — no cards. Browse-screen rhythm (DESIGN.md §5, §6.5):
- *   16 gutters · max 720 wide · 24 above the name · 28 between groups · 52 rows
- * Type: name `title` 18 (below the 20pt screen title) · group headings `titleSmall` 16 ·
- *   rows `bodyLarge` 16 · order meta `bodySmall` 13 (iOS footnote size, never 12 for reading).
- */
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  scroll: { flexGrow: 1, paddingHorizontal: layout.gutter, paddingBottom: spacing['3xl'] },
-  column: { width: '100%', maxWidth: layout.maxContentWidth, alignSelf: 'center', gap: layout.sectionGap },
-  fill: { width: '100%', height: '100%' },
-
-  identity: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingTop: spacing['2xl'] },
-  identityText: { flex: 1, minWidth: 0, gap: spacing['2xs'] },
-  avatar: {
-    width: AVATAR_SIZE,
-    height: AVATAR_SIZE,
-    borderRadius: radius.full,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  signedOut: { paddingTop: spacing['2xl'] },
-  signedOutBody: { marginTop: spacing.sm, marginBottom: spacing.xl },
-  signedOutFooter: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs, marginTop: spacing.lg },
-
-  lastOrder: { gap: spacing.md },
-  blockHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
-
-  boneStack: { gap: spacing.sm },
-  version: { marginTop: -spacing.md },
+  flex: { flex: 1 },
+  center: { textAlign: 'center' },
+  column: { width: '100%', maxWidth: layout.maxContentWidth, alignSelf: 'center' },
+  blockHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  label: { flex: 1, minWidth: 0 },
 });

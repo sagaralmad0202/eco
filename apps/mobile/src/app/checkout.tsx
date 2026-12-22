@@ -4,7 +4,6 @@ import {
   Alert,
   BackHandler,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -16,10 +15,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { Toast } from '@ant-design/react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 
 import { useAuth } from '@/context/auth-context';
 import { useCart } from '@/context/cart-context';
+import { AddCardScreen } from '@/components/checkout/add-card-screen';
+import { PaymentSuccess, type PaidOrder } from '@/components/checkout/payment-success';
 import { DiamondRule, EcoLogo, headingFace, MAX_CONTENT_WIDTH, useEditorialLayout } from '@/components/home/editorial/primitives';
 import { FadeImage } from '@/components/ui/fade-image';
 import { Reveal, RollingText } from '@/components/ui/motion';
@@ -59,13 +60,13 @@ const emptyAddress: AddressFields = {
 const ADDRESS_PAGE_SIZE = 3;
 
 /**
- * Payment methods the shopper can pick (kit 973:15426). Eco never sees card numbers, expiry or
- * CVV: the choice only preselects that method on Razorpay's secure checkout.
+ * Payment methods the shopper can pick. The choice only preselects that method on Razorpay's
+ * secure checkout; the two card rows open the card screen (AddCardScreen) instead.
  */
 const PAY_METHODS = [
   { id: 'upi', razorpay: 'upi', label: 'UPI', note: 'Google Pay, PhonePe, Paytm or any UPI app', icon: 'phone-portrait-outline' },
-  { id: 'credit', label: 'Credit card', note: 'Opens Razorpay’s secure card form', icon: 'card-outline', razorpay: 'card' },
-  { id: 'debit', label: 'Debit card', note: 'Opens Razorpay’s secure card form', icon: 'card-outline', razorpay: 'card' },
+  { id: 'credit', label: 'Credit card', note: 'Use a saved card or add a new one', icon: 'card-outline', razorpay: 'card' },
+  { id: 'debit', label: 'Debit card', note: 'Use a saved card or add a new one', icon: 'card-outline', razorpay: 'card' },
   { id: 'netbanking', razorpay: 'netbanking', label: 'Net banking', note: 'All major Indian banks', icon: 'business-outline' },
   { id: 'wallet', razorpay: 'wallet', label: 'Wallet', note: 'Paytm, Mobikwik and more', icon: 'wallet-outline' },
   { id: 'any', razorpay: null, label: 'Any method on Razorpay', note: 'Choose on Razorpay’s screen', icon: 'shield-checkmark-outline' },
@@ -139,7 +140,7 @@ export default function CheckoutScreen() {
   const [isSavingAddress, setIsSavingAddress] = useState(false);
   const [showNewAddress, setShowNewAddress] = useState(false);
   /** The kit's steps: the bag (973:15334), then address, shipping and payment (973:15394); 'pick' chooses a saved address. */
-  const [step, setStep] = useState<'bag' | 'details' | 'pick' | 'payment' | 'review'>('bag');
+  const [step, setStep] = useState<'bag' | 'details' | 'pick' | 'payment' | 'card' | 'review'>('bag');
   /** The method picked on the PAYMENT METHOD step; it only preselects Razorpay's own screen. */
   const [payMethod, setPayMethod] = useState<PayMethodId | null>(null);
   const [draftMethod, setDraftMethod] = useState<PayMethodId>('upi');
@@ -148,11 +149,13 @@ export default function CheckoutScreen() {
   const [savedCardId, setSavedCardId] = useState<string | null>(null);
   const [draftCardId, setDraftCardId] = useState<string | null>(null);
   const [cardPage, setCardPage] = useState(0);
+  /** A card is being verified with the bank: leaving now would lose the result. */
+  const addingCard = useRef(false);
   const paymentReturnTo = useRef<'details' | 'review'>('details');
   /** When step 2 appeared: PLACE ORDER sits where CHECKOUT was, so one tap must never press both. */
   const detailsShownAt = useRef(0);
-  /** The kit's PAYMENT SUCCESS card (Figma 973:15504), shown once eco has confirmed the order. */
-  const [success, setSuccess] = useState<{ orderNumber?: string; paymentId?: string } | null>(null);
+  /** The kit's PAYMENT SUCCESS card (Figma 973:15535), shown once eco has confirmed the order. */
+  const [success, setSuccess] = useState<PaidOrder | null>(null);
   const [activeOrder, setActiveOrder] = useState<CheckoutOrder | null>(null);
   // Keep a stable key for retries of the same create-order payload, but use a
   // different key if the shopper changes delivery address. The API request
@@ -193,6 +196,28 @@ export default function CheckoutScreen() {
     if (isAuthenticated) loadAddresses();
     else setIsLoadingAddresses(false);
   }, [isAuthenticated, isAuthLoading, loadAddresses]);
+
+  // This screen stays mounted, and addresses can be changed or removed in Account: read them again on
+  // later visits. The effect above covers the first one; a failure here keeps what is already shown.
+  const visited = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!isAuthenticated) return;
+      if (!visited.current) {
+        visited.current = true;
+        return;
+      }
+      checkoutApi.listAddresses().then(
+        ({ data }) => {
+          setAddresses(data);
+          setSelectedAddressId((current) =>
+            data.some((address) => address.id === current) ? current : (data.find((address) => address.isDefault) ?? data[0])?.id ?? null,
+          );
+        },
+        () => {},
+      );
+    }, [isAuthenticated]),
+  );
   useEffect(() => {
     if (!isAuthenticated && !isAuthLoading) {
       Toast.info('Sign in to continue to checkout', 2);
@@ -204,12 +229,23 @@ export default function CheckoutScreen() {
     setFields((current) => ({ ...current, [key]: value }));
   };
 
+  /** Closes the pop-up before leaving: this screen stays mounted, so it would sit over the next page. */
+  const leaveSuccess = (to: '/orders' | '/') => {
+    setSuccess(null);
+    setStep('bag');
+    router.replace(to);
+  };
+
   const handleBack = () => {
     if (showNewAddress) {
       setShowNewAddress(false);
       return;
     }
     if (step === 'pick') return setStep('details');
+    if (step === 'card') {
+      if (!addingCard.current) setStep('payment');
+      return;
+    }
     if (step === 'payment') return setStep(paymentReturnTo.current);
     if (step === 'review') return setStep('details');
     if (step === 'details') return setStep('bag');
@@ -330,7 +366,7 @@ export default function CheckoutScreen() {
         } catch {
           // The payment is verified; a cart refresh failure must not block navigation.
         }
-        setSuccess({ orderNumber: paymentOrder.orderNumber ?? order.orderNumber });
+        setSuccess({ orderId: order.id, orderNumber: paymentOrder.orderNumber ?? order.orderNumber });
         return;
       }
 
@@ -386,7 +422,7 @@ export default function CheckoutScreen() {
           // The payment is verified; a cart refresh failure must not block navigation.
         }
         haptics.success();
-        setSuccess({ orderNumber: order.orderNumber, paymentId: result.razorpay_payment_id });
+        setSuccess({ orderId: order.id, orderNumber: order.orderNumber, paymentId: result.razorpay_payment_id });
       } else {
         Alert.alert('Payment processing', `Your payment is being confirmed for order ${order.orderNumber}. Check your order status shortly.`);
       }
@@ -492,7 +528,7 @@ export default function CheckoutScreen() {
           try {
             await checkoutApi.removeSavedCard(card.id);
             setSavedCards((current) => current.filter((item) => item.id !== card.id));
-            if (draftCardId === card.id) { setDraftCardId(null); setDraftMethod('credit'); }
+            if (draftCardId === card.id) { setDraftCardId(null); setDraftMethod('upi'); }
             if (savedCardId === card.id) { setSavedCardId(null); setPayMethod(null); }
             Toast.success('Card removed', 1.5);
           } catch (error) {
@@ -509,6 +545,18 @@ export default function CheckoutScreen() {
     setDraftCardId(savedCardId);
     loadSavedCards();
     setStep('payment');
+  };
+  /** Credit card, Debit card and + ADD CARD all lead to the card screen (kit 973:15426). */
+  const openCards = () => { haptics.selection(); setStep('card'); };
+  const payWithSavedCard = (card: SavedCard) => {
+    setPayMethod('saved');
+    setSavedCardId(card.id);
+    detailsShownAt.current = Date.now();
+    setStep(paymentReturnTo.current);
+  };
+  const handleCardAdded = (card: SavedCard) => {
+    setSavedCards((current) => [card, ...current.filter((item) => item.id !== card.id)]);
+    payWithSavedCard(card);
   };
   const renderItems = () => (
     items.map((item) => {
@@ -596,6 +644,17 @@ export default function CheckoutScreen() {
       {isBooting ? <CheckoutSkeleton /> : (
       // Keyboard avoidance uses "padding" on Android too: the app draws edge-to-edge there.
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
+        {step === 'card' ? (
+          <AddCardScreen
+            savedCards={savedCards}
+            phone={selectedAddress?.phone || fields.phone || user?.phone || ''}
+            onAdded={handleCardAdded}
+            onChoose={payWithSavedCard}
+            onRemove={removeCard}
+            onBusyChange={(busy) => { addingCard.current = busy; }}
+            renderBar={BlackBar}
+          />
+        ) : (
         <View style={[styles.flex, styles.column]}>
           <ScrollView
             keyboardShouldPersistTaps="handled"
@@ -655,7 +714,7 @@ export default function CheckoutScreen() {
                 <AddAddressPill />
               </View>
             ) : step === 'payment' ? (
-              // Figma 973:15426, without card fields: eco never collects card details.
+              // The list of methods; the card rows open the card screen (Figma 973:15426).
               <View style={{ gap: s(10) }}>
                 {savedCards.length > 0 ? (
                   // Kit 973:15426: swipeable cards with dots. Long-press a card to remove it.
@@ -708,19 +767,17 @@ export default function CheckoutScreen() {
                   </View>
                 ) : null}
 
-                {/* + ADD CARD: Razorpay's own card form opens at PLACE ORDER, with saving on. */}
                 <Touchable
                   accessibilityRole="button"
-                  accessibilityState={{ selected: draftMethod === 'credit' }}
-                  onPress={() => { haptics.selection(); setDraftMethod('credit'); setDraftCardId(null); }}
+                  onPress={openCards}
                   activeOpacity={0.8}
-                  style={[styles.row, { justifyContent: 'center', gap: s(10), minHeight: 48, borderWidth: StyleSheet.hairlineWidth, borderColor: draftMethod === 'credit' || draftMethod === 'debit' ? ink : rule, marginTop: s(6), marginBottom: s(6) }]}
+                  style={[styles.row, { justifyContent: 'center', gap: s(10), minHeight: 48, borderWidth: StyleSheet.hairlineWidth, borderColor: rule, marginTop: s(6), marginBottom: s(6) }]}
                 >
                   <Ionicons name="add" size={20} color={ink} />
                   <Text style={[headingFace, { color: ink, fontSize: fs(14), letterSpacing: fs(14) * 0.2 }]}>ADD CARD</Text>
                 </Touchable>
                 <Text style={[headingFace, { color: muted, fontSize: fs(11), lineHeight: fs(11) * 1.5, marginBottom: s(4) }]}>
-                  A new card is entered and saved on Razorpay’s secure screen at PLACE ORDER.
+                  Cards are verified by your bank and saved securely with Razorpay.
                 </Text>
 
                 {PAY_METHODS.map((method) => {
@@ -730,7 +787,12 @@ export default function CheckoutScreen() {
                       key={method.id}
                       accessibilityRole="radio"
                       accessibilityState={{ checked: selected }}
-                      onPress={() => { haptics.selection(); setDraftMethod(method.id); setDraftCardId(null); }}
+                      onPress={() => {
+                        if (method.razorpay === 'card') return openCards();
+                        haptics.selection();
+                        setDraftMethod(method.id);
+                        setDraftCardId(null);
+                      }}
                       activeOpacity={0.8}
                       style={[styles.row, { gap: s(12), paddingVertical: s(12), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: rule }]}
                     >
@@ -746,7 +808,7 @@ export default function CheckoutScreen() {
                   );
                 })}
                 <Text style={[headingFace, { color: muted, fontSize: fs(11), lineHeight: fs(11) * 1.5, marginTop: s(4) }]}>
-                  You pay on Razorpay’s secure screen. eco never sees or stores your card details.
+                  You pay on Razorpay’s secure screen. eco never stores your card number or CVV.
                 </Text>
               </View>
             ) : step === 'review' ? (
@@ -846,8 +908,9 @@ export default function CheckoutScreen() {
             </View>
           )}
         </View>
+        )}
 
-        {showNewAddress ? (
+        {step === 'card' ? null : showNewAddress ? (
           BlackBar({ icon: 'add', label: 'ADD NOW', busy: isSavingAddress, a11y: 'Add this address', onPress: handleAddNow })
         ) : step === 'payment' ? (
           BlackBar({
@@ -888,37 +951,7 @@ export default function CheckoutScreen() {
       </KeyboardAvoidingView>
       )}
 
-      {/* The kit's PAYMENT SUCCESS card. Eco has no purchase rating, so the kit's smileys are left out. */}
-      <Modal visible={!!success} transparent animationType="fade" statusBarTranslucent onRequestClose={() => router.replace('/orders')}>
-        <View style={[styles.flex, { backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: gutter }]}>
-          <View style={{ width: '100%', maxWidth: 360, backgroundColor: tokens.editorial.page, paddingHorizontal: s(16), paddingTop: s(28), paddingBottom: s(16), alignItems: 'center' }}>
-            <Touchable accessibilityRole="button" accessibilityLabel="Close" onPress={() => router.replace('/orders')} style={{ position: 'absolute', top: s(6), right: s(6), padding: s(8) }}>
-              <Ionicons name="close" size={20} color={ink} />
-            </Touchable>
-            <Text accessibilityRole="header" style={[headingFace, { color: ink, fontSize: fs(18), letterSpacing: fs(18) * 0.25, textAlign: 'center' }]}>PAYMENT SUCCESS</Text>
-            <View style={{ marginTop: s(22), marginBottom: s(18) }}>
-              <Ionicons name="checkmark-circle-outline" size={s(52)} color={tokens.editorial.accent} />
-              <Ionicons name="sparkles-outline" size={s(18)} color={tokens.editorial.accent} style={{ position: 'absolute', top: -s(8), right: -s(12) }} />
-            </View>
-            <Text style={[headingFace, { color: ink, fontSize: fs(16), textAlign: 'center' }]}>Your payment was successful</Text>
-            {success?.orderNumber ? (
-              <Text style={[headingFace, { color: body, fontSize: fs(12), marginTop: s(4) }]}>Order {success.orderNumber}</Text>
-            ) : null}
-            {success?.paymentId ? (
-              <Text selectable style={[headingFace, { color: muted, fontSize: fs(12), marginTop: s(2) }]}>Payment ID {success.paymentId}</Text>
-            ) : null}
-            <DiamondRule color={muted} style={{ marginTop: s(16), marginBottom: s(22) }} />
-            <View style={[styles.row, { gap: s(8), alignSelf: 'stretch' }]}>
-              <Touchable accessibilityRole="button" onPress={() => router.replace('/orders')} style={[styles.flex, { backgroundColor: tokens.editorial.button, minHeight: 44, alignItems: 'center', justifyContent: 'center' }]}>
-                <Text style={[headingFace, { color: tokens.editorial.onButton, fontSize: fs(13), letterSpacing: 1 }]}>VIEW ORDER</Text>
-              </Touchable>
-              <Touchable accessibilityRole="button" onPress={() => router.replace('/')} style={[styles.flex, { borderWidth: StyleSheet.hairlineWidth, borderColor: rule, minHeight: 44, alignItems: 'center', justifyContent: 'center' }]}>
-                <Text style={[headingFace, { color: ink, fontSize: fs(13), letterSpacing: 1 }]}>BACK TO HOME</Text>
-              </Touchable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      <PaymentSuccess order={success} onViewOrders={() => leaveSuccess('/orders')} onHome={() => leaveSuccess('/')} />
     </View>
   );
 

@@ -17,6 +17,8 @@ describe("payment route boundaries", () => {
         razorpaySignature: "0".repeat(64),
       },
     ],
+    ["/api/payments/saved-cards/verification", {}],
+    ["/api/payments/saved-cards/verification/confirm", {}],
   ])("requires authentication for POST %s", async (path, body) => {
     const response = await request(app).post(path).send(body);
 

@@ -39,6 +39,18 @@ export function orderPayment(order: OrderDetail) {
   };
 }
 
+/**
+ * The tax percentage the order was charged, worked back from its own figures (tax is charged
+ * on the goods after discount). Null when there was none or the figures don't give a clean rate.
+ */
+export function orderTaxRate(order: OrderDetail): number | null {
+  const goods = Number(order.subtotal) - Number(order.discount);
+  const tax = Number(order.tax);
+  if (!(goods > 0) || !(tax > 0)) return null;
+  const rate = Math.round((tax / goods) * 1000) / 10;
+  return Math.abs((goods * rate) / 100 - tax) <= 0.011 ? rate : null;
+}
+
 export function displayOrderStatus(value: string) {
   return value.charAt(0).toUpperCase() + value.slice(1).toLowerCase();
 }

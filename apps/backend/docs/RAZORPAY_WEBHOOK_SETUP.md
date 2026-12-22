@@ -35,5 +35,6 @@ Before rotating the webhook secret, account for provider retries signed with the
 ## Current operational limits
 
 - Webhook processing is synchronous in the API request. Transient processing failures return `5xx` so Razorpay can redeliver.
-- There is no scheduled reconciliation, automated refund execution, or operator action/audit UI.
+- Saving a card is a Rs 1 payment (order note `purpose: card_verification`) with no local order. It is refunded when the app confirms it, and by the `payment.captured` webhook if the app never does, so keep that event subscribed.
+- Apart from that Rs 1, there is no scheduled reconciliation, automated refund execution, or operator action/audit UI.
 - Do not enable live payment credentials until those gaps and staging race/failure tests are closed.

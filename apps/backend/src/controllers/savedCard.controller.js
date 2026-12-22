@@ -16,4 +16,20 @@ const deleteSavedCard = asyncHandler(async (req, res) => {
   res.json({ success: true, message: "Saved card removed" });
 });
 
-module.exports = { getCustomer, listSavedCards, deleteSavedCard };
+const startVerification = asyncHandler(async (req, res) => {
+  const data = await savedCardService.startCardVerification(req.user.id);
+  res.status(201).json({ success: true, data });
+});
+
+const confirmVerification = asyncHandler(async (req, res) => {
+  const data = await savedCardService.confirmCardVerification(req.user.id, req.body);
+  res.json({ success: true, data });
+});
+
+module.exports = {
+  getCustomer,
+  listSavedCards,
+  deleteSavedCard,
+  startVerification,
+  confirmVerification,
+};

@@ -16,7 +16,12 @@ jest.mock("../src/services/payment.service", () => ({
   finalizeCapturedPayment: jest.fn(),
 }));
 
+jest.mock("../src/services/savedCard.service", () => ({
+  refundVerificationFromWebhook: jest.fn(),
+}));
+
 const prisma = require("../src/lib/prisma");
+const savedCardService = require("../src/services/savedCard.service");
 const env = require("../src/config/env");
 const paymentService = require("../src/services/payment.service");
 const {
@@ -84,6 +89,29 @@ describe("Razorpay webhook service", () => {
       ),
     ).toBe(false);
     expect(verifyWebhookSignature(rawBody, signature, undefined)).toBe(false);
+  });
+
+  test.each([
+    [true, "PROCESSED"],
+    [false, "IGNORED"],
+  ])("with no local payment, a card verification refund of %s marks the event %s", async (refunded, status) => {
+    prisma.payment.findUnique.mockResolvedValue(null);
+    savedCardService.refundVerificationFromWebhook.mockResolvedValue(refunded);
+    const event = capturedEvent();
+
+    await expect(
+      handleRazorpayWebhook({ ...event, eventId: "evt_card" }),
+    ).resolves.toEqual({ duplicate: false, status });
+    expect(paymentService.finalizeCapturedPayment).not.toHaveBeenCalled();
+  });
+
+  test("a failed card verification refund stays retryable", async () => {
+    prisma.payment.findUnique.mockResolvedValue(null);
+    savedCardService.refundVerificationFromWebhook.mockRejectedValue(new Error("gateway down"));
+
+    await expect(
+      handleRazorpayWebhook({ ...capturedEvent(), eventId: "evt_card" }),
+    ).rejects.toMatchObject({ retryWebhook: true });
   });
 
   test("finalizes a captured payment and persists event completion", async () => {

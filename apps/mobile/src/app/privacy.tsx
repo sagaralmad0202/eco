@@ -23,7 +23,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
       'Your name, email address and password, plus your phone number, date of birth and photo if you add them.',
       'Delivery addresses, the orders you place, and the status of your payments.',
       'Your bag, wishlist and reviews, and any message you send us.',
-      'Card and UPI details are entered with Razorpay, our payment partner. eco never sees or stores them.',
+      'Card and UPI details go straight to Razorpay, our payment partner. If you save a card, Razorpay keeps it and eco shows only its name, brand, last 4 digits and expiry. eco never stores your card number or CVV.',
     ],
   },
   {

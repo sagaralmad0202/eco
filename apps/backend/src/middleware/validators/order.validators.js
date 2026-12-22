@@ -15,6 +15,10 @@ const orderIdParamSchema = z.object({
   id: z.string().uuid("Not a valid order id"),
 });
 
+const rateOrderSchema = z.object({
+  rating: z.number().int().min(1).max(3),
+});
+
 const listOrdersSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(10),
@@ -24,4 +28,5 @@ module.exports = {
   createOrderSchema,
   orderIdParamSchema,
   listOrdersSchema,
+  rateOrderSchema,
 };

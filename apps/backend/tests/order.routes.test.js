@@ -8,6 +8,7 @@ describe("order route authentication", () => {
     ["get", "/api/orders/history"],
     ["get", "/api/orders/9ec040be-c3b1-42f7-bb02-8b6dc4cb3b06"],
     ["post", "/api/orders/9ec040be-c3b1-42f7-bb02-8b6dc4cb3b06/cancel"],
+    ["put", "/api/orders/9ec040be-c3b1-42f7-bb02-8b6dc4cb3b06/rating"],
   ])("rejects unauthenticated %s %s", async (method, path) => {
     const response = await request(app)[method](path);
 
