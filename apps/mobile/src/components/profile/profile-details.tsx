@@ -127,11 +127,9 @@ export function ProfileDetails({ user }: { user: User }) {
           onChangeText={edit('phone')} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber"
         />
       </View>
-      {changed || busy ? (
-        <View style={{ marginTop: s(20) }}>
-          <KitButton label="Save changes" busy={busy} onPress={() => void save()} />
-        </View>
-      ) : null}
+      <View style={{ marginTop: s(32) }}>
+        <KitButton label="Save" busy={busy} disabled={!changed} onPress={() => void save()} />
+      </View>
     </View>
   );
 }

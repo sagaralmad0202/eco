@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Toast } from '@ant-design/react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { Pressable, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
@@ -13,6 +13,7 @@ import { Reveal, staggerDelay } from '@/components/ui/motion';
 import { Bone, Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
+import { useBackTo } from '@/hooks/use-back-to';
 import { checkoutApi, type OrderHistoryItem } from '@/services/checkout-api';
 import { borderWidth, haptics, layout, spacing, spring, useAppTheme } from '@/theme';
 
@@ -32,6 +33,12 @@ function filterOf(status: string): Exclude<Filter, 'all'> {
   if (value === 'CANCELLED') return 'cancelled';
   return 'active';
 }
+
+/** The lists that open from the Orders menu; `all` is the whole history. */
+const SHOWN: Record<string, { title: string; empty: string; includes: (status: string) => boolean }> = {
+  open: { title: 'Open items', empty: 'Nothing open right now', includes: (status) => ['PENDING', 'CONFIRMED', 'PACKED', 'SHIPPED'].includes(status) },
+  shipped: { title: 'Shipments', empty: 'Nothing on its way right now', includes: (status) => status === 'SHIPPED' },
+};
 
 const MONTH = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
@@ -61,9 +68,16 @@ function groupByMonth(orders: OrderHistoryItem[]): MonthSection[] {
  */
 export default function OrdersScreen() {
   const router = useRouter();
+  const { show } = useLocalSearchParams<{ show?: string }>();
+  const goBack = useBackTo(show ? '/order-menu' : '/profile');
   const { colors, isDark } = useAppTheme();
   const { s, fs } = useEditorialLayout();
-  const [orders, setOrders] = useState<OrderHistoryItem[]>([]);
+  const shown = show ? SHOWN[show] : undefined;
+  const [allOrders, setOrders] = useState<OrderHistoryItem[]>([]);
+  const orders = useMemo(
+    () => (shown ? allOrders.filter((order) => shown.includes(order.status?.toUpperCase())) : allOrders),
+    [allOrders, shown],
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -101,21 +115,21 @@ export default function OrdersScreen() {
 
   // Offer only tabs that have orders, and only when there's more than one kind to tell apart.
   const tabs = FILTERS.filter((option) => option.value === 'all' || counts[option.value] > 0);
-  const showTabs = tabs.length > 2;
-  const activeFilter = filter !== 'all' && counts[filter] > 0 ? filter : 'all';
+  const showTabs = !shown && tabs.length > 2;
+  const activeFilter = !shown && filter !== 'all' && counts[filter] > 0 ? filter : 'all';
 
   const sections = useMemo(
     () => groupByMonth(activeFilter === 'all' ? orders : orders.filter((order) => filterOf(order.status) === activeFilter)),
     [orders, activeFilter],
   );
 
-  const firstLoad = isLoading && orders.length === 0 && !error;
+  const firstLoad = isLoading && allOrders.length === 0 && !error;
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.editorial.page }]}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <KitHeader backLabel="Back to account" onBack={() => router.navigate('/profile')} />
-      <SectionTitle style={{ marginTop: s(14), marginBottom: s(8) }}>Orders</SectionTitle>
+      <KitHeader backLabel={show ? 'Back to orders' : 'Back to my account'} onBack={goBack} />
+      <SectionTitle style={{ marginTop: s(14), marginBottom: s(8) }}>{shown?.title ?? 'Orders'}</SectionTitle>
 
       {firstLoad ? (
         <OrdersSkeleton />
@@ -130,8 +144,8 @@ export default function OrdersScreen() {
       ) : orders.length === 0 ? (
         <MessageState
           icon="bag-handle-outline"
-          title="No orders yet"
-          body="When you place an order, you’ll find it here with its delivery status."
+          title={shown?.empty ?? 'No orders yet'}
+          body={shown ? 'Your earlier orders are in Order History.' : 'When you place an order, you’ll find it here with its delivery status.'}
           action="Start shopping"
           onAction={() => router.navigate('/shop')}
         />
@@ -171,7 +185,7 @@ export default function OrdersScreen() {
                 <OrderRow
                   kit
                   order={item}
-                  onPress={() => router.push({ pathname: '/orders/[orderId]', params: { orderId: item.id } })}
+                  onPress={() => router.push({ pathname: '/orders/[orderId]', params: { orderId: item.id, ...(show ? { show } : {}) } })}
                   style={styles.row}
                 />
               </Reveal>

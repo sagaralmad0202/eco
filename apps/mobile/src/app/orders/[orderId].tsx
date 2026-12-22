@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Toast } from '@ant-design/react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useBackTo } from '@/hooks/use-back-to';
 
 import { Diamond, headingFace, SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
 import { KitHeader } from '@/components/orders/kit-header';
@@ -162,6 +163,9 @@ export default function OrderDetailScreen() {
 }
 
 function OrderDetailContent({ orderId }: { orderId?: string }) {
+  /** The list it was opened from, so back returns to that list. */
+  const { show } = useLocalSearchParams<{ show?: string }>();
+  const goBack = useBackTo({ pathname: '/orders', params: show ? { show } : {} });
   const router = useRouter();
   const { colors, isDark } = useAppTheme();
   const { width, s, fs, gutter } = useEditorialLayout();
@@ -190,11 +194,6 @@ function OrderDetailContent({ orderId }: { orderId?: string }) {
     );
     return () => { active = false; };
   }, [orderId, attempt]);
-
-  function goBack() {
-    if (router.canGoBack()) router.back();
-    else router.replace('/orders');
-  }
 
   /** Makes the PDF and saves it: straight to Downloads on Android, the system save sheet on iOS. */
   async function downloadInvoice() {

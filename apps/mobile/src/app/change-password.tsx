@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { Keyboard, View } from 'react-native';
 import { Toast } from '@ant-design/react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 
 import { KitButton, KitField } from '@/components/auth/kit-auth';
 import { KitFormScreen } from '@/components/auth/kit-form-screen';
@@ -9,6 +9,7 @@ import { headingFace, SectionTitle, useEditorialLayout } from '@/components/home
 import { Text, type TextInput } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
 import { useAuth } from '@/context/auth-context';
+import { useBackTo } from '@/hooks/use-back-to';
 import { authApi } from '@/services/auth-api';
 import { haptics, useAppTheme } from '@/theme';
 import { newPasswordError } from '@/utils/password-rules';
@@ -39,7 +40,7 @@ export default function ChangePasswordScreen() {
     ),
   );
 
-  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/profile'));
+  const goBack = useBackTo(useLocalSearchParams<{ from?: string }>().from === '/settings' ? '/settings' : '/profile');
 
   const submit = async () => {
     if (submitting.current) return;

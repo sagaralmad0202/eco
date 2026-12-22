@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Switch, View } from 'react-native';
 import { Toast } from '@ant-design/react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 
 import { KitButton } from '@/components/auth/kit-auth';
 import { KitFormScreen } from '@/components/auth/kit-form-screen';
@@ -9,6 +9,7 @@ import { headingFace, SectionTitle, useEditorialLayout } from '@/components/home
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/context/auth-context';
 import { privacyApi } from '@/services/privacy-api';
+import { useBackTo } from '@/hooks/use-back-to';
 import { haptics, useAppTheme } from '@/theme';
 
 /** Email notification, from the kit (Figma 973:15808). */
@@ -59,7 +60,7 @@ export default function EmailNotificationsScreen() {
     }
   };
 
-  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/profile'));
+  const goBack = useBackTo(useLocalSearchParams<{ from?: string }>().from === '/settings' ? '/settings' : '/profile');
 
   return (
     <KitFormScreen backLabel="Back to account" onBack={goBack} bottomInset={false}>

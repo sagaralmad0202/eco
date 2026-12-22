@@ -92,7 +92,7 @@ export default function AppTabs() {
   const { cartCount } = useCart();
   // Orders, order details, addresses and email notifications live under Account, so the Profile tab stays lit there.
   const pathname = usePathname();
-  const inAccountSection = pathname === '/orders' || pathname.startsWith('/orders/') || pathname === '/email-notifications' || pathname === '/addresses';
+  const inAccountSection = pathname === '/orders' || pathname.startsWith('/orders/') || ['/order-menu', '/settings', '/profile-details', '/email-notifications', '/addresses'].includes(pathname);
   const reduceMotion = useReducedMotion();
 
   // Bottom inset for Android 3-button navigation or the iOS home indicator.
@@ -196,6 +196,9 @@ export default function AppTabs() {
       <Tabs.Screen name="delete-account" options={hiddenWithoutBar} />
       <Tabs.Screen name="forgot-password" options={hiddenWithoutBar} />
       <Tabs.Screen name="change-password" options={hiddenWithoutBar} />
+      <Tabs.Screen name="settings" options={hidden} />
+      <Tabs.Screen name="profile-details" options={hidden} />
+      <Tabs.Screen name="order-menu" options={hidden} />
       <Tabs.Screen name="addresses" options={hidden} />
       <Tabs.Screen name="email-notifications" options={hidden} />
       <Tabs.Screen name="orders" options={hidden} />

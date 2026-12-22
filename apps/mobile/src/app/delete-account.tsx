@@ -63,7 +63,7 @@ export default function DeleteAccountScreen() {
     Boolean(settings) && confirmText.trim() === 'DELETE' && (!needsPassword || password.length > 0) && !deleting;
 
   // Only Account links here.
-  const goBack = useBackTo('/profile');
+  const goBack = useBackTo('/settings');
 
   async function downloadFirst() {
     if (exporting) return;

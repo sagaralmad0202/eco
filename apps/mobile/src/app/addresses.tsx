@@ -10,6 +10,7 @@ import { headingFace, SectionTitle, useEditorialLayout } from '@/components/home
 import { Text, type TextInput } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
 import { useAuth } from '@/context/auth-context';
+import { useBackTo } from '@/hooks/use-back-to';
 import { checkoutApi, type ShippingAddress } from '@/services/checkout-api';
 import { haptics, useAppTheme } from '@/theme';
 
@@ -47,6 +48,7 @@ function formErrors(form: Form): FormErrors {
 /** Shipping address, from the kit (Figma 973:18143): saved addresses, each with a pencil, then a row to add one. */
 export default function AddressesScreen() {
   const router = useRouter();
+  const leave = useBackTo('/profile');
   const { colors } = useAppTheme();
   const { s, fs } = useEditorialLayout();
   const { user, isAuthenticated, isLoading } = useAuth();
@@ -108,8 +110,7 @@ export default function AddressesScreen() {
   const goBack = () => {
     if (working.current) return;
     if (editing) setEditing(null);
-    else if (router.canGoBack()) router.back();
-    else router.replace('/profile');
+    else leave();
   };
 
   /** Runs one change, then shows the list as the server now has it. */

@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { BackHandler } from 'react-native';
 
 /**
@@ -10,7 +10,12 @@ import { BackHandler } from 'react-native';
 export function useBackTo(target: Href) {
   const router = useRouter();
 
-  const goBack = useCallback(() => router.navigate(target), [router, target]);
+  const latest = useRef(target);
+  useEffect(() => {
+    latest.current = target;
+  });
+
+  const goBack = useCallback(() => router.navigate(latest.current), [router]);
 
   useFocusEffect(
     useCallback(() => {

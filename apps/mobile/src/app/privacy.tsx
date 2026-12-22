@@ -65,7 +65,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
 ];
 
 /** Screens that link here. Anything else (a deep link, a typo) goes back to Account. */
-const RETURN_TO = ['/signup', '/login', '/profile'] as const;
+const RETURN_TO = ['/signup', '/login', '/profile', '/settings'] as const;
 type ReturnTo = (typeof RETURN_TO)[number];
 
 export default function PrivacyNoticeScreen() {
