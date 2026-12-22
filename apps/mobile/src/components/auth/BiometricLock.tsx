@@ -7,7 +7,7 @@ import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AuthIntro, KitButton, KitOr } from '@/components/auth/kit-auth';
-import { EcoLogo, headingFace, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { EcoLogo, headingFace, useEditorialLayout, useKitHeaderBar } from '@/components/home/editorial/primitives';
 import { Text } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
 import { useAuth } from '@/context/auth-context';
@@ -42,6 +42,7 @@ function LockScreen() {
   const { height } = useWindowDimensions();
   // All three ways in stay in view: on a short screen the space above and around the picture gives way.
   const topGap = s(height < s(640) ? 40 : 97);
+  const bar = useKitHeaderBar();
   const pictureHeight = Math.min(s(262), Math.max(110, height - insets.top - insets.bottom - topGap - s(378)));
   const { sheet, body, price } = colors.editorial;
   const { biometric, unlockWithBiometrics, leaveLock } = useAuth();
@@ -131,8 +132,8 @@ function LockScreen() {
       accessibilityViewIsModal
     >
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <View accessible accessibilityLabel="eco" style={{ backgroundColor: sheet, paddingTop: insets.top }}>
-        <View style={[styles.center, { height: s(60) }]}>
+      <View accessible accessibilityLabel="eco" style={{ backgroundColor: sheet, paddingTop: bar.top }}>
+        <View style={[styles.center, { height: bar.height }]}>
           <EcoLogo />
         </View>
       </View>

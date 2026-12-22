@@ -6,7 +6,7 @@ import { Touchable } from '@/components/ui/touchable';
 import { useAppTheme } from '@/theme';
 
 import { KitIcon } from './kit-icon';
-import { EcoLogo, headingFace, useEditorialLayout } from './primitives';
+import { EcoLogo, headingFace, useEditorialLayout, useKitHeaderBar } from './primitives';
 
 type EditorialHeaderProps = {
   cartCount: number;
@@ -25,10 +25,10 @@ type EditorialHeaderProps = {
 const TOUCH = 48;
 
 /**
- * Kit header (Figma "Header", 375 × 60, fill #E7EAEF): menu at x 16, the logo centred
+ * Kit header (Figma "Header", fill #E7EAEF): menu at x 16, the logo centred
  * (140 × 40, here the text "eco"), search at x 288 and the bag at x 328, every icon 24 and
  * vertically centred. Positions scale with the width. The tint runs up behind the status
- * bar, notch or Dynamic Island; the bar itself starts below the safe-area inset.
+ * bar, notch or Dynamic Island; the row itself starts right below it (useKitHeaderBar).
  */
 export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag, flat = false, white = false, back }: EditorialHeaderProps) {
   const { colors } = useAppTheme();
@@ -36,7 +36,8 @@ export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag, fl
   const { width, s } = useEditorialLayout();
   const bagLabel = cartCount > 0 ? `Open bag, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}` : 'Open bag';
   const icon = s(24);
-  const height = s(60);
+  const { top, height } = useKitHeaderBar();
+  const iconTop = (height - TOUCH) / 2;
   const ink = colors.editorial.logo;
   const fill = flat ? colors.editorial.night : white ? colors.editorial.sheet : colors.editorial.header;
   // Icon centres on the frame: menu 16 + 12, search 288 + 12, bag 328 + 12.
@@ -47,7 +48,7 @@ export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag, fl
     <View
       style={[
         styles.outer,
-        { backgroundColor: fill, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right },
+        { backgroundColor: fill, paddingTop: top, paddingLeft: insets.left, paddingRight: insets.right },
       ]}
     >
       <View style={{ width, height, alignSelf: 'center' }}>
@@ -60,7 +61,7 @@ export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag, fl
           accessibilityLabel="Open menu"
           activeOpacity={0.6}
           onPress={onOpenMenu}
-          style={[styles.icon, { left: leftOf(28), top: s(34.75) - TOUCH / 2 }]}
+          style={[styles.icon, { left: leftOf(28), top: iconTop }]}
         >
           <KitIcon name="menu" size={icon} color={ink} />
         </Touchable>
@@ -70,7 +71,7 @@ export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag, fl
             accessibilityLabel={back.label}
             activeOpacity={0.6}
             onPress={back.onPress}
-            style={[styles.back, { left: Math.max(leftOf(28) + TOUCH, s(70) - 20), top: s(34.75) - TOUCH / 2 }]}
+            style={[styles.back, { left: Math.max(leftOf(28) + TOUCH, s(70) - 20), top: iconTop }]}
           >
             <KitIcon name="arrow-left" size={s(20)} color={ink} />
           </Touchable>
@@ -81,7 +82,7 @@ export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag, fl
           accessibilityLabel="Search products"
           activeOpacity={0.6}
           onPress={onSearch}
-          style={[styles.icon, { right: rightOf(75), top: s(36) - TOUCH / 2 }]}
+          style={[styles.icon, { right: rightOf(75), top: iconTop }]}
         >
           <KitIcon name="search" size={icon} color={ink} />
         </Touchable>
@@ -91,7 +92,7 @@ export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag, fl
           accessibilityLabel={bagLabel}
           activeOpacity={0.6}
           onPress={onOpenBag}
-          style={[styles.icon, { right: rightOf(35), top: s(36) - TOUCH / 2 }]}
+          style={[styles.icon, { right: rightOf(35), top: iconTop }]}
         >
           <KitIcon name="bag" size={icon} color={ink} />
           {cartCount > 0 ? (

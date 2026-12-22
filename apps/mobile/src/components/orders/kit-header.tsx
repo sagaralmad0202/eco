@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { KitIcon } from '@/components/home/editorial/kit-icon';
-import { EcoLogo, headingFace, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { EcoLogo, headingFace, useEditorialLayout, useKitHeaderBar } from '@/components/home/editorial/primitives';
 import { Text } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
 import { useCart } from '@/context/cart-context';
@@ -16,11 +16,12 @@ export function KitHeader({ backLabel, onBack }: { backLabel: string; onBack: ()
   const { colors } = useAppTheme();
   const { cartCount } = useCart();
   const { s } = useEditorialLayout();
+  const { top, height } = useKitHeaderBar();
   const { header, logo, accent } = colors.editorial;
 
   return (
-    <View style={{ backgroundColor: header, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
-      <View style={[styles.bar, { height: s(60) }]}>
+    <View style={{ backgroundColor: header, paddingTop: top, paddingLeft: insets.left, paddingRight: insets.right }}>
+      <View style={[styles.bar, { height }]}>
         <Touchable accessibilityRole="button" accessibilityLabel={backLabel} activeOpacity={0.6} onPress={onBack} style={[styles.icon, { left: s(28) - 24 }]}>
           <KitIcon name="arrow-left" size={s(24)} color={logo} />
         </Touchable>

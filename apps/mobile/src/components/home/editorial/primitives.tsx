@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { PixelRatio, StyleSheet, useWindowDimensions, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { PixelRatio, Platform, StyleSheet, useWindowDimensions, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/ui/text';
 import { useAppTheme } from '@/theme';
@@ -82,6 +83,17 @@ export function useEditorialLayout(): EditorialLayout {
 /** Height of the kit's full-width black bars: 56, a little less on narrow phones, never more. */
 export function kitBarHeight(s: EditorialLayout['s']) {
   return Math.min(56, Math.max(48, s(56)));
+}
+
+/**
+ * The kit header's row, right under the status bar: just tall enough for its 24pt icons and
+ * the logo (the frame's 60 left an empty band above them). iPhones with a Dynamic Island
+ * reserve about 11 below the island, so the row starts 8 into that.
+ */
+export function useKitHeaderBar() {
+  const { top } = useSafeAreaInsets();
+  const { s } = useEditorialLayout();
+  return { top: Platform.OS === 'ios' && top >= 59 ? top - 8 : top, height: Math.max(44, s(24) + 20) };
 }
 
 /** A 45°-turned square: the kit's bullet, tab marker and carousel dot. */
