@@ -14,6 +14,10 @@ import { useAppTheme } from '@/theme';
 // includeFontPadding: Android adds padding above and below custom-font text; off, it centres as on iOS.
 export const serifItalic: TextStyle = { fontFamily: 'BodoniModa_400Regular_Italic', includeFontPadding: false };
 
+/** The banners' headlines (bold italic) and the oversized month number behind them. */
+export const headlineFace: TextStyle = { fontFamily: 'BodoniModa_700Bold_Italic', includeFontPadding: false };
+export const numeralFace: TextStyle = { fontFamily: 'BodoniModa_800ExtraBold_Italic', includeFontPadding: false };
+
 /** The kit's sans (Tenor Sans, one weight): headings, tabs, buttons, product names, prices, body copy. */
 export const headingFace: TextStyle = { fontFamily: 'TenorSans_400Regular', includeFontPadding: false };
 
@@ -97,7 +101,7 @@ export function Diamond({
           transform: [{ rotate: '45deg' }],
           backgroundColor: filled ? color : 'transparent',
           borderColor: color,
-          borderWidth: filled ? 0 : StyleSheet.hairlineWidth * 2,
+          borderWidth: filled ? 0 : Math.max(StyleSheet.hairlineWidth, PixelRatio.roundToNearestPixel(0.5)),
         },
         style,
       ]}
@@ -110,18 +114,18 @@ export function DiamondRule({ color, style }: { color: string; style?: StyleProp
   return (
     <View accessible={false} style={[styles.rule, style]}>
       <View style={[styles.ruleLine, { backgroundColor: color }]} />
-      <Diamond size={6} color={color} filled={false} style={styles.ruleDiamond} />
+      <Diamond size={6.54} color={color} filled={false} style={styles.ruleDiamond} />
       <View style={[styles.ruleLine, { backgroundColor: color }]} />
     </View>
   );
 }
 
 /** Page dots for carousels: the current page filled, the rest outlined. */
-export function DiamondDots({ count, active, color }: { count: number; active: number; color: string }) {
+export function DiamondDots({ count, active, color, gap = 7.44, style, activeColor = color }: { count: number; active: number; color: string; activeColor?: string; gap?: number; style?: StyleProp<ViewStyle> }) {
   if (count < 2) return null;
   return (
     <View
-      style={styles.dots}
+      style={[styles.dots, { gap }, style]}
       accessible
       accessibilityRole="adjustable"
       accessibilityLabel={`Page ${active + 1} of ${count}`}
@@ -133,31 +137,36 @@ export function DiamondDots({ count, active, color }: { count: number; active: n
   );
 }
 
-/** Centred, widely tracked uppercase title with the diamond rule below ("NEW ARRIVAL"). */
-export function SectionTitle({ children, style }: { children: string; style?: StyleProp<ViewStyle> }) {
+/**
+ * Centred, widely tracked uppercase title ("Title", 18/40, tracking 4) with the diamond rule
+ * below. `ruleTop` is the rule's distance from the top of the title; null leaves the rule out.
+ */
+export function SectionTitle({ children, style, ruleTop = 40.5, ruleColor }: { children: string; style?: StyleProp<ViewStyle>; ruleTop?: number | null; ruleColor?: string }) {
   const { colors } = useAppTheme();
-  const { fs } = useEditorialLayout();
-  const size = fs(18);
+  const { width, s, fs, gutter } = useEditorialLayout();
+  // A long title ("Add shipping address") just fits the kit's frame; narrower phones draw it a little smaller.
+  const size = Math.max(14, Math.min(fs(18), (width - gutter * 2) / (children.length * 0.95)));
   return (
     <View style={[styles.titleBlock, style]}>
       <Text
         accessibilityRole="header"
         maxFontSizeMultiplier={1.3}
-        style={[styles.title, { color: colors.editorial.ink, fontSize: size, lineHeight: size * 2.2, letterSpacing: size * 0.22 }]}
+        style={[styles.title, { color: colors.editorial.ink, fontSize: size, lineHeight: size * (40 / 18), letterSpacing: size * (4 / 18) }]}
       >
         {children.toUpperCase()}
       </Text>
-      <DiamondRule color={colors.editorial.muted} />
+      {ruleTop === null ? null : <DiamondRule color={ruleColor ?? colors.editorial.label} style={{ marginTop: s(ruleTop) - size * (40 / 18) }} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  rule: { width: 125, height: 10, flexDirection: 'row', alignItems: 'center', alignSelf: 'center' },
-  ruleLine: { flex: 1, height: StyleSheet.hairlineWidth * 2, opacity: 0.6 },
-  ruleDiamond: { marginHorizontal: 3 },
-  dots: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 8 },
-  titleBlock: { alignItems: 'center', gap: 2 },
+  rule: { width: 125, height: 9.25, flexDirection: 'row', alignItems: 'center', alignSelf: 'center' },
+  ruleLine: { flex: 1, height: StyleSheet.hairlineWidth },
+  // The turned square is 9.25 across its corners, which meet the lines.
+  ruleDiamond: { marginHorizontal: 1.35 },
+  dots: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  titleBlock: { alignItems: 'center' },
   // Kit "Title": 18/40, tracking 4.
-  title: { ...headingFace, textAlign: 'center', paddingHorizontal: 16 },
+  title: { ...headingFace, textAlign: 'center' },
 });

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
-import { AuthIntro, AuthTabs, KitButton, KitCheckbox, KitField, KitLink, KitOr, KitPrivacyNote } from '@/components/auth/kit-auth';
+import { AuthIntro, AuthTabs, KitButton, KitCheckbox, KitField, KitLink, KitOr } from '@/components/auth/kit-auth';
 import { KitFormScreen } from '@/components/auth/kit-form-screen';
 import { headingFace, useEditorialLayout } from '@/components/home/editorial/primitives';
 import { Text, type TextInput } from '@/components/ui/text';
@@ -132,14 +132,15 @@ export default function SignUpScreen() {
   return (
     <KitFormScreen backLabel="Go back" onBack={goBack}>
       <AuthTabs active="signup" onChange={goToLogin} />
-      <View style={{ marginTop: s(30), marginBottom: s(18) }}>
+      <View style={{ marginTop: s(30), marginBottom: s(16) }}>
         <AuthIntro title="New to eco?">Register to speed up the checkout process and manage your orders</AuthIntro>
       </View>
 
-      <View style={{ gap: s(12) }}>
-        <View style={{ flexDirection: 'row', gap: s(16) }}>
+      <View style={{ gap: s(12.5) }}>
+        <View style={{ flexDirection: 'row', gap: s(23) }}>
           <View style={{ flex: 1 }}>
             <KitField
+              valueDrop={11}
               label="First name"
               value={firstName}
               editable={!locked}
@@ -156,6 +157,7 @@ export default function SignUpScreen() {
           <View style={{ flex: 1 }}>
             <KitField
               ref={lastNameRef}
+              valueDrop={11}
               label="Last name"
               value={lastName}
               editable={!locked}
@@ -209,31 +211,27 @@ export default function SignUpScreen() {
         />
       </View>
 
-      <View style={{ marginTop: s(14), marginBottom: s(12) }}>
+      {/* The kit's sentence, with a box to tick: consent must be given before an account is made. */}
+      <View style={{ marginTop: -s(7) }}>
         <KitCheckbox
+          large
           checked={acceptPrivacy}
           error={errors.privacy}
-          label="I agree to the Privacy Notice"
+          label="I’m 18 or older and, here or with Google, agree to the Privacy Notice"
           onChange={(value) => {
             setAcceptPrivacy(value);
             clearError('privacy');
           }}
         >
-          I agree to the <KitLink onPress={() => router.push({ pathname: '/privacy', params: { from: '/signup' } })}>Privacy Notice</KitLink>
-        </KitCheckbox>
-        <KitCheckbox checked={marketingOptIn} onChange={setMarketingOptIn} label="Send me offers by email, SMS or WhatsApp (optional)">
-          Send me offers by email, SMS or WhatsApp (optional)
+          I’m 18 or older and, here or with Google, agree to the <KitLink onPress={() => router.push({ pathname: '/privacy', params: { from: '/signup' } })}>Privacy Notice</KitLink>.
         </KitCheckbox>
       </View>
-
-      {/* One note for both sign-up buttons: signing up is how people confirm they're 18 or older. */}
-      <KitPrivacyNote from="/signup" lead="By signing up here or with Google, you confirm you are 18 or older and agree to the" />
 
       {errors.form ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[headingFace, { color: colors.status.danger.text, fontSize: fs(13), lineHeight: fs(13) * 1.5, textAlign: 'center', marginTop: s(14) }]}>{errors.form}</Text>
       ) : null}
 
-      <View style={{ gap: s(16), marginTop: s(16) }}>
+      <View style={{ gap: s(15), marginTop: s(19) }}>
         <KitButton
           label={isLoading && !googleLoading ? 'Creating account…' : 'Register now'}
           dim={!email.trim() || !password || !acceptPrivacy}
@@ -243,6 +241,9 @@ export default function SignUpScreen() {
         />
         <KitOr />
         <KitButton outline icon="google" label="Sign up with Google" busy={googleLoading} disabled={isLoading} onPress={() => void handleGoogle()} />
+        <KitCheckbox checked={marketingOptIn} onChange={setMarketingOptIn} label="Send me offers by email, SMS or WhatsApp (optional)">
+          Send me offers by email, SMS or WhatsApp (optional)
+        </KitCheckbox>
       </View>
     </KitFormScreen>
   );

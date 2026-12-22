@@ -1,11 +1,13 @@
 import { useCallback, useRef, useState } from 'react';
 import { Keyboard, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Toast } from '@ant-design/react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 
 import { KitButton, KitField } from '@/components/auth/kit-auth';
-import { KitFormScreen } from '@/components/auth/kit-form-screen';
-import { headingFace, SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { KitFormScreen, KitPageTitle } from '@/components/auth/kit-form-screen';
+import { KitBlackBar } from '@/components/home/editorial/kit-bag';
+import { headingFace, useEditorialLayout } from '@/components/home/editorial/primitives';
 import { Text, type TextInput } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
 import { useAuth } from '@/context/auth-context';
@@ -20,6 +22,7 @@ const EMPTY: Record<Field, string> = { current: '', next: '', confirm: '' };
 /** Password, from the kit (Figma 973:15787): a signed-in shopper changes theirs. */
 export default function ChangePasswordScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
   const { s, fs } = useEditorialLayout();
   const { user, isAuthenticated, isLoading } = useAuth();
@@ -100,16 +103,21 @@ export default function ChangePasswordScreen() {
   );
 
   return (
-    <KitFormScreen backLabel="Back to account" onBack={goBack}>
-      <SectionTitle>Password</SectionTitle>
+    <KitFormScreen
+      backLabel="Back to account"
+      onBack={goBack}
+      bottomInset={false}
+      bar={isAuthenticated ? <KitBlackBar label="Save" a11y="Save the new password" busy={busy} bottomInset={insets.bottom} onPress={() => void submit()} /> : null}
+    >
+      <KitPageTitle>Password</KitPageTitle>
       {isAuthenticated ? (
         <>
-          <View style={{ gap: s(14), marginTop: s(20), marginBottom: s(28) }}>
+          <View style={{ gap: s(16), marginTop: s(34.7), marginBottom: s(18) }}>
             {field('current', 'Enter Current Password', 'next')}
             {field('next', 'Enter New Password', 'confirm')}
-            {field('confirm', 'Confirm New Password')}
+            {/* The rule under the new password takes the gap, so the last field stays put. */}
+            <View style={{ marginTop: -s(16) }}>{field('confirm', 'Confirm New Password')}</View>
           </View>
-          <KitButton label="Change password" busy={busy} dim={!form.current || !form.next || !form.confirm} onPress={() => void submit()} />
           {/* Also the way in for people who joined with Google and never chose a password. */}
           <Touchable
             accessibilityLabel="Email me a link to set a new password"

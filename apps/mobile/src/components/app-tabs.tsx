@@ -186,6 +186,14 @@ export default function AppTabs() {
       <Tabs.Screen name="products/[slug]" options={hidden} />
       <Tabs.Screen name="products/index" options={hidden} />
       <Tabs.Screen name="collection" options={hidden} />
+      <Tabs.Screen name="lookbook" options={hidden} />
+      <Tabs.Screen name="our-story" options={hidden} />
+      <Tabs.Screen name="contact" options={hidden} />
+      <Tabs.Screen name="contact-message" options={hidden} />
+      <Tabs.Screen name="blog" options={hidden} />
+      <Tabs.Screen name="blog/[slug]" options={hidden} />
+      <Tabs.Screen name="search" options={hiddenWithoutBar} />
+      <Tabs.Screen name="+not-found" options={hidden} />
       <Tabs.Screen name="explore" options={hidden} />
       <Tabs.Screen name="design-system" options={hiddenWithoutBar} />
       <Tabs.Screen name="login" options={hiddenWithoutBar} />

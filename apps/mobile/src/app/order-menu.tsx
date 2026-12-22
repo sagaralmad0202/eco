@@ -1,8 +1,8 @@
 import type { Href } from 'expo-router';
 import { View } from 'react-native';
 
-import { KitFormScreen } from '@/components/auth/kit-form-screen';
-import { SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { KitFormScreen, KitPageTitle } from '@/components/auth/kit-form-screen';
+import { useEditorialLayout } from '@/components/home/editorial/primitives';
 import { SettingList } from '@/components/profile/setting-list';
 import { useAuth } from '@/context/auth-context';
 import { useBackTo } from '@/hooks/use-back-to';
@@ -16,8 +16,8 @@ export default function OrderMenuScreen() {
     isAuthenticated || isLoading ? { pathname: '/orders', params: { show } } : '/login';
   return (
     <KitFormScreen backLabel="Back to my account" onBack={goBack} bottomInset={false}>
-      <SectionTitle>Orders</SectionTitle>
-      <View style={{ marginTop: s(12) }}>
+      <KitPageTitle>Orders</KitPageTitle>
+      <View style={{ marginTop: s(6.7) }}>
         <SettingList
           rows={[
             { title: 'Order History', route: to('all') },

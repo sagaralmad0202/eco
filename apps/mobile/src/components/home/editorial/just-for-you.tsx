@@ -40,7 +40,7 @@ export function JustForYou({
   };
 
   return (
-    <View style={{ paddingTop: s(24), paddingBottom: s(16) }}>
+    <View style={{ paddingTop: s(23), paddingBottom: s(22.5) }}>
       <SectionTitle>Just for You</SectionTitle>
       {loading && products.length === 0 ? (
         <Skeleton label="Loading picks for you" style={{ paddingHorizontal: gutter, marginTop: s(20) }}>
@@ -63,12 +63,12 @@ export function JustForYou({
             disableIntervalMomentum
             onScroll={onScroll}
             scrollEventThrottle={32}
-            contentContainerStyle={{ paddingHorizontal: gutter, gap, paddingTop: s(20) }}
+            contentContainerStyle={{ paddingHorizontal: gutter, gap, paddingTop: s(22.6) }}
             renderItem={({ item }) => (
-              <EditorialProductCard product={item} width={cardWidth} imageRatio={IMAGE_RATIO} nameSize={16} onOpen={onOpenProduct} />
+              <EditorialProductCard product={item} width={cardWidth} imageRatio={IMAGE_RATIO} nameSize={16} variant="home" onOpen={onOpenProduct} />
             )}
           />
-          <DiamondDots count={Math.min(products.length, 8)} active={Math.min(page, 7)} color={colors.editorial.muted} />
+          <DiamondDots count={Math.min(products.length, 8)} active={Math.min(page, 7)} color={colors.editorial.muted} gap={s(13.1) - 5.66} style={{ marginTop: s(15.6) }} />
         </>
       )}
     </View>

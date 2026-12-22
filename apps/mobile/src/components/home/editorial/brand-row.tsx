@@ -19,9 +19,9 @@ export function BrandRow({ brands, onOpenBrand }: { brands: string[]; onOpenBran
   const cellWidth = (width - gutter * 2) / perRow;
 
   return (
-    <View style={{ paddingVertical: s(12), gap: s(20) }} accessibilityLabel="Our brands">
-      <DiamondRule color={colors.editorial.muted} />
-      <View style={[styles.grid, { paddingHorizontal: gutter, rowGap: s(16) }]}>
+    <View style={{ paddingTop: s(11), paddingBottom: s(12.2) }} accessibilityLabel="Our brands">
+      <DiamondRule color={colors.editorial.label} />
+      <View style={[styles.grid, { paddingHorizontal: gutter, marginTop: s(23.7), marginBottom: s(30.5) }]}>
         {brands.slice(0, 6).map((brand, index) => (
           <Touchable
             key={brand}
@@ -29,7 +29,7 @@ export function BrandRow({ brands, onOpenBrand }: { brands: string[]; onOpenBran
             accessibilityLabel={`Shop ${brand}`}
             activeOpacity={0.6}
             onPress={() => onOpenBrand(brand)}
-            style={[styles.cell, { width: cellWidth }]}
+            style={[styles.cell, { width: cellWidth, minHeight: s(42) }]}
           >
             <Text
               numberOfLines={1}
@@ -50,13 +50,13 @@ export function BrandRow({ brands, onOpenBrand }: { brands: string[]; onOpenBran
           </Touchable>
         ))}
       </View>
-      <DiamondRule color={colors.editorial.muted} />
+      <DiamondRule color={colors.editorial.label} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
-  cell: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  cell: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   sans: { ...headingFace },
 });

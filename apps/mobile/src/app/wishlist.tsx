@@ -8,6 +8,7 @@ import { ActionSheet, Toast } from '@ant-design/react-native';
 import { EditorialHeader } from '@/components/home/editorial/editorial-header';
 import { EditorialMenu } from '@/components/home/editorial/editorial-menu';
 import { EditorialProductCard } from '@/components/home/editorial/editorial-product-card';
+import { KitIcon } from '@/components/home/editorial/kit-icon';
 import { KitHeart } from '@/components/home/editorial/kit-heart';
 import { headingFace, SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
 import { Reveal } from '@/components/ui/motion';
@@ -19,6 +20,7 @@ import { productsApi, type CardProduct, type CategoryNode } from '@/services/pro
 import { wishlistApi } from '@/services/wishlist-api';
 import { duration, useAppTheme } from '@/theme';
 import { formatInr } from '@/utils/currency';
+import { useOpenSearch } from '@/hooks/use-open-search';
 
 /** A saved style: what the card draws, plus the price to sort by. */
 type SavedItem = {
@@ -65,8 +67,8 @@ function toSavedItem(entry: ApiEntry): SavedItem | null {
   };
 }
 
-/** Photo height ÷ width in the kit's grid (165 × 200). */
-const IMAGE_RATIO = 200 / 165;
+/** Photo height ÷ width in the kit's grid (165 × 220). */
+const IMAGE_RATIO = 220 / 165;
 
 const SORT_OPTIONS = ['Recently saved', 'Price: low to high', 'Price: high to low'];
 
@@ -78,6 +80,7 @@ const SORT_OPTIONS = ['Recently saved', 'Price: low to high', 'Price: high to lo
  */
 export default function WishlistScreen() {
   const router = useRouter();
+  const openSearch = useOpenSearch();
   const { colors, isDark } = useAppTheme();
   const { width, s, fs, gutter } = useEditorialLayout();
   const { user, isAuthenticated, isLoading: authLoading, logout } = useAuth();
@@ -89,7 +92,7 @@ export default function WishlistScreen() {
   const [departments, setDepartments] = useState<CategoryNode[]>([]);
 
   const columns = width >= 600 ? 3 : 2;
-  const gap = s(13);
+  const gap = s(12);
   const cardWidth = Math.floor((width - gutter * 2 - gap * (columns - 1)) / columns);
 
   // Reload whenever the tab comes into view, so hearts set elsewhere show up.
@@ -172,19 +175,32 @@ export default function WishlistScreen() {
 
   // 16 on the frame; a little smaller on narrow phones so the sentence keeps to one line.
   const messageFont = Math.min(fs(16), Math.floor(((width - gutter * 2) / 20.8) * 2) / 2);
-  const message = [headingFace, styles.message, { color: colors.editorial.ink, fontSize: messageFont, lineHeight: Math.round(messageFont * 1.6) }];
+  const message = [headingFace, styles.message, { color: colors.editorial.ink, fontSize: messageFont, lineHeight: messageFont * 1.5 }];
 
   return (
-    <View style={[styles.flex, { backgroundColor: colors.editorial.page }]}>
+    <View style={[styles.flex, { backgroundColor: colors.editorial.sheet }]}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <EditorialHeader cartCount={cartCount} onOpenMenu={openMenu} onSearch={() => router.push('/shop')} onOpenBag={openBag} />
+      <EditorialHeader white cartCount={cartCount} onOpenMenu={openMenu} onSearch={openSearch} onOpenBag={openBag} />
 
       <ScrollView
         style={styles.flex}
-        contentContainerStyle={[styles.content, { width, paddingTop: s(24), paddingBottom: s(32) }]}
+        contentContainerStyle={[styles.content, { width, paddingTop: s(29.5), paddingBottom: s(32) }]}
         showsVerticalScrollIndicator={false}
       >
-        <SectionTitle>My favorites</SectionTitle>
+        <View>
+          <SectionTitle ruleTop={32.6}>My favorites</SectionTitle>
+          {savedItems.length > 1 && hasItems ? (
+            <Touchable
+              accessibilityRole="button"
+              accessibilityLabel={`Sort ${savedItems.length} saved items, ${SORT_OPTIONS[sortIndex]}`}
+              onPress={showSort}
+              activeOpacity={0.7}
+              style={[styles.sort, { right: gutter - 12, top: s(20) - 22 }]}
+            >
+              <Ionicons name="swap-vertical-outline" size={20} color={sortIndex ? colors.editorial.accent : colors.editorial.body} />
+            </Touchable>
+          ) : null}
+        </View>
 
         {loading ? (
           <ActivityIndicator style={{ marginTop: s(96) }} color={colors.editorial.muted} accessibilityLabel="Loading your favorites" />
@@ -194,26 +210,8 @@ export default function WishlistScreen() {
             <Text maxFontSizeMultiplier={1.5} style={message}>Check your connection and open this tab again</Text>
           </View>
         ) : hasItems ? (
-          <View style={{ paddingHorizontal: gutter, marginTop: s(12) }}>
-            <View style={styles.toolbar}>
-              <Text maxFontSizeMultiplier={1.4} style={[headingFace, { color: colors.editorial.body, fontSize: fs(13), letterSpacing: fs(13) * 0.12 }]}>
-                {savedItems.length} {savedItems.length === 1 ? 'ITEM' : 'ITEMS'}
-              </Text>
-              <Touchable
-                accessibilityRole="button"
-                accessibilityLabel={`Sort saved items, ${SORT_OPTIONS[sortIndex]}`}
-                onPress={showSort}
-                activeOpacity={0.7}
-                style={styles.sort}
-              >
-                <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[headingFace, styles.shrink, { color: colors.editorial.body, fontSize: fs(14) }]}>
-                  {sortIndex === 0 ? 'Sort' : SORT_OPTIONS[sortIndex]}
-                </Text>
-                <Ionicons name="chevron-down-outline" size={16} color={colors.editorial.accent} />
-              </Touchable>
-            </View>
-
-            <View style={[styles.grid, { columnGap: gap, rowGap: s(20), marginTop: s(8) }]}>
+          <View style={{ paddingHorizontal: gutter, marginTop: s(21.7) }}>
+            <View style={[styles.grid, { columnGap: gap, rowGap: s(19) }]}>
               {savedItems.map(({ card, brand, available }, index) => (
                 <Reveal key={card.id} delay={index * 50} exitLeft layout>
                   <View style={{ width: cardWidth }}>
@@ -224,12 +222,12 @@ export default function WishlistScreen() {
                       nameSize={12}
                       retired={!available}
                       flagOnTop
-                      left
-                      brand={brand}
+                      variant="related"
+                      brand={brand ?? 'Eco'}
                       onOpen={(product) => router.push(`/product/${product.slug}` as any)}
                     />
-                    <View style={[styles.heart, { top: Math.round(cardWidth * IMAGE_RATIO) - 48 }]}>
-                      <KitHeart saved={!leaving[card.id]} name={card.name} onPress={() => { if (!leaving[card.id]) toggleLike(card.id); }} size={18} />
+                    <View style={[styles.heart, { top: Math.round(cardWidth * IMAGE_RATIO) - 38 }]}>
+                      <KitHeart saved={!leaving[card.id]} name={card.name} onPress={() => { if (!leaving[card.id]) toggleLike(card.id); }} size={16} />
                     </View>
                   </View>
                 </Reveal>
@@ -240,13 +238,13 @@ export default function WishlistScreen() {
           <View
             accessible
             accessibilityLabel="You have no favorites yet. Tap the heart to save your favorites in one place."
-            style={{ marginTop: s(118), paddingHorizontal: gutter }}
+            style={{ marginTop: s(145.5), paddingHorizontal: s(8) }}
           >
             <Text maxFontSizeMultiplier={1.5} style={message}>You have no favorites…yet</Text>
             {/* Word by word, so with large text the sentence wraps around the heart like prose. */}
-            <View style={[styles.sentence, { columnGap: messageFont * 0.32 }]}>
+            <View style={[styles.sentence, { columnGap: messageFont * 0.28, marginTop: s(1) }]}>
               <Text maxFontSizeMultiplier={1.5} style={message}>Tap</Text>
-              <Ionicons name="heart-outline" size={Math.round(messageFont * 1.5)} color={colors.editorial.ink} />
+              <KitIcon name="heart" size={messageFont * 1.5} color={colors.editorial.ink} />
               {'to save your favorites in one place'.split(' ').map((word) => (
                 <Text key={word} maxFontSizeMultiplier={1.5} style={message}>{word}</Text>
               ))}
@@ -267,7 +265,7 @@ export default function WishlistScreen() {
             numberOfLines={1}
             adjustsFontSizeToFit
             maxFontSizeMultiplier={1.3}
-            style={[headingFace, { color: colors.editorial.onButton, fontSize: fs(16), letterSpacing: fs(16) * 0.06 }]}
+            style={[headingFace, { color: colors.editorial.onButton, fontSize: fs(16), lineHeight: fs(26), letterSpacing: 0.16 }]}
           >
             {bar.label}
           </Text>
@@ -288,13 +286,11 @@ export default function WishlistScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  shrink: { flexShrink: 1 },
   content: { flexGrow: 1, alignSelf: 'center' },
   message: { textAlign: 'center' },
   sentence: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center' },
-  toolbar: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  sort: { minHeight: 44, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  sort: { position: 'absolute', width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  heart: { position: 'absolute', right: 0 },
+  heart: { position: 'absolute', right: -7 },
   bar: { alignItems: 'center', justifyContent: 'center' },
 });

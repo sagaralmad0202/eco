@@ -22,9 +22,10 @@ type EditorialProductCardProps = {
   retired?: boolean;
   /** Puts the "Sold out" strip at the top of the photo, clear of a heart in the bottom corner. */
   flagOnTop?: boolean;
-  /** My favorites' layout: the brand over the name, set to the left. */
+  /** The line above the name in the 'related' card. */
   brand?: string;
-  left?: boolean;
+  /** The kit's exact spacing for Home (centred) and for the 165 × 285 card used in Shop and "You may also like". */
+  variant?: 'home' | 'related';
 };
 
 /**
@@ -32,17 +33,30 @@ type EditorialProductCardProps = {
  * Prices are the catalogue's (INR, formatted by the products API), with the MRP struck through
  * when the style is genuinely reduced.
  */
-export function EditorialProductCard({ product, width, imageRatio, nameSize, onOpen, retired = false, flagOnTop = false, brand, left = false }: EditorialProductCardProps) {
+export function EditorialProductCard({ product, width, imageRatio, nameSize, onOpen, retired = false, flagOnTop = false, brand, variant }: EditorialProductCardProps) {
   const { colors } = useAppTheme();
-  const { fs } = useEditorialLayout();
+  const { s, fs } = useEditorialLayout();
   const [failed, setFailed] = useState(false);
   const imageHeight = Math.round(width * imageRatio);
   const nameFont = fs(nameSize);
-  const priceFont = fs(nameSize + 3);
+  const priceFont = fs(variant && nameSize === 16 ? 16 : nameSize + 3);
   const flag = retired ? 'No longer available' : product.inStock ? null : 'Sold out';
   const label = [brand, product.name, product.price, product.oldPrice ? `was ${product.oldPrice}` : null, retired ? 'no longer available' : product.inStock ? null : 'out of stock']
     .filter(Boolean)
     .join(', ');
+
+  const price = (
+    <View style={styles.priceRow}>
+      <Text maxFontSizeMultiplier={1.5} style={[styles.price, { color: colors.editorial.price, fontSize: priceFont, lineHeight: variant ? priceFont * (24 / (nameSize === 16 ? 16 : 15)) : Math.round(priceFont * 1.55) }]}>
+        {product.price}
+      </Text>
+      {product.oldPrice ? (
+        <Text maxFontSizeMultiplier={1.5} style={[styles.oldPrice, { color: colors.editorial.muted, fontSize: Math.min(nameFont, fs(13)) }]}>
+          {product.oldPrice}
+        </Text>
+      ) : null}
+    </View>
+  );
 
   return (
     <Touchable
@@ -74,28 +88,35 @@ export function EditorialProductCard({ product, width, imageRatio, nameSize, onO
           </View>
         ) : null}
       </View>
-      <View style={[styles.meta, left && styles.metaLeft]}>
-        {brand ? (
-          <Text numberOfLines={1} maxFontSizeMultiplier={1.5} style={[styles.name, { color: colors.editorial.ink, fontSize: nameFont, lineHeight: Math.round(nameFont * 1.45) }]}>{brand}</Text>
-        ) : null}
-        <Text
-          numberOfLines={2}
-          maxFontSizeMultiplier={1.5}
-          style={[styles.name, left && styles.textLeft, { color: colors.editorial.body, fontSize: nameFont, lineHeight: Math.round(nameFont * 1.45) }]}
-        >
-          {product.name}
-        </Text>
-        <View style={styles.priceRow}>
-          <Text maxFontSizeMultiplier={1.5} style={[styles.price, { color: colors.editorial.price, fontSize: priceFont, lineHeight: Math.round(priceFont * 1.55) }]}>
-            {product.price}
-          </Text>
-          {product.oldPrice ? (
-            <Text maxFontSizeMultiplier={1.5} style={[styles.oldPrice, { color: colors.editorial.muted, fontSize: nameFont }]}>
-              {product.oldPrice}
-            </Text>
-          ) : null}
+      {variant === 'home' ? (
+        // Names sit centred in two lines' height, so prices line up across a row.
+        <View style={{ alignItems: 'center', paddingTop: s(nameSize === 16 ? 4 : 2) }}>
+          <View style={{ minHeight: nameFont * 3, justifyContent: 'center' }}>
+            <Text numberOfLines={2} maxFontSizeMultiplier={1.5} style={[styles.name, { color: colors.editorial.body, fontSize: nameFont, lineHeight: nameFont * 1.5 }]}>{product.name}</Text>
+          </View>
+          {price}
         </View>
-      </View>
+      ) : variant === 'related' ? (
+        <View style={{ alignItems: 'flex-start', paddingTop: s(8), paddingLeft: s(4) }}>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[headingFace, { color: colors.editorial.ink, fontSize: nameFont, lineHeight: nameFont * 1.25 }]}>{brand}</Text>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[headingFace, { color: colors.editorial.label, fontSize: nameFont, lineHeight: nameFont * (14 / 12), marginBottom: s(4) }]}>{product.name}</Text>
+          {price}
+        </View>
+      ) : (
+        <View style={styles.meta}>
+          {brand ? (
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.5} style={[styles.name, { color: colors.editorial.ink, fontSize: nameFont, lineHeight: Math.round(nameFont * 1.45) }]}>{brand}</Text>
+          ) : null}
+          <Text
+            numberOfLines={2}
+            maxFontSizeMultiplier={1.5}
+            style={[styles.name, { color: colors.editorial.body, fontSize: nameFont, lineHeight: Math.round(nameFont * 1.45) }]}
+          >
+            {product.name}
+          </Text>
+          {price}
+        </View>
+      )}
     </Touchable>
   );
 }
@@ -107,10 +128,11 @@ const styles = StyleSheet.create({
   bottom: { bottom: 0 },
   soldOutText: { ...headingFace, fontSize: 12, letterSpacing: 1 },
   meta: { alignItems: 'center', paddingHorizontal: 6, paddingTop: 6 },
-  metaLeft: { alignItems: 'flex-start', paddingHorizontal: 3 },
   name: { ...headingFace, textAlign: 'center' },
-  textLeft: { textAlign: 'left' },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, flexWrap: 'wrap', justifyContent: 'center' },
   price: { ...headingFace },
   oldPrice: { ...headingFace, textDecorationLine: 'line-through' },
 });
+
+/** The line above a product's name: its brand, or its type while everything is eco's own. */
+export const cardBrand = (product: CardProduct) => (product.brand && product.brand !== 'Eco' ? product.brand : product.subtitle || 'Eco');

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 
@@ -29,7 +30,8 @@ export type FooterLink = { label: string; onPress: () => void };
  * show, as in the design, and link out once their URLs are set. The strip also carries the design credit the kit's CC BY 4.0 licence asks for:
  * keep it whenever this screen uses the kit's design.
  */
-export function EditorialFooter({ links }: { links: FooterLink[] }) {
+export function EditorialFooter({ links = [] }: { links?: FooterLink[] }) {
+  const router = useRouter();
   const { colors } = useAppTheme();
   const { s, fs, gutter } = useEditorialLayout();
   const bodyFont = fs(16);
@@ -46,11 +48,11 @@ export function EditorialFooter({ links }: { links: FooterLink[] }) {
       <View style={{ paddingHorizontal: gutter, paddingTop: s(11), paddingBottom: s(13), alignItems: 'center' }}>
         <SocialIcons />
 
-        <DiamondRule color={colors.editorial.rule} style={{ marginTop: s(13) }} />
+        <DiamondRule color={colors.editorial.label} style={{ marginTop: s(12.8) }} />
 
         {contact.length > 0 ? (
           <>
-            <View style={{ marginTop: s(20), alignItems: 'center' }}>
+            <View style={{ marginTop: s(18.7), alignItems: 'center' }}>
               {contact.map((line) => (
                 <Touchable
                   key={line.text}
@@ -66,13 +68,18 @@ export function EditorialFooter({ links }: { links: FooterLink[] }) {
                 </Touchable>
               ))}
             </View>
-            <DiamondRule color={colors.editorial.rule} style={{ marginTop: s(21) }} />
+            <DiamondRule color={colors.editorial.label} style={{ marginTop: s(19.8) }} />
           </>
         ) : null}
 
-        {/* Three links, centres ~103 apart. */}
-        <View style={[styles.row, styles.links, { marginTop: s(22) }]}>
-          {links.map((link) => (
+        {/* Three links to a row, centres ~103 apart: the kit's own, then the page's. */}
+        <View style={[styles.row, styles.links, { width: s(330), marginTop: s(22) }]}>
+          {[
+            { label: 'About', onPress: () => router.push('/our-story') },
+            { label: 'Contact', onPress: () => router.push('/contact') },
+            { label: 'Blog', onPress: () => router.push('/blog') },
+            ...links,
+          ].map((link) => (
             <Touchable
               key={link.label}
               accessibilityRole="link"
@@ -90,8 +97,8 @@ export function EditorialFooter({ links }: { links: FooterLink[] }) {
       </View>
 
       {/* Copyright strip, 46 tall on the frame; it grows to hold the design credit. */}
-      <View style={{ backgroundColor: colors.editorial.footerStrip, paddingHorizontal: gutter, paddingVertical: s(14), gap: s(6) }}>
-        <Text maxFontSizeMultiplier={1.6} style={[styles.center, { color: colors.editorial.label, fontSize: fs(12), lineHeight: fs(12) * 1.5, letterSpacing: 0.6 }]}>
+      <View style={{ backgroundColor: colors.editorial.footerStrip, paddingHorizontal: gutter, paddingTop: s(11), paddingBottom: s(14), gap: s(6) }}>
+        <Text maxFontSizeMultiplier={1.6} style={[styles.center, { color: colors.editorial.label, fontSize: fs(12), lineHeight: fs(12) * 1.585 }]}>
           Copyright© eco All Rights Reserved.
         </Text>
         {/* Design credit (CC BY 4.0 attribution): title, author, source, licence, and that it was changed. */}
@@ -119,11 +126,12 @@ export function EditorialFooter({ links }: { links: FooterLink[] }) {
  * The kit's social row: Twitter (X), Instagram, YouTube in #333, centres 69 apart. Each links
  * out once its URL is set in src/constants/brand.ts. Used by the footer and the menu.
  */
-export function SocialIcons() {
+export function SocialIcons({ pitch = 69, color }: { pitch?: number; color?: string }) {
   const { colors } = useAppTheme();
   const { s } = useEditorialLayout();
+  const ink = color ?? colors.editorial.body;
   return (
-    <View style={[styles.row, { gap: s(21) }]}>
+    <View style={[styles.row, { gap: Math.max(0, s(pitch) - 48) }]}>
       {FOOTER_SOCIALS.map((link) => (
         <Touchable
           key={link.id}
@@ -136,9 +144,9 @@ export function SocialIcons() {
           style={styles.icon}
         >
           {link.id === 'instagram' ? (
-            <InstagramFilled size={Math.max(20, s(20))} color={colors.editorial.body} />
+            <InstagramFilled size={s(19.2)} color={ink} />
           ) : (
-            <Ionicons name={SOCIAL_ICONS[link.id]} size={Math.max(22, s(24))} color={colors.editorial.body} />
+            <Ionicons name={SOCIAL_ICONS[link.id]} size={s(24)} color={ink} />
           )}
         </Touchable>
       ))}

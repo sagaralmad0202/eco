@@ -14,11 +14,13 @@ import { haptics, useAppTheme } from '@/theme';
 export function AuthTabs({ active, onChange }: { active: 'login' | 'signup'; onChange: () => void }) {
   const { colors } = useAppTheme();
   const { s, fs } = useEditorialLayout();
-  const { ink, muted, rule, accent } = colors.editorial;
+  const { body, muted, accent } = colors.editorial;
   return (
-    <View accessibilityRole="tablist" style={styles.row}>
+    <View accessibilityRole="tablist" style={[styles.row, { height: s(43), marginLeft: active === 'login' ? s(3) : 0, marginRight: active === 'login' ? 0 : s(3) }]}>
       {([['login', 'SIGN IN'], ['signup', 'REGISTER']] as const).map(([key, label]) => {
         const selected = key === active;
+        // The kit gives the open tab 163 of the width and sets each label a little off its line's middle.
+        const nudge = key === 'login' ? (selected ? -4 : -8) : selected ? 2.5 : 6.5;
         return (
           <Touchable
             key={key}
@@ -29,11 +31,12 @@ export function AuthTabs({ active, onChange }: { active: 'login' | 'signup'; onC
             activeOpacity={0.6}
             haptic="selection"
             onPress={selected ? undefined : onChange}
-            style={[styles.tab, { minHeight: Math.max(48, s(48)) }]}
+            hitSlop={{ top: 8 }}
+            style={[styles.tab, { flex: selected ? 163 : 177 }]}
           >
-            <Text maxFontSizeMultiplier={1.3} style={[headingFace, { color: selected ? ink : muted, fontSize: fs(14), letterSpacing: fs(14) * 0.14 }]}>{label}</Text>
-            <View style={[styles.tabLine, { height: selected ? 1.5 : StyleSheet.hairlineWidth, backgroundColor: selected ? accent : rule }]} />
-            {selected ? <Diamond size={6} color={accent} style={styles.tabDiamond} /> : null}
+            <Text maxFontSizeMultiplier={1.3} style={[headingFace, { color: body, opacity: selected ? 1 : 0.5, fontSize: fs(14), lineHeight: fs(34), letterSpacing: s(3), transform: [{ translateX: s(nudge) }] }]}>{label}</Text>
+            <View style={[styles.tabLine, { top: s(38.5), opacity: selected ? 1 : 0.2, backgroundColor: selected ? accent : muted }]} />
+            {selected ? <Diamond size={6} color={accent} style={[styles.tabDiamond, { top: s(39) - 3, transform: [{ translateX: -s(2.5) }, { rotate: '45deg' }] }]} /> : null}
           </Touchable>
         );
       })}
@@ -46,9 +49,9 @@ export function AuthIntro({ title, children }: { title: string; children: string
   const { colors } = useAppTheme();
   const { s, fs } = useEditorialLayout();
   return (
-    <View style={{ alignItems: 'center', gap: s(8) }}>
-      <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={[headingFace, styles.centerText, { color: colors.editorial.ink, fontSize: fs(16), letterSpacing: fs(16) * 0.14 }]}>{title.toUpperCase()}</Text>
-      <Text style={[headingFace, styles.centerText, { color: colors.editorial.body, fontSize: fs(14), lineHeight: fs(14) * 1.55, maxWidth: s(300) }]}>{children}</Text>
+    <View style={{ alignItems: 'center', gap: s(1) }}>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={[headingFace, styles.centerText, { color: colors.editorial.ink, fontSize: fs(14), lineHeight: fs(20), letterSpacing: s(2) }]}>{title.toUpperCase()}</Text>
+      <Text style={[headingFace, styles.centerText, { color: colors.editorial.label, fontSize: fs(16), lineHeight: fs(24), minHeight: s(68), maxWidth: s(292) }]}>{children}</Text>
     </View>
   );
 }
@@ -60,27 +63,29 @@ type KitFieldProps = TextInputProps & {
   password?: boolean;
   /** What is expected, shown under the line until there is an error. */
   hint?: string;
-  /** Shows the name in small type above the value, for a form that is already filled in. */
-  labelAbove?: boolean;
+  /** How far under the field's middle a typed value sits; the kit sets names lower than the rest. */
+  valueDrop?: number;
   ref?: Ref<TextInput>;
 };
 
 /** The kit's field: its name as the placeholder, over one line. */
-export function KitField({ label, error, password, hint, labelAbove, ref, style, onFocus, onBlur, ...props }: KitFieldProps) {
+export function KitField({ label, error, password, hint, valueDrop = 8, ref, style, onFocus, onBlur, ...props }: KitFieldProps) {
   const { colors } = useAppTheme();
   const { s, fs } = useEditorialLayout();
-  const { ink, muted, rule } = colors.editorial;
+  const { body, muted, placeholder, fieldLine } = colors.editorial;
   const danger = colors.status.danger.text;
   const [visible, setVisible] = useState(false);
   const [focused, setFocused] = useState(false);
   const note = error ?? hint;
+  // Once something is typed, the placeholder's name moves above it in small type, as in the kit's filled form.
+  const named = Boolean(props.value);
   return (
     <View style={styles.field}>
-      {labelAbove ? <Text accessible={false} style={[headingFace, { color: muted, fontSize: fs(12) }]}>{label}</Text> : null}
-      <View style={[styles.row, { alignItems: 'center', borderBottomWidth: 1, borderBottomColor: error ? danger : focused ? ink : rule }]}>
+      <View style={[styles.row, { alignItems: 'center', borderBottomWidth: 1, borderBottomColor: error ? danger : focused ? muted : fieldLine }]}>
+        {named ? <Text accessible={false} maxFontSizeMultiplier={1} style={[headingFace, styles.name, { color: placeholder, top: s(5), fontSize: fs(12), lineHeight: fs(18) }]}>{label}</Text> : null}
         <TextInput
-          placeholder={labelAbove ? undefined : label}
-          placeholderTextColor={muted}
+          placeholder={label}
+          placeholderTextColor={placeholder}
           maxFontSizeMultiplier={1.5}
           {...props}
           ref={ref}
@@ -88,7 +93,7 @@ export function KitField({ label, error, password, hint, labelAbove, ref, style,
           secureTextEntry={password ? !visible : props.secureTextEntry}
           onFocus={(event) => { setFocused(true); onFocus?.(event); }}
           onBlur={(event) => { setFocused(false); onBlur?.(event); }}
-          style={[headingFace, styles.input, { color: ink, fontSize: Math.max(15, fs(15)), minHeight: labelAbove ? 44 : Math.max(48, s(50)) }, style]}
+          style={[headingFace, styles.input, { color: body, fontSize: named ? Math.max(16, fs(16)) : Math.max(15, fs(15)), minHeight: Math.max(47, s(49)), paddingTop: named ? s(valueDrop * 2) : 0 }, style]}
         />
         {password ? (
           <Touchable
@@ -123,10 +128,10 @@ type KitButtonProps = {
 
 /** The kit's full-width bar: black, or outlined. */
 export function KitButton({ label, onPress, accessibilityLabel, busy, disabled, dim, outline, icon }: KitButtonProps) {
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const { s, fs } = useEditorialLayout();
-  const { button, onButton, ink, muted } = colors.editorial;
-  const color = outline ? ink : onButton;
+  const { button, onButton, ink, rule } = colors.editorial;
+  const color = outline ? ink : isDark ? onButton : '#F8F0E7';
   const off = Boolean(disabled || busy);
   return (
     <Touchable
@@ -136,29 +141,31 @@ export function KitButton({ label, onPress, accessibilityLabel, busy, disabled, 
       onPress={onPress}
       style={[
         styles.button,
-        { minHeight: Math.max(48, s(50)), gap: s(12), paddingHorizontal: s(16), opacity: disabled && !busy ? 0.5 : 1 },
-        outline ? { borderWidth: 1, borderColor: muted } : { backgroundColor: dim ? muted : button },
+        { minHeight: Math.max(48, s(48)), gap: s(icon === 'google' ? 16 : 10), paddingHorizontal: s(16), opacity: (disabled || dim) && !busy ? 0.5 : 1 },
+        outline ? { borderWidth: 1, borderColor: rule } : { backgroundColor: button },
       ]}
     >
       {busy ? (
         <ActivityIndicator size="small" color={color} />
       ) : icon === 'google' ? (
-        <Image source={require('@/assets/images/google-g.png')} style={styles.google} accessible={false} />
+        <Image source={require('@/assets/images/google-g.png')} style={{ width: s(24), height: s(24) }} accessible={false} />
       ) : icon ? (
         <MaterialCommunityIcons name={icon} size={20} color={color} />
       ) : null}
-      <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3} style={[headingFace, { color, fontSize: fs(14), letterSpacing: fs(14) * 0.12, flexShrink: 1 }]}>{label.toUpperCase()}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3} style={[headingFace, { color, fontSize: fs(16), lineHeight: fs(24), flexShrink: 1 }]}>{label.toUpperCase()}</Text>
     </Touchable>
   );
 }
 
-export function KitCheckbox({ checked, onChange, children, label, error }: {
+export function KitCheckbox({ checked, onChange, children, label, error, large = false }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   children: ReactNode;
   /** What a screen reader says. */
   label: string;
   error?: string;
+  /** The kit's 14/24 sentence, for the terms on Register. */
+  large?: boolean;
 }) {
   const { colors } = useAppTheme();
   const { s, fs } = useEditorialLayout();
@@ -177,10 +184,10 @@ export function KitCheckbox({ checked, onChange, children, label, error }: {
         onPress={() => onChange(!checked)}
         style={[styles.row, styles.check, { gap: s(10) }]}
       >
-        <View style={[styles.box, { borderColor: error ? danger : checked ? ink : muted, backgroundColor: checked ? ink : 'transparent' }]}>
+        <View style={[styles.box, { marginTop: large ? 3 : 1, borderColor: error ? danger : checked ? ink : muted, backgroundColor: checked ? ink : 'transparent' }]}>
           {checked ? <Ionicons name="checkmark" size={13} color={page} /> : null}
         </View>
-        <Text style={[headingFace, styles.flex, { color: body, fontSize: fs(13), lineHeight: fs(13) * 1.5 }]}>{children}</Text>
+        <Text style={[headingFace, styles.flex, large ? { color: ink, fontSize: fs(14), lineHeight: fs(24) } : { color: body, fontSize: fs(13), lineHeight: fs(13) * 1.5 }]}>{children}</Text>
       </Touchable>
       {error ? <Text accessibilityLiveRegion="polite" style={[headingFace, { color: danger, fontSize: fs(12) }]}>{error}</Text> : null}
     </View>
@@ -211,22 +218,22 @@ export function KitPrivacyNote({ lead, from }: { lead: string; from: '/login' | 
 
 export function KitOr() {
   const { colors } = useAppTheme();
-  const { fs } = useEditorialLayout();
-  return <Text style={[headingFace, styles.centerText, { color: colors.editorial.body, fontSize: fs(14), letterSpacing: 1 }]}>OR</Text>;
+  const { s, fs } = useEditorialLayout();
+  return <Text style={[headingFace, styles.centerText, { color: colors.editorial.ink, fontSize: fs(14), lineHeight: fs(20), letterSpacing: s(2) }]}>OR</Text>;
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   row: { flexDirection: 'row' },
   centerText: { textAlign: 'center' },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  tabLine: { position: 'absolute', left: 0, right: 0, bottom: 3 },
-  tabDiamond: { position: 'absolute', bottom: 0.75 },
+  tab: { alignItems: 'center' },
+  tabLine: { position: 'absolute', left: 0, right: 0, height: 1 },
+  tabDiamond: { position: 'absolute' },
   field: { alignSelf: 'stretch', minWidth: 0 },
-  input: { flex: 1, minWidth: 0, paddingVertical: 0, paddingHorizontal: 0 },
+  input: { flex: 1, minWidth: 0, paddingBottom: 0, paddingHorizontal: 0 },
+  name: { position: 'absolute', left: 0 },
   eye: { width: 44, height: 44, alignItems: 'flex-end', justifyContent: 'center' },
   button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
-  google: { width: 18, height: 18 },
   check: { alignItems: 'flex-start', paddingVertical: 8 },
-  box: { width: 18, height: 18, borderWidth: 1, marginTop: 1, alignItems: 'center', justifyContent: 'center' },
+  box: { width: 18, height: 18, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
 });

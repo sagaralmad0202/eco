@@ -190,8 +190,19 @@ export type ColorTokens = {
     /** Footer background (white in the kit) and its copyright strip. */
     footer: string;
     footerStrip: string;
-    /** Inactive tabs, footer meta. */
+    /** Inactive tabs, notes, placeholders on dark rows (kit "Placeholder" #888). */
     muted: string;
+    /** The kit's plain white pages: product, cart, checkout. */
+    sheet: string;
+    /** The kit's always-dark collection pages. */
+    night: string;
+    /** Behind the brand story on Home. */
+    storyBand: string;
+    /** The chosen department tab. */
+    tabActive: string;
+    /** Form fields: the placeholder and the line under it. */
+    placeholder: string;
+    fieldLine: string;
     /** Price text. */
     price: string;
     /** Decorative accent: the active-tab diamond. Not for text. */
@@ -355,8 +366,14 @@ export const lightColors: ColorTokens = {
     label: '#555555',
     footer: '#FFFFFF',
     footerStrip: '#F9F9F9',
-    muted: '#6B6B6B',
-    price: '#A9522F',
+    muted: '#888888',
+    sheet: '#FFFFFF',
+    night: '#111111',
+    storyBand: '#F7F7F7',
+    tabActive: '#212806',
+    placeholder: '#979797',
+    fieldLine: '#D4D4D4',
+    price: '#DD8560',
     accent: '#DD8560',
     rule: '#DEDEDE',
     button: '#000000',
@@ -507,6 +524,12 @@ export const darkColors: ColorTokens = {
     footer: '#101010',
     footerStrip: '#1C1C1C',
     muted: '#A8A8A8',
+    sheet: '#141414',
+    night: '#111111',
+    storyBand: '#1C1C1C',
+    tabActive: '#F5F5F5',
+    placeholder: '#A8A8A8',
+    fieldLine: '#3A3A3A',
     price: '#E9A27F',
     accent: '#DD8560',
     rule: '#3A3A3A',

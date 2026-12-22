@@ -3,8 +3,8 @@ import { Keyboard, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 
 import { KitButton, KitField } from '@/components/auth/kit-auth';
-import { KitFormScreen } from '@/components/auth/kit-form-screen';
-import { headingFace, SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { KitFormScreen, KitPageTitle } from '@/components/auth/kit-form-screen';
+import { headingFace, useEditorialLayout } from '@/components/home/editorial/primitives';
 import { Text } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
 import { authApi } from '@/services/auth-api';
@@ -82,7 +82,7 @@ export default function ForgotPasswordScreen() {
 
   return (
     <KitFormScreen backLabel={fromAccount ? 'Back to change password' : 'Back to sign in'} onBack={goBack}>
-      <SectionTitle>{sent ? 'Check your inbox' : 'Forgot password'}</SectionTitle>
+      <KitPageTitle>{sent ? 'Check your inbox' : 'Forgot password'}</KitPageTitle>
       {sent ? (
         <>
           <View style={{ gap: s(10), marginTop: s(20), marginBottom: s(28) }}>

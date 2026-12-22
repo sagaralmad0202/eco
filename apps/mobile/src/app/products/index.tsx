@@ -16,6 +16,7 @@ import { Text } from '@/components/ui/text';
 import { ORDER_STATUS_NOTE, RETURNS_DETAIL, RETURNS_NOTE, SHIPPING_NOTE } from '@/constants/store-policy';
 import { productsApi, type CardProduct, type CategoryNode } from '@/services/products-api';
 import { font, haptics, typography, useAppTheme } from '@/theme';
+import { useOpenSearch } from '@/hooks/use-open-search';
 
 // ─── Sorting ──────────────────────────────────────────────────────────────────
 // Price and newest are sorted by the server across the whole catalogue, page by page. The API
@@ -94,6 +95,7 @@ async function loadSaleCards(): Promise<SaleCardData[]> {
  */
 export default function StoreProductsScreen() {
   const router = useRouter();
+  const openSearch = useOpenSearch();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const { colors, isDark } = useAppTheme();
@@ -208,7 +210,7 @@ export default function StoreProductsScreen() {
   // ─── Header (scrolls with the list) ─────────────────────────────────
   const header = (
     <View>
-      <StoreHeader activeTab={tab} onSelectTab={selectTab} onBack={goBack} onSearch={() => router.push('/shop')} />
+      <StoreHeader activeTab={tab} onSelectTab={selectTab} onBack={goBack} onSearch={openSearch} />
 
       {tab === 'products' ? (
         <>

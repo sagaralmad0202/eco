@@ -21,8 +21,12 @@ import { useAuth } from '@/context/auth-context';
 import { useCart } from '@/context/cart-context';
 import { AddCardScreen } from '@/components/checkout/add-card-screen';
 import { PaymentSuccess, type PaidOrder } from '@/components/checkout/payment-success';
-import { DiamondRule, EcoLogo, headingFace, MAX_CONTENT_WIDTH, useEditorialLayout } from '@/components/home/editorial/primitives';
-import { FadeImage } from '@/components/ui/fade-image';
+import { KitBagItem, KitBlackBar } from '@/components/home/editorial/kit-bag';
+import { KitIcon } from '@/components/home/editorial/kit-icon';
+import { KitLineField } from '@/components/home/editorial/kit-line-field';
+import { headingFace, MAX_CONTENT_WIDTH, SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { StoreHeader } from '@/components/home/editorial/store-header';
+import { Image } from 'expo-image';
 import { Reveal, RollingText } from '@/components/ui/motion';
 import { Bone, Skeleton } from '@/components/ui/skeleton';
 import { Touchable } from '@/components/ui/touchable';
@@ -123,7 +127,7 @@ export default function CheckoutScreen() {
   const { width, s, fs, gutter } = useEditorialLayout();
   const insets = useSafeAreaInsets();
   const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
-  const { items, cartCount, shippingFee, total, refreshCart, updateQuantity } = useCart();
+  const { items, shippingFee, total, refreshCart, updateQuantity } = useCart();
   const [updatingItemId, setUpdatingItemId] = useState<string | null>(null);
   const [addresses, setAddresses] = useState<ShippingAddress[]>([]);
   const [visibleAddressCount, setVisibleAddressCount] = useState(ADDRESS_PAGE_SIZE);
@@ -162,6 +166,11 @@ export default function CheckoutScreen() {
   // body contains addressId, so reusing one screen-wide key across addresses
   // correctly triggers the server's payload-mismatch protection.
   const orderKeysByAddressRef = useRef(new Map<string, string>());
+  /** The kit's "Add promo code" row. The server checks the code when the order is placed. */
+  const [promoCode, setPromoCode] = useState('');
+  const [promoDraft, setPromoDraft] = useState('');
+  const [promoOpen, setPromoOpen] = useState(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
   const activeRef = useRef(false);
 
   const ink = tokens.editorial.ink;
@@ -232,6 +241,9 @@ export default function CheckoutScreen() {
   /** Closes the pop-up before leaving: this screen stays mounted, so it would sit over the next page. */
   const leaveSuccess = (to: '/orders' | '/') => {
     setSuccess(null);
+    setPromoCode('');
+    setPromoDraft('');
+    setPromoOpen(false);
     setStep('bag');
     router.replace(to);
   };
@@ -345,13 +357,27 @@ export default function CheckoutScreen() {
 
       let order = activeOrder;
       if (!order) {
-        let orderKey = orderKeysByAddressRef.current.get(addressId);
+        // The code is part of the request, so it is part of the key too.
+        const attempt = promoCode ? `${addressId}|${promoCode}` : addressId;
+        let orderKey = orderKeysByAddressRef.current.get(attempt);
         if (!orderKey) {
           orderKey = idempotencyKey();
-          orderKeysByAddressRef.current.set(addressId, orderKey);
+          orderKeysByAddressRef.current.set(attempt, orderKey);
         }
-        const orderResponse = await checkoutApi.createOrder(addressId, orderKey);
-        order = orderResponse.data;
+        try {
+          order = (await checkoutApi.createOrder(addressId, orderKey, promoCode || undefined)).data;
+        } catch (error) {
+          // The code was refused, so no order exists: back to the bag step with the reason beside the field.
+          if (promoCode && /coupon/i.test(getErrorMessage(error))) {
+            orderKeysByAddressRef.current.delete(attempt);
+            setPromoError(getErrorMessage(error).replace(/coupon/i, 'Promo code'));
+            setPromoDraft(promoCode);
+            setPromoCode('');
+            setPromoOpen(true);
+            setStep('bag');
+          }
+          throw error;
+        }
         setActiveOrder(order);
       }
 
@@ -488,28 +514,29 @@ export default function CheckoutScreen() {
     }
   };
 
-  /** The kit's underlined field: placeholder as the label, a hairline under it. */
-  const input = (key: keyof AddressFields, label: string, wide = true, keyboardType: 'default' | 'phone-pad' | 'number-pad' = 'default') => (
-    <View key={key} style={[styles.field, !wide && styles.halfField]}>
-      <TextInput
-        accessibilityLabel={label}
-        value={fields[key]}
-        onChangeText={(value) => updateField(key, value)}
-        placeholder={label}
-        placeholderTextColor={muted}
-        keyboardType={keyboardType}
-        autoCapitalize={key === 'postalCode' || key === 'phone' ? 'none' : 'words'}
-        maxLength={key === 'phone' ? 10 : key === 'postalCode' ? 6 : undefined}
-        style={[headingFace, styles.textInput, { color: ink, borderBottomColor: rule, fontSize: fs(14), minHeight: Math.max(44, s(44)) }]}
-      />
+  const input = (key: keyof AddressFields, label: string, keyboardType: 'default' | 'phone-pad' | 'number-pad' = 'default') => (
+    <KitLineField
+      key={key}
+      label={label}
+      value={fields[key]}
+      onChangeText={(value) => updateField(key, value)}
+      keyboardType={keyboardType}
+      autoCapitalize={key === 'postalCode' || key === 'phone' ? 'none' : 'words'}
+      maxLength={key === 'phone' ? 10 : key === 'postalCode' ? 6 : undefined}
+    />
+  );
+  /** Two fields side by side, 155 and 165 wide with 23 between, as on the frame. */
+  const pair = (left: React.ReactNode, right: React.ReactNode) => (
+    <View style={{ flexDirection: 'row', gap: s(23) }}>
+      <View style={{ flex: 155 }}>{left}</View>
+      <View style={{ flex: 165 }}>{right}</View>
     </View>
   );
 
   // The header (and its back button) stays put; only the body waits.
   const isBooting = isAuthLoading || isLoadingAddresses;
   const shippingIsFree = Number(shippingFee || 0) === 0;
-  const stepper = Math.max(24, s(24));
-  const hairline = { height: StyleSheet.hairlineWidth, backgroundColor: rule };
+  const hairline = { height: 1, backgroundColor: ink, opacity: 0.1 };
   const chosenCard = savedCards.find((card) => card.id === savedCardId);
   const methodLabel = payMethod === 'saved' && chosenCard ? savedCardLabel(chosenCard) : PAY_METHODS.find((m) => m.id === payMethod)?.label ?? '';
   const loadSavedCards = () => {
@@ -558,88 +585,110 @@ export default function CheckoutScreen() {
     setSavedCards((current) => [card, ...current.filter((item) => item.id !== card.id)]);
     payWithSavedCard(card);
   };
-  const renderItems = () => (
-    items.map((item) => {
-                  const product = item.product;
-                  const name = product?.name || 'Product details unavailable';
-                  const brand = product?.brand?.trim();
-                  const stock = item.variant?.stock;
-                  const busy = updatingItemId === item.id;
-                  const locked = !!activeOrder || isPaying;
-                  const canDecrement = item.quantity > 1 && !busy && !locked;
-                  const canIncrement = (stock === undefined || item.quantity < stock) && !busy && !locked;
-                  return (
-                    <View key={item.id} style={[styles.row, { gap: s(12), marginBottom: s(16), alignItems: 'flex-start' }]}>
-                      <View style={[styles.photo, { width: s(100), height: s(133), backgroundColor: tokens.editorial.band }]}>
-                        {product?.image ? (
-                          <FadeImage source={{ uri: product.image }} style={StyleSheet.absoluteFill} displayWidth={s(100)} />
-                        ) : (
-                          <Ionicons name="bag-handle-outline" size={24} color={muted} />
-                        )}
-                      </View>
-                      <View style={[styles.flex, { paddingTop: s(6) }]}>
-                        {brand ? (
-                          <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[headingFace, { color: ink, fontSize: fs(14), letterSpacing: fs(14) * 0.15 }]}>{brand.toUpperCase()}</Text>
-                        ) : null}
-                        <Text numberOfLines={2} maxFontSizeMultiplier={1.5} style={[headingFace, { color: body, fontSize: fs(12), lineHeight: fs(12) * 1.5, marginTop: brand ? s(4) : 0 }]}>{name}</Text>
-                        {item.variant?.title ? (
-                          <Text numberOfLines={1} style={[headingFace, { color: muted, fontSize: fs(11), marginTop: s(2) }]}>{item.variant.title}</Text>
-                        ) : null}
-                        <View style={[styles.row, { marginTop: s(10), gap: s(4) }]}>
-                          <Touchable accessibilityRole="button" accessibilityLabel={`Decrease ${name} quantity`} disabled={!canDecrement} onPress={() => handleUpdateQty(item.id, item.quantity - 1, stock)} style={styles.stepTouch}>
-                            <View style={[styles.stepCircle, { width: stepper, height: stepper, borderRadius: stepper / 2, borderColor: rule, opacity: canDecrement ? 1 : 0.4 }]}>
-                              <Ionicons name="remove-outline" size={14} color={body} />
-                            </View>
-                          </Touchable>
-                          <View style={[styles.qty, { minWidth: s(16) }]}>
-                            {busy ? <ActivityIndicator size="small" color={ink} /> : (
-                              <Text accessibilityLabel={`Quantity ${item.quantity}`} style={[headingFace, { color: ink, fontSize: fs(14) }]}>{item.quantity}</Text>
-                            )}
-                          </View>
-                          <Touchable accessibilityRole="button" accessibilityLabel={`Increase ${name} quantity`} disabled={!canIncrement} onPress={() => handleUpdateQty(item.id, item.quantity + 1, stock)} style={styles.stepTouch}>
-                            <View style={[styles.stepCircle, { width: stepper, height: stepper, borderRadius: stepper / 2, borderColor: rule, opacity: canIncrement ? 1 : 0.4 }]}>
-                              <Ionicons name="add-outline" size={14} color={body} />
-                            </View>
-                          </Touchable>
-                        </View>
-                        <Text style={[headingFace, { color: tokens.editorial.price, fontSize: fs(15), marginTop: s(6) }]}>{formatInr(item.lineTotal || 0)}</Text>
-                      </View>
-                    </View>
-                  );
-                })
+  const renderItems = () =>
+    items.map((item, index) => {
+      const product = item.product;
+      const stock = item.variant?.stock;
+      const locked = !!activeOrder || isPaying;
+      const canIncrease = stock === undefined || item.quantity < stock;
+      return (
+        <View key={item.id} style={{ marginTop: index ? s(16.7) : 0 }}>
+          <KitBagItem
+            name={product?.name || 'Product details unavailable'}
+            brand={product?.brand?.trim()}
+            variant={item.variant?.title}
+            image={product?.image}
+            quantity={item.quantity}
+            price={formatInr(item.lineTotal || 0)}
+            busy={updatingItemId === item.id}
+            onDecrease={item.quantity > 1 && !locked ? () => handleUpdateQty(item.id, item.quantity - 1, stock) : undefined}
+            onIncrease={canIncrease && !locked ? () => handleUpdateQty(item.id, item.quantity + 1, stock) : undefined}
+          />
+        </View>
+      );
+    });
+  const applyPromo = () => {
+    const code = promoDraft.trim().toUpperCase();
+    if (!code) return setPromoError('Enter a promo code');
+    haptics.selection();
+    setPromoCode(code);
+    setPromoError(null);
+    setPromoOpen(false);
+  };
+  const promoLocked = !!activeOrder || isPaying;
+  /** The promo row: "Add promo code", then a field with APPLY, then the code with ✕. */
+  const renderPromo = () => {
+    const icon = <KitIcon name="voucher" size={s(24)} color={body} />;
+    if (promoCode) {
+      return (
+        <View style={[styles.row, { gap: s(10), minHeight: s(44), paddingLeft: s(27), paddingRight: s(21) }]}>
+          {icon}
+          <View style={styles.flex}>
+            <Text numberOfLines={1} style={[headingFace, { color: body, fontSize: fs(14) }]}>Promo code {promoCode}</Text>
+            <Text style={[headingFace, { color: muted, fontSize: fs(12), marginTop: 2 }]}>
+              {activeOrder ? 'Included in this order' : 'Any discount is taken off when you place the order'}
+            </Text>
+          </View>
+          {promoLocked ? null : (
+            <Touchable accessibilityRole="button" accessibilityLabel={`Remove promo code ${promoCode}`} onPress={() => { setPromoCode(''); setPromoDraft(''); }} style={[styles.promoTouch, { marginRight: -12 }]}>
+              <KitIcon name="close" size={s(20)} color={body} />
+            </Touchable>
+          )}
+        </View>
+      );
+    }
+    if (!promoOpen) {
+      return (
+        <Touchable accessibilityRole="button" activeOpacity={0.7} disabled={promoLocked} onPress={() => { setPromoError(null); setPromoOpen(true); }} style={[styles.row, { gap: s(10), minHeight: s(44), paddingLeft: s(27), paddingRight: s(21) }]}>
+          {icon}
+          <Text style={[headingFace, styles.flex, { color: body, fontSize: fs(14), lineHeight: fs(14) * (16 / 14) }]}>Add promo code</Text>
+        </Touchable>
+      );
+    }
+    return (
+      <View style={{ paddingLeft: s(27), paddingRight: s(9) }}>
+        <View style={[styles.row, { gap: s(10), minHeight: s(44) }]}>
+          {icon}
+          <TextInput
+            accessibilityLabel="Promo code"
+            placeholder="Promo code"
+            placeholderTextColor={muted}
+            value={promoDraft}
+            onChangeText={(value) => { setPromoDraft(value); setPromoError(null); }}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            autoFocus={!promoError}
+            maxLength={50}
+            returnKeyType="done"
+            onSubmitEditing={applyPromo}
+            style={[headingFace, styles.flex, { color: ink, fontSize: fs(14), minHeight: 44 }]}
+          />
+          <Touchable accessibilityRole="button" accessibilityLabel="Apply promo code" onPress={applyPromo} style={styles.promoTouch}>
+            <Text style={[headingFace, { color: ink, fontSize: fs(13), letterSpacing: 1.5 }]}>APPLY</Text>
+          </Touchable>
+        </View>
+        {promoError ? <Text accessibilityLiveRegion="polite" style={[headingFace, { color: tokens.status.danger.text, fontSize: fs(12), marginLeft: s(34), marginBottom: s(8) }]}>{promoError}</Text> : null}
+      </View>
+    );
+  };
+  const renderDelivery = () => (
+    <View style={[styles.row, { gap: s(10), minHeight: s(44), paddingLeft: s(27), paddingRight: s(21) }]}>
+      <KitIcon name="door" size={s(24)} color={body} />
+      <Text style={[headingFace, styles.flex, { color: body, fontSize: fs(14), lineHeight: fs(14) * (16 / 14) }]}>Delivery</Text>
+      <Text style={[headingFace, { color: tokens.editorial.label, fontSize: fs(14), lineHeight: fs(14) * (16 / 14) }]}>{shippingIsFree ? 'Free' : formatInr(shippingFee)}</Text>
+    </View>
   );
-  const smallLabel = [headingFace, { color: muted, fontSize: fs(12), letterSpacing: fs(12) * 0.2 }];
+  const pillText = [headingFace, { fontSize: fs(16), lineHeight: fs(16) * (22 / 16) }];
+  const smallLabel = [headingFace, { color: muted, fontSize: fs(14), lineHeight: fs(14) * (16 / 14), letterSpacing: 1 }];
   const selectedAddress = addresses.find((address) => address.id === selectedAddressId) ?? null;
   const editLocked = () => {
     Toast.info('This payment retry uses the delivery address saved with the pending order.', 2.5);
   };
 
   return (
-    <View style={[styles.flex, { backgroundColor: tokens.editorial.page }]}>
+    <View style={[styles.flex, { backgroundColor: tokens.editorial.sheet }]}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      {/* The kit header with back in place of the menu: ←, eco, bag. */}
-      <View style={{ backgroundColor: tokens.editorial.header, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>
-        <View style={[styles.headerBar, { height: Math.max(48, s(48)) }]}>
-          <Touchable accessibilityRole="button" accessibilityLabel="Go back to shopping bag" activeOpacity={0.6} onPress={handleBack} style={[styles.headerIcon, { left: s(28) - 24 }]}>
-            <Ionicons name="arrow-back-outline" size={Math.max(22, s(23))} color={tokens.editorial.logo} />
-          </Touchable>
-          <EcoLogo scale={0.76} />
-          <Touchable
-            accessibilityRole="button"
-            accessibilityLabel={cartCount > 0 ? `Open bag, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}` : 'Open bag'}
-            activeOpacity={0.6}
-            onPress={() => router.push('/bag')}
-            style={[styles.headerIcon, { right: s(35) - 24 }]}
-          >
-            <Ionicons name="bag-outline" size={Math.max(20, s(21))} color={tokens.editorial.logo} />
-            {cartCount > 0 ? (
-              <View style={[styles.badge, { backgroundColor: tokens.editorial.accent }]}>
-                <Text style={[headingFace, { color: '#FFFFFF', fontSize: 10 }]}>{cartCount > 99 ? '99+' : cartCount}</Text>
-              </View>
-            ) : null}
-          </Touchable>
-        </View>
-      </View>
+      <StoreHeader back={{ label: step === 'bag' && !showNewAddress ? 'Go back to shopping bag' : 'Go back', onPress: handleBack }} />
 
       {isBooting ? <CheckoutSkeleton /> : (
       // Keyboard avoidance uses "padding" on Android too: the app draws edge-to-edge there.
@@ -658,25 +707,24 @@ export default function CheckoutScreen() {
         <View style={[styles.flex, styles.column]}>
           <ScrollView
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: s(24), paddingBottom: s(24) }}
+            contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: s(33.75), paddingBottom: s(16) }}
             showsVerticalScrollIndicator={false}
           >
-            <Reveal key={showNewAddress ? 'address' : step} style={{ alignItems: 'center', marginBottom: s(20) }}>
-              <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={[headingFace, { color: ink, fontSize: fs(18), letterSpacing: fs(18) * 0.25, textAlign: 'center' }]}>
-                {showNewAddress ? 'ADD SHIPPING ADDRESS' : step === 'pick' ? 'SHIPPING ADDRESS' : step === 'payment' ? 'PAYMENT METHOD' : 'CHECKOUT'}
-              </Text>
-              <DiamondRule color={muted} style={{ marginTop: s(6) }} />
+            <Reveal key={showNewAddress ? 'address' : step} style={{ marginBottom: s(showNewAddress ? 26.4 : step === 'bag' ? 18.4 : step === 'review' ? 25.4 : 15.5) }}>
+              <SectionTitle ruleTop={32.57}>
+                {showNewAddress ? 'Add shipping address' : step === 'pick' ? 'Shipping address' : step === 'payment' ? 'Payment method' : 'Checkout'}
+              </SectionTitle>
             </Reveal>
 
             {showNewAddress ? (
               // Figma 973:15352: underlined fields, then + ADD NOW.
-              <View style={{ gap: s(8) }}>
-                <View style={[styles.row, { gap: s(16) }]}>{input('fullName', 'First name', false)}{input('lastName', 'Last name', false)}</View>
+              <View style={{ gap: s(20.5) }}>
+                {pair(input('fullName', 'First name'), input('lastName', 'Last name'))}
                 {input('line1', 'Address')}
                 {input('line2', 'Landmark (optional)')}
                 {input('city', 'City')}
-                <View style={[styles.row, { gap: s(16) }]}>{input('state', 'State', false)}{input('postalCode', 'PIN code', false, 'number-pad')}</View>
-                {input('phone', 'Phone number', true, 'phone-pad')}
+                {pair(input('state', 'State'), input('postalCode', 'PIN code', 'number-pad'))}
+                {input('phone', 'Phone number', 'phone-pad')}
               </View>
             ) : step === 'pick' ? (
               // Choosing among saved addresses (the kit's › on the address).
@@ -700,7 +748,7 @@ export default function CheckoutScreen() {
                       <View style={[styles.radio, { borderColor: selected ? ink : rule, marginTop: s(2) }]}>
                         {selected ? <Animated.View entering={RADIO_DOT_ENTERING} style={[styles.radioDot, { backgroundColor: ink }]} /> : null}
                       </View>
-                      <AddressLines address={address} />
+                      <AddressLines address={address} showDefault />
                     </Touchable>
                   );
                 })}
@@ -815,29 +863,39 @@ export default function CheckoutScreen() {
               // Figma 973:15477: address, payment method and items, then PLACE ORDER.
               <View>
                 {selectedAddress ? (
-                  <Touchable accessibilityRole="button" accessibilityLabel="Change address" onPress={() => setStep('details')} activeOpacity={0.7} style={[styles.row, { gap: s(12), paddingBottom: s(14) }]}>
+                  <Touchable accessibilityRole="button" accessibilityLabel="Change address" onPress={() => setStep('details')} activeOpacity={0.7} style={[styles.row, { gap: s(12), paddingLeft: s(18.34), paddingRight: s(13), paddingBottom: s(19.3) }]}>
                     <AddressLines address={selectedAddress} />
-                    <Ionicons name="chevron-forward" size={18} color={body} />
+                    <KitIcon name="chevron-right" size={s(20)} color={body} />
                   </Touchable>
                 ) : null}
                 <View style={hairline} />
-                <Touchable accessibilityRole="button" accessibilityLabel="Change payment method" onPress={() => openPayment('review')} activeOpacity={0.7} style={[styles.row, { gap: s(12), paddingVertical: s(16) }]}>
-                  <Ionicons name={payMethod === 'saved' ? 'card' : PAY_METHODS.find((m) => m.id === payMethod)?.icon ?? 'card-outline'} size={22} color={tokens.editorial.accent} />
-                  <Text style={[headingFace, styles.flex, { color: body, fontSize: fs(14) }]}>{methodLabel}</Text>
-                  <Ionicons name="chevron-forward" size={18} color={body} />
+                <Touchable accessibilityRole="button" accessibilityLabel={`${methodLabel}. Change payment method`} onPress={() => openPayment('review')} activeOpacity={0.7} style={[styles.row, { gap: s(11), minHeight: s(71.6), paddingLeft: s(17.9), paddingRight: s(13) }]}>
+                  {payMethod === 'saved' && /master/i.test(chosenCard?.network ?? '') ? (
+                    <Image source={require('../../assets/images/payment/mastercard.svg')} style={{ width: s(52.15), height: s(32) }} contentFit="contain" accessible={false} />
+                  ) : (
+                    <View style={{ width: s(52.15), alignItems: 'center' }}>
+                      <Ionicons name={payMethod === 'saved' ? 'card-outline' : PAY_METHODS.find((m) => m.id === payMethod)?.icon ?? 'card-outline'} size={s(26)} color={tokens.editorial.accent} />
+                    </View>
+                  )}
+                  <Text style={[headingFace, styles.flex, { color: ink, fontSize: fs(14), lineHeight: fs(14) * 1.3 }]}>
+                    {payMethod === 'saved' && chosenCard ? `${chosenCard.network || 'Card'} ending ••••${chosenCard.last4 || ''}` : methodLabel}
+                  </Text>
+                  <KitIcon name="chevron-right" size={s(20)} color={body} />
                 </Touchable>
-                <View style={hairline} />
-                <View style={[styles.row, { gap: s(12), paddingVertical: s(16) }]}>
-                  <Ionicons name="car-outline" size={20} color={body} />
-                  <Text style={[headingFace, styles.flex, { color: body, fontSize: fs(14) }]}>Home delivery</Text>
-                  <Text style={[headingFace, { color: body, fontSize: fs(14) }]}>{shippingIsFree ? 'Free' : formatInr(shippingFee)}</Text>
-                </View>
-                <View style={[hairline, { marginBottom: s(16) }]} />
+                <View style={[hairline, { marginBottom: s(13.9) }]} />
                 {renderItems()}
+                {/* Only when they change the total, so the sum below always adds up. */}
+                {!shippingIsFree || promoCode ? (
+                  <View style={{ marginTop: s(16.7) }}>
+                    <View style={hairline} />
+                    {promoCode ? renderPromo() : null}
+                    {shippingIsFree ? null : renderDelivery()}
+                  </View>
+                ) : null}
               </View>
             ) : step === 'details' ? (
               // Figma 973:15394: shipping address, shipping method, payment method.
-              <View style={{ gap: s(10) }}>
+              <View style={{ gap: s(12) }}>
                 <Text style={smallLabel}>SHIPPING ADDRESS</Text>
                 {selectedAddress ? (
                   <Touchable
@@ -846,10 +904,10 @@ export default function CheckoutScreen() {
                     disabled={addresses.length < 2}
                     onPress={() => (activeOrder ? editLocked() : setStep('pick'))}
                     activeOpacity={0.7}
-                    style={[styles.row, { gap: s(12), paddingLeft: s(14), paddingVertical: s(4) }]}
+                    style={[styles.row, { gap: s(12), paddingLeft: s(18.34), paddingRight: s(22), marginTop: s(-2.5) }]}
                   >
                     <AddressLines address={selectedAddress} />
-                    {addresses.length > 1 ? <Ionicons name="chevron-forward" size={18} color={body} /> : null}
+                    {addresses.length > 1 ? <KitIcon name="chevron-right" size={s(20)} color={body} /> : null}
                   </Touchable>
                 ) : null}
                 {addressLoadError && addresses.length === 0 ? (
@@ -868,61 +926,66 @@ export default function CheckoutScreen() {
                   <AddAddressPill />
                 )}
 
-                <Text style={[smallLabel, { marginTop: s(18) }]}>SHIPPING METHOD</Text>
-                <View style={[styles.row, styles.pill, { backgroundColor: tokens.editorial.chip, minHeight: Math.max(44, s(44)), paddingHorizontal: s(16) }]}>
-                  <Text style={[headingFace, styles.flex, { color: body, fontSize: fs(14) }]}>Home delivery</Text>
-                  <Text style={[headingFace, { color: body, fontSize: fs(12), letterSpacing: 1 }]}>{shippingIsFree ? 'FREE' : formatInr(shippingFee)}</Text>
-                </View>
+                <Text style={[smallLabel, { marginTop: s(24) }]}>SHIPPING METHOD</Text>
+                <Touchable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Home delivery, ${shippingIsFree ? 'free' : formatInr(shippingFee)}`}
+                  onPress={() => Toast.info('Home delivery is the only shipping method.', 2)}
+                  activeOpacity={0.7}
+                  style={[styles.row, styles.pill, { backgroundColor: tokens.editorial.chip, minHeight: s(48), paddingLeft: s(20), paddingRight: s(19) }]}
+                >
+                  <Text style={[pillText, styles.flex, { color: tokens.editorial.label }]}>Home delivery</Text>
+                  <Text style={[pillText, { color: tokens.editorial.label, fontSize: fs(14), marginRight: s(26) }]}>{shippingIsFree ? 'FREE' : formatInr(shippingFee)}</Text>
+                  <KitIcon name="chevron-down" size={s(20)} color={ink} />
+                </Touchable>
 
-                <Text style={[smallLabel, { marginTop: s(18) }]}>PAYMENT METHOD</Text>
+                <Text style={[smallLabel, { marginTop: s(24) }]}>PAYMENT METHOD</Text>
                 <Touchable
                   accessibilityRole="button"
                   accessibilityLabel={payMethod ? `Payment method ${methodLabel}. Change` : 'Select payment method'}
                   onPress={() => openPayment('details')}
                   activeOpacity={0.7}
-                  style={[styles.row, styles.pill, { backgroundColor: tokens.editorial.chip, minHeight: Math.max(44, s(44)), paddingHorizontal: s(16) }]}
+                  style={[styles.row, styles.pill, { backgroundColor: tokens.editorial.chip, minHeight: s(48), paddingLeft: s(20), paddingRight: s(19) }]}
                 >
-                  <Text style={[headingFace, styles.flex, { color: payMethod ? body : muted, fontSize: fs(14) }]}>{payMethod ? methodLabel : 'select payment method'}</Text>
-                  <Ionicons name="chevron-down" size={16} color={body} />
+                  <Text style={[pillText, styles.flex, { color: tokens.editorial.label }]}>{payMethod ? methodLabel : 'select payment method'}</Text>
+                  <KitIcon name="chevron-down" size={s(20)} color={ink} />
                 </Touchable>
               </View>
             ) : (
               // Figma 973:15334: the bag with steppers, the delivery row.
               <>
                 {renderItems()}
+                <View style={[hairline, { marginTop: s(16.7) }]} />
+                <View style={{ paddingTop: s(8), paddingBottom: s(4.5) }}>{renderPromo()}</View>
                 <View style={hairline} />
-                <View style={[styles.row, { gap: s(12), paddingVertical: s(16) }]}>
-                  <Ionicons name="car-outline" size={20} color={body} />
-                  <Text style={[headingFace, styles.flex, { color: body, fontSize: fs(14) }]}>Delivery</Text>
-                  <Text style={[headingFace, { color: body, fontSize: fs(14) }]}>{shippingIsFree ? 'Free' : formatInr(shippingFee)}</Text>
-                </View>
+                <View style={{ paddingTop: s(11), paddingBottom: s(4.5) }}>{renderDelivery()}</View>
                 <View style={hairline} />
               </>
             )}
           </ScrollView>
 
           {showNewAddress || step === 'pick' || step === 'payment' ? null : (
-            <View style={[styles.row, { justifyContent: 'space-between', paddingHorizontal: gutter, paddingVertical: s(16) }]}>
-              <Text style={[headingFace, { color: ink, fontSize: fs(14), letterSpacing: fs(14) * 0.2 }]}>{step === 'bag' ? 'EST. TOTAL' : 'TOTAL'}</Text>
-              <RollingText style={[headingFace, { color: tokens.editorial.price, fontSize: fs(16), letterSpacing: 1 }]}>{formatInr(total || '0')}</RollingText>
+            <View style={[styles.row, { justifyContent: 'space-between', paddingHorizontal: gutter, paddingTop: s(8), paddingBottom: s(23.3) }]}>
+              <Text style={[headingFace, { color: body, fontSize: fs(14), lineHeight: fs(14) * (34 / 14), letterSpacing: 3 }]}>{step === 'bag' ? 'EST. TOTAL' : 'TOTAL'}</Text>
+              <RollingText style={[headingFace, { color: tokens.editorial.price, fontSize: fs(16), lineHeight: fs(16) * (34 / 16), letterSpacing: 3 }]}>{formatInr(activeOrder?.total ?? (total || '0'))}</RollingText>
             </View>
           )}
         </View>
         )}
 
         {step === 'card' ? null : showNewAddress ? (
-          BlackBar({ icon: 'add', label: 'ADD NOW', busy: isSavingAddress, a11y: 'Add this address', onPress: handleAddNow })
+          BlackBar({ icon: 'plus', label: 'ADD NOW', busy: isSavingAddress, a11y: 'Add this address', onPress: handleAddNow })
         ) : step === 'payment' ? (
           BlackBar({
-            icon: 'checkmark',
+            icon: 'check',
             label: 'USE THIS METHOD',
             a11y: 'Use this payment method',
             onPress: () => { haptics.light(); setPayMethod(draftMethod); setSavedCardId(draftMethod === 'saved' ? draftCardId : null); detailsShownAt.current = Date.now(); setStep(paymentReturnTo.current); },
           })
         ) : step === 'details' ? (
           BlackBar({
-            icon: 'arrow-forward',
-            label: 'CONTINUE',
+            icon: 'bag',
+            label: 'PLACE ORDER',
             disabled: items.length === 0 || (!selectedAddressId && !addressLoadError),
             a11y: 'Review your order',
             onPress: () => {
@@ -933,20 +996,20 @@ export default function CheckoutScreen() {
             },
           })
         ) : step === 'review' ? (
-          // PLACE ORDER runs eco's stock check, order and secure Razorpay payment, unchanged.
+          // The kit's CHECKOUT bar runs eco's stock check, order and secure Razorpay payment, unchanged.
           BlackBar({
-            icon: 'bag-outline',
-            label: isPaying ? 'PROCESSING' : 'PLACE ORDER',
+            icon: 'bag',
+            label: isPaying ? 'PROCESSING' : 'CHECKOUT',
             busy: isPaying,
             disabled: items.length === 0 || (!selectedAddressId && !addressLoadError),
-            a11y: `Place order and pay ${formatInr(total || '0')} securely`,
+            a11y: `Place order and pay ${formatInr(activeOrder?.total ?? (total || '0'))} securely`,
             onPress: () => {
               if (Date.now() - detailsShownAt.current < 800) return;
               void handlePayment();
             },
           })
         ) : step === 'bag' ? (
-          BlackBar({ icon: 'bag-outline', label: 'CHECKOUT', disabled: items.length === 0, a11y: 'Continue to address and payment', onPress: handleCheckout })
+          BlackBar({ icon: 'bag', label: 'CHECKOUT', disabled: items.length === 0, a11y: 'Continue to address and payment', onPress: handleCheckout })
         ) : null}
       </KeyboardAvoidingView>
       )}
@@ -955,19 +1018,20 @@ export default function CheckoutScreen() {
     </View>
   );
 
-  /** A saved address the kit's way: name, then the lines and the phone in smaller type. */
-  function AddressLines({ address }: { address: ShippingAddress }) {
+  /** A saved address the kit's way: name (18), then the lines and the phone (14/22). */
+  function AddressLines({ address, showDefault }: { address: ShippingAddress; showDefault?: boolean }) {
+    const line = [headingFace, { color: tokens.editorial.label, fontSize: fs(14), lineHeight: fs(14) * (22 / 14) }];
     return (
       <View style={styles.flex}>
-        <Text style={[headingFace, { color: ink, fontSize: fs(15) }]}>
-          {address.fullName}{address.isDefault ? <Text style={[headingFace, { color: muted, fontSize: fs(10), letterSpacing: 1 }]}>{'   DEFAULT'}</Text> : null}
+        <Text style={[headingFace, { color: ink, fontSize: fs(18), lineHeight: fs(18) * 1.1 }]}>
+          {address.fullName}{showDefault && address.isDefault ? <Text style={[headingFace, { color: muted, fontSize: fs(10), letterSpacing: 1 }]}>{'   DEFAULT'}</Text> : null}
         </Text>
-        <Text style={[headingFace, { color: body, fontSize: fs(12), lineHeight: fs(12) * 1.6, marginTop: s(2) }]}>
+        <Text style={[line, { marginTop: s(4.8) }]}>
           {[address.line1, address.line2].filter(Boolean).join(', ')}
           {'\n'}
           {[address.city, [address.state, address.postalCode].filter(Boolean).join(' ')].filter(Boolean).join(', ')}
         </Text>
-        <Text style={[headingFace, { color: body, fontSize: fs(12), marginTop: s(2) }]}>{address.phone}</Text>
+        <Text style={[line, { marginTop: s(2.87) }]}>{address.phone}</Text>
       </View>
     );
   }
@@ -979,40 +1043,17 @@ export default function CheckoutScreen() {
         accessibilityRole="button"
         onPress={() => (activeOrder ? editLocked() : setShowNewAddress(true))}
         activeOpacity={0.7}
-        style={[styles.row, styles.pill, { backgroundColor: tokens.editorial.chip, minHeight: Math.max(44, s(44)), paddingHorizontal: s(16) }]}
+        style={[styles.row, styles.pill, { backgroundColor: tokens.editorial.chip, minHeight: s(48), paddingLeft: s(20), paddingRight: s(19) }]}
       >
-        <Text style={[headingFace, styles.flex, { color: body, fontSize: fs(14) }]}>Add shipping address</Text>
-        <Ionicons name="add" size={20} color={ink} />
+        <Text style={[pillText, styles.flex, { color: tokens.editorial.label }]}>Add shipping address</Text>
+        <KitIcon name="plus" size={s(20)} color={ink} />
       </Touchable>
     );
   }
 
   /** The kit's full-width black bar at the foot of each checkout step. */
-  function BlackBar({ icon, label, busy, disabled, a11y, onPress }: {
-    icon: React.ComponentProps<typeof Ionicons>['name'];
-    label: string;
-    busy?: boolean;
-    disabled?: boolean;
-    a11y: string;
-    onPress: () => void;
-  }) {
-    const off = !!disabled || !!busy;
-    return (
-      <Touchable
-        accessibilityRole="button"
-        accessibilityLabel={a11y}
-        accessibilityState={{ disabled: off, busy: !!busy }}
-        disabled={off}
-        activeOpacity={0.85}
-        onPress={onPress}
-        style={{ backgroundColor: tokens.editorial.button, paddingBottom: insets.bottom, opacity: disabled ? 0.5 : 1 }}
-      >
-        <View style={[styles.row, { justifyContent: 'center', gap: s(12), minHeight: Math.max(52, s(56)) }]}>
-          {busy ? <ActivityIndicator color={tokens.editorial.onButton} /> : <Ionicons name={icon} size={20} color={tokens.editorial.onButton} />}
-          <Text style={[headingFace, { color: tokens.editorial.onButton, fontSize: fs(16), letterSpacing: fs(16) * 0.2 }]}>{label}</Text>
-        </View>
-      </Touchable>
-    );
+  function BlackBar(props: Omit<React.ComponentProps<typeof KitBlackBar>, 'bottomInset'>) {
+    return <KitBlackBar {...props} bottomInset={insets.bottom} />;
   }
 }
 
@@ -1020,18 +1061,9 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   column: { width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
   row: { flexDirection: 'row', alignItems: 'center' },
-  headerBar: { width: '100%', alignItems: 'center', justifyContent: 'center' },
-  headerIcon: { position: 'absolute', top: 0, bottom: 0, width: 48, alignItems: 'center', justifyContent: 'center' },
-  badge: { position: 'absolute', top: 6, right: 4, minWidth: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
-  photo: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  stepTouch: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', marginHorizontal: -8 },
-  stepCircle: { borderWidth: StyleSheet.hairlineWidth * 2, alignItems: 'center', justifyContent: 'center' },
-  qty: { alignItems: 'center', paddingHorizontal: 8 },
   textButton: { minHeight: 40, justifyContent: 'center' },
+  promoTouch: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   pill: { borderRadius: 999, gap: 8 },
   radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   radioDot: { width: 9, height: 9, borderRadius: 4.5 },
-  field: { flex: 1 },
-  halfField: { minWidth: 0 },
-  textInput: { borderBottomWidth: StyleSheet.hairlineWidth * 2, paddingVertical: 10, paddingHorizontal: 0 },
 });

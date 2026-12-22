@@ -1,20 +1,20 @@
-import { Button } from '@ant-design/react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, BackHandler, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, BackHandler, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FIELD_HEIGHT } from '@/components/auth/antd-field';
-import { PressableScale } from '@/components/ui/pressable';
+import { AuthIntro, KitButton, KitOr } from '@/components/auth/kit-auth';
+import { EcoLogo, headingFace, useEditorialLayout } from '@/components/home/editorial/primitives';
 import { Text } from '@/components/ui/text';
+import { Touchable } from '@/components/ui/touchable';
 import { useAuth } from '@/context/auth-context';
-import { font, haptics, pressScale, shape, spacing, useAppTheme } from '@/theme';
+import { haptics, useAppTheme } from '@/theme';
 
-/** The fingerprint / Face ID picture in the middle of the screen. */
-const KEY_SIZE = 104;
+/** Same as the Sign in form's column (kit-form-screen). */
+const MAX_FORM_WIDTH = 480;
 /** Lets the screen finish fading in before the system prompt covers it. */
 const PROMPT_DELAY_MS = 350;
 
@@ -22,7 +22,9 @@ const PROMPT_DELAY_MS = 350;
  * IRCTC-style fingerprint login. With fingerprint login on, a saved session opens behind this
  * screen each time eco is opened, and again after five minutes away (LOCK_AFTER_BACKGROUND_MS).
  * The system prompt opens by itself; "Login with Touch ID" (Face ID, fingerprint) asks again.
- * It covers every screen, so nothing of the account shows until the fingerprint or face matches.
+ * It covers every screen, so nothing of the account shows until the fingerprint or face matches:
+ * the header carries only the logo, as its menu, search and bag would lead past the lock.
+ * Drawn like the kit's Sign in (Figma 973:15591), with everything at the same heights.
  *
  * "Use password instead" and "Continue as guest" sign out, keeping the session for fingerprint
  * sign-in on the login screen (the same as Sign out with fingerprint login on).
@@ -36,6 +38,12 @@ function LockScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, isDark } = useAppTheme();
+  const { s, fs, gutter } = useEditorialLayout();
+  const { height } = useWindowDimensions();
+  // All three ways in stay in view: on a short screen the space above and around the picture gives way.
+  const topGap = s(height < s(640) ? 40 : 97);
+  const pictureHeight = Math.min(s(262), Math.max(110, height - insets.top - insets.bottom - topGap - s(378)));
+  const { sheet, body, price } = colors.editorial;
   const { biometric, unlockWithBiometrics, leaveLock } = useAuth();
   const [checking, setChecking] = useState(false);
   const [leaving, setLeaving] = useState<'password' | 'guest' | null>(null);
@@ -46,26 +54,6 @@ function LockScreen() {
   const { label, kind } = biometric.support;
   const busy = checking || leaving !== null;
 
-  // The same button shapes as the login screen's Sign in and Google buttons.
-  const buttons = useMemo(() => {
-    const shapeStyle = { borderRadius: shape.input, overflow: 'hidden' as const };
-    const text = { ...font('semibold'), fontSize: 16, letterSpacing: 0 };
-    return {
-      primary: {
-        largeRaw: { height: FIELD_HEIGHT },
-        wrapperStyle: shapeStyle,
-        primaryRawText: text,
-        primaryHighlightText: text,
-        primaryDisabledRawText: text,
-      },
-      secondary: {
-        largeRaw: { height: FIELD_HEIGHT },
-        wrapperStyle: shapeStyle,
-        defaultRaw: { backgroundColor: colors.surface.default, borderColor: colors.border.default },
-        defaultRawText: { ...text, color: colors.text.primary },
-      },
-    };
-  }, [colors]);
   const icon = kind === 'face' ? 'face-recognition' : 'fingerprint';
 
   const leave = async (to: 'password' | 'guest') => {
@@ -139,90 +127,52 @@ function LockScreen() {
     <Animated.View
       entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)}
       exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)}
-      style={[styles.root, { backgroundColor: colors.background.default }]}
+      style={[styles.root, { backgroundColor: sheet }]}
       accessibilityViewIsModal
     >
       <StatusBar style={isDark ? 'light' : 'dark'} />
+      <View accessible accessibilityLabel="eco" style={{ backgroundColor: sheet, paddingTop: insets.top }}>
+        <View style={[styles.center, { height: s(60) }]}>
+          <EcoLogo />
+        </View>
+      </View>
       <ScrollView
         bounces={false}
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.sm },
-        ]}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ flexGrow: 1, paddingTop: topGap, paddingHorizontal: gutter, paddingBottom: s(24) + insets.bottom }}
       >
-        <View style={styles.topBar} accessible accessibilityLabel="eco">
-          <Text maxFontSizeMultiplier={1} style={[styles.wordmark, { color: colors.text.primary }]}>
-            eco
-          </Text>
-        </View>
+        <View style={styles.column}>
+          <AuthIntro title="Welcome back">{biometric.account ?? 'Sign in to carry on where you left off'}</AuthIntro>
 
-        <View style={styles.center}>
-          <Text variant="headline" align="center" accessibilityRole="header">
-            Welcome back
-          </Text>
-          {biometric.account ? (
-            <Text variant="body" tone="secondary" align="center" numberOfLines={1} style={styles.account}>
-              {biometric.account}
-            </Text>
-          ) : null}
-
-          <View
-            style={[styles.key, { backgroundColor: colors.surface.sage }]}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          >
-            <MaterialCommunityIcons name={icon} size={50} color={colors.icon.primary} />
+          <View style={[styles.center, { minHeight: pictureHeight, gap: s(12) }]}>
+            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <MaterialCommunityIcons name={icon} size={s(72)} color={body} />
+            </View>
+            {message ? (
+              <Text accessibilityLiveRegion="polite" style={[headingFace, styles.message, { color: colors.status.danger.text, fontSize: fs(14), lineHeight: fs(22) }]}>{message}</Text>
+            ) : null}
           </View>
 
-          {message ? (
-            <Text variant="bodySmall" tone="danger" align="center" style={styles.message} accessibilityLiveRegion="polite">
-              {message}
-            </Text>
-          ) : null}
-        </View>
-
-        <View style={styles.actions}>
-          <Button
-            type="primary"
-            styles={buttons.primary}
-            loading={checking}
-            disabled={leaving !== null}
-            onPress={() => void unlock()}
-            accessibilityLabel={`Login with ${label}`}
-          >
-            <View style={styles.buttonContent}>
-              {checking ? null : <MaterialCommunityIcons name={icon} size={22} color={colors.action.onPrimary} />}
-              <Text variant="labelLarge" style={{ color: colors.action.onPrimary }}>
-                Login with {label}
-              </Text>
-            </View>
-          </Button>
-          <Button
-            styles={buttons.secondary}
-            loading={leaving === 'password'}
-            disabled={busy}
-            onPress={() => void leave('password')}
-            accessibilityLabel="Use password instead"
-          >
-            Use password instead
-          </Button>
-          <PressableScale
-            scaleTo={pressScale.chip}
-            hitSlop={12}
-            disabled={busy}
-            onPress={() => void leave('guest')}
+          <View style={{ gap: s(15) }}>
+            <KitButton label={`Login with ${label}`} icon={icon} busy={checking} disabled={leaving !== null} onPress={() => void unlock()} />
+            <KitOr />
+            <KitButton outline label="Use password instead" busy={leaving === 'password'} disabled={busy} onPress={() => void leave('password')} />
+          </View>
+          <Touchable
             accessibilityRole="button"
             accessibilityLabel="Continue as guest"
-            style={styles.guest}
+            accessibilityState={{ disabled: busy, busy: leaving === 'guest' }}
+            activeOpacity={0.6}
+            disabled={busy}
+            onPress={() => void leave('guest')}
+            style={[styles.guest, { marginTop: s(15), paddingHorizontal: s(16) }]}
           >
             {leaving === 'guest' ? (
-              <ActivityIndicator size="small" color={colors.icon.secondary} />
+              <ActivityIndicator size="small" color={price} />
             ) : (
-              <Text variant="label" weight="semibold" style={{ color: colors.text.link }}>
-                Continue as guest
-              </Text>
+              <Text style={[headingFace, { color: price, fontSize: fs(14), lineHeight: fs(24) }]}>Continue as guest</Text>
             )}
-          </PressableScale>
+          </Touchable>
         </View>
       </ScrollView>
     </Animated.View>
@@ -239,29 +189,8 @@ const styles = StyleSheet.create({
     zIndex: 1000,
     elevation: 1000,
   },
-  content: { flexGrow: 1, paddingHorizontal: spacing['2xl'] },
-  // Same height and wordmark as the login screen's top bar.
-  topBar: { height: 56, alignItems: 'center', justifyContent: 'center' },
-  wordmark: { fontFamily: 'Poppins_700Bold', fontSize: 22, lineHeight: 28, letterSpacing: -0.7 },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing['3xl'],
-  },
-  account: { marginTop: -spacing.xs, maxWidth: '100%' },
-  key: {
-    width: KEY_SIZE,
-    height: KEY_SIZE,
-    borderRadius: KEY_SIZE / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: spacing['3xl'],
-    marginBottom: spacing.xs,
-  },
-  message: { maxWidth: 320 },
-  buttonContent: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm + spacing.xs },
-  actions: { gap: spacing.md, alignItems: 'stretch' },
-  guest: { alignSelf: 'center', paddingVertical: spacing.sm, minHeight: 40, justifyContent: 'center' },
+  column: { width: '100%', maxWidth: MAX_FORM_WIDTH, alignSelf: 'center' },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  message: { textAlign: 'center', maxWidth: 320 },
+  guest: { alignSelf: 'center', alignItems: 'center', justifyContent: 'center', minHeight: 44 },
 });

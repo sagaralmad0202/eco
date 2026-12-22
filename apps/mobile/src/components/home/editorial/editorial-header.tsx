@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -6,6 +5,7 @@ import { Text } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
 import { useAppTheme } from '@/theme';
 
+import { KitIcon } from './kit-icon';
 import { EcoLogo, headingFace, useEditorialLayout } from './primitives';
 
 type EditorialHeaderProps = {
@@ -15,6 +15,10 @@ type EditorialHeaderProps = {
   onOpenBag: () => void;
   /** No tint: the bar takes the page colour, as on the kit's dark collection page. */
   flat?: boolean;
+  /** The kit's white bar (product, checkout). */
+  white?: boolean;
+  /** Adds a small back arrow beside the menu, for pages a shopper steps into. */
+  back?: { label: string; onPress: () => void };
 };
 
 /** Touch area around each 24pt icon (Android asks 48dp; iOS 44pt). */
@@ -26,16 +30,15 @@ const TOUCH = 48;
  * vertically centred. Positions scale with the width. The tint runs up behind the status
  * bar, notch or Dynamic Island; the bar itself starts below the safe-area inset.
  */
-export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag, flat = false }: EditorialHeaderProps) {
+export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag, flat = false, white = false, back }: EditorialHeaderProps) {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { width, s } = useEditorialLayout();
   const bagLabel = cartCount > 0 ? `Open bag, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}` : 'Open bag';
-  const icon = Math.max(20, s(21));
-  // Compact bar: just tall enough for the 48pt touch areas.
-  const height = Math.max(TOUCH, s(48));
+  const icon = s(24);
+  const height = s(60);
   const ink = colors.editorial.logo;
-  const fill = flat ? colors.editorial.page : colors.editorial.header;
+  const fill = flat ? colors.editorial.night : white ? colors.editorial.sheet : colors.editorial.header;
   // Icon centres on the frame: menu 16 + 12, search 288 + 12, bag 328 + 12.
   const leftOf = (centre: number) => s(centre) - TOUCH / 2;
   const rightOf = (centreFromRight: number) => s(centreFromRight) - TOUCH / 2;
@@ -49,7 +52,7 @@ export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag, fl
     >
       <View style={{ width, height, alignSelf: 'center' }}>
         <View pointerEvents="none" style={styles.logo}>
-          <EcoLogo scale={0.76} />
+          <EcoLogo />
         </View>
 
         <Touchable
@@ -57,19 +60,30 @@ export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag, fl
           accessibilityLabel="Open menu"
           activeOpacity={0.6}
           onPress={onOpenMenu}
-          style={[styles.icon, { left: leftOf(28), top: (height - TOUCH) / 2 }]}
+          style={[styles.icon, { left: leftOf(28), top: s(34.75) - TOUCH / 2 }]}
         >
-          <Ionicons name="reorder-three-outline" size={icon + 3} color={ink} />
+          <KitIcon name="menu" size={icon} color={ink} />
         </Touchable>
+        {back ? (
+          <Touchable
+            accessibilityRole="button"
+            accessibilityLabel={back.label}
+            activeOpacity={0.6}
+            onPress={back.onPress}
+            style={[styles.back, { left: Math.max(leftOf(28) + TOUCH, s(70) - 20), top: s(34.75) - TOUCH / 2 }]}
+          >
+            <KitIcon name="arrow-left" size={s(20)} color={ink} />
+          </Touchable>
+        ) : null}
 
         <Touchable
           accessibilityRole="button"
           accessibilityLabel="Search products"
           activeOpacity={0.6}
           onPress={onSearch}
-          style={[styles.icon, { right: rightOf(75), top: (height - TOUCH) / 2 }]}
+          style={[styles.icon, { right: rightOf(75), top: s(36) - TOUCH / 2 }]}
         >
-          <Ionicons name="search-outline" size={icon} color={ink} />
+          <KitIcon name="search" size={icon} color={ink} />
         </Touchable>
 
         <Touchable
@@ -77,9 +91,9 @@ export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag, fl
           accessibilityLabel={bagLabel}
           activeOpacity={0.6}
           onPress={onOpenBag}
-          style={[styles.icon, { right: rightOf(35), top: (height - TOUCH) / 2 }]}
+          style={[styles.icon, { right: rightOf(35), top: s(36) - TOUCH / 2 }]}
         >
-          <Ionicons name="bag-outline" size={icon} color={ink} />
+          <KitIcon name="bag" size={icon} color={ink} />
           {cartCount > 0 ? (
             <View style={[styles.count, { backgroundColor: colors.editorial.accent, borderColor: fill }]}>
               <Text maxFontSizeMultiplier={1} style={[styles.countText, { color: colors.editorial.onPhoto }]}>
@@ -96,6 +110,7 @@ export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag, fl
 const styles = StyleSheet.create({
   outer: { width: '100%', zIndex: 2 },
   logo: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
+  back: { position: 'absolute', width: 40, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
   icon: { position: 'absolute', width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
   count: {
     position: 'absolute',

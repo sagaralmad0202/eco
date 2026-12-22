@@ -174,11 +174,11 @@ export const checkoutApi = {
     });
   },
 
-  async createOrder(addressId: string, idempotencyKey: string): Promise<{ success: boolean; data: CheckoutOrder }> {
+  async createOrder(addressId: string, idempotencyKey: string, couponCode?: string): Promise<{ success: boolean; data: CheckoutOrder }> {
     return apiRequest('/orders', {
       method: 'POST',
       headers: { 'Idempotency-Key': idempotencyKey },
-      body: JSON.stringify({ addressId }),
+      body: JSON.stringify({ addressId, ...(couponCode ? { couponCode } : {}) }),
     });
   },
 

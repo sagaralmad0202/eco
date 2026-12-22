@@ -8,7 +8,7 @@ import { headingFace, useEditorialLayout } from './primitives';
 
 /**
  * Kit "Trending" (Figma 969:9149, 375 × 140): "@TRENDING" title (18, tracking 4), then
- * hashtag pills 32 tall on #F9F9F9 with 14pt #555 text, 8 apart both ways, from x 16.
+ * hashtag pills 32 tall on #F9F9F9 with 14pt #333 text, 8 apart both ways, from x 16.
  * The pills wrap onto as many rows as the width needs. Each pill keeps a 44pt touch area
  * through hitSlop, so it looks like the kit but is easy to tap.
  *
@@ -29,7 +29,7 @@ export function TrendingTags({ tags, onOpenTag }: { tags: string[]; onOpenTag: (
       <Text
         accessibilityRole="header"
         maxFontSizeMultiplier={1.3}
-        style={[styles.title, { color: colors.editorial.ink, fontSize: titleFont, lineHeight: s(40), letterSpacing: titleFont * 0.22 }]}
+        style={[styles.title, { color: colors.editorial.ink, fontSize: titleFont, lineHeight: titleFont * (40 / 18), letterSpacing: titleFont * (4 / 18) }]}
       >
         @TRENDING
       </Text>
@@ -47,7 +47,7 @@ export function TrendingTags({ tags, onOpenTag }: { tags: string[]; onOpenTag: (
             }}
             style={[styles.chip, { minHeight: chipHeight, borderRadius: chipHeight / 2, paddingHorizontal: s(10), backgroundColor: colors.editorial.chip }]}
           >
-            <Text maxFontSizeMultiplier={1.5} style={[styles.chipText, { color: colors.editorial.label, fontSize: chipFont, lineHeight: chipFont * 1.45 }]}>
+            <Text maxFontSizeMultiplier={1.5} style={[styles.chipText, { color: colors.editorial.body, fontSize: chipFont, lineHeight: chipFont * (16 / 14), letterSpacing: 0.14 }]}>
               #{tag}
             </Text>
           </Touchable>

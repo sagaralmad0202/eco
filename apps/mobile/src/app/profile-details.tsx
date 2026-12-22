@@ -2,8 +2,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
 
 import { KitButton } from '@/components/auth/kit-auth';
-import { KitFormScreen } from '@/components/auth/kit-form-screen';
-import { headingFace, SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { KitFormScreen, KitPageTitle } from '@/components/auth/kit-form-screen';
+import { headingFace, useEditorialLayout } from '@/components/home/editorial/primitives';
 import { ProfileDetails } from '@/components/profile/profile-details';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/context/auth-context';
@@ -17,13 +17,12 @@ export default function ProfileDetailsScreen() {
   const { s, fs } = useEditorialLayout();
   const goBack = useBackTo(useLocalSearchParams<{ from?: string }>().from === '/settings' ? '/settings' : '/profile');
   const { user, isAuthenticated, isLoading } = useAuth();
+  if (isAuthenticated && user) return <ProfileDetails key={user.id} user={user} onBack={goBack} />;
   return (
     <KitFormScreen backLabel="Back to my account" onBack={goBack} bottomInset={false}>
-      <SectionTitle>Profile</SectionTitle>
+      <KitPageTitle>Profile</KitPageTitle>
       <View style={{ marginTop: s(28) }}>
-        {isAuthenticated && user ? (
-          <ProfileDetails key={user.id} user={user} />
-        ) : isLoading ? (
+        {isLoading ? (
           <ActivityIndicator style={{ marginTop: s(40) }} color={colors.editorial.muted} accessibilityLabel="Loading your profile" />
         ) : (
           <View style={{ gap: s(24) }}>

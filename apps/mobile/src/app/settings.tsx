@@ -5,8 +5,8 @@ import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
 import { KitButton } from '@/components/auth/kit-auth';
-import { KitFormScreen } from '@/components/auth/kit-form-screen';
-import { headingFace, SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { KitFormScreen, KitPageTitle } from '@/components/auth/kit-form-screen';
+import { headingFace, useEditorialLayout } from '@/components/home/editorial/primitives';
 import { SettingList, type SettingRow } from '@/components/profile/setting-list';
 import { Text } from '@/components/ui/text';
 import { useAuth } from '@/context/auth-context';
@@ -175,8 +175,8 @@ export default function SettingsScreen() {
 
   return (
     <KitFormScreen backLabel="Back to my account" onBack={goBack} bottomInset={false}>
-      <SectionTitle>Setting</SectionTitle>
-      <View style={{ marginTop: s(12), gap: s(24) }}>
+      <KitPageTitle>Setting</KitPageTitle>
+      <View style={{ marginTop: s(11.7), gap: s(24) }}>
         <SettingList rows={rows} />
         {isAuthenticated ? (
           <KitButton outline label="Sign out" busy={isLoggingOut} disabled={isLoading} onPress={confirmLogout} />

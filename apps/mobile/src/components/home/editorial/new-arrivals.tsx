@@ -8,6 +8,7 @@ import { haptics, useAppTheme } from '@/theme';
 import type { CardProduct } from '@/services/products-api';
 
 import { EditorialProductCard } from './editorial-product-card';
+import { KitIcon } from './kit-icon';
 import { Diamond, headingFace, SectionTitle, useEditorialLayout } from './primitives';
 
 export type ArrivalTab = { slug: string; name: string };
@@ -46,15 +47,15 @@ export function NewArrivals({
   const tabFont = fs(14);
 
   return (
-    <View style={{ paddingTop: s(8), paddingBottom: s(24) }}>
-      <SectionTitle>New Arrival</SectionTitle>
+    <View style={{ paddingTop: s(8), paddingBottom: s(23) }}>
+      <SectionTitle ruleTop={32.6}>New Arrival</SectionTitle>
 
       {/* Scrolls sideways when the departments (or a large text size) don't fit the width. */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         accessibilityRole="tablist"
-        contentContainerStyle={[styles.tabs, { paddingHorizontal: gutter, minWidth: width, gap: s(24), marginTop: s(10) }]}
+        contentContainerStyle={[styles.tabs, { paddingHorizontal: gutter, minWidth: width, gap: s(26), marginTop: s(14.2) }]}
       >
         {tabs.map((tab) => {
           const selected = tab.slug === activeTab;
@@ -70,24 +71,25 @@ export function NewArrivals({
                 haptics.selection();
                 onSelectTab(tab.slug);
               }}
-              style={styles.tab}
+              hitSlop={{ top: 6, bottom: 6, left: 10, right: 10 }}
+              style={{ minHeight: s(36), alignItems: 'center', paddingTop: s(9.2) }}
             >
               <Text
                 maxFontSizeMultiplier={1.4}
                 style={[
                   styles.tabText,
-                  { fontSize: tabFont, lineHeight: tabFont * 1.4, color: selected ? colors.editorial.ink : colors.editorial.muted },
+                  { fontSize: tabFont, lineHeight: tabFont * 1.08, color: selected ? colors.editorial.tabActive : colors.editorial.muted, opacity: selected ? 1 : 0.8 },
                 ]}
               >
                 {tab.name}
               </Text>
-              <Diamond size={4} color={selected ? colors.editorial.accent : 'transparent'} style={styles.tabMarker} />
+              <Diamond size={4} color={selected ? colors.editorial.accent : 'transparent'} style={{ marginTop: s(3.2) }} />
             </Touchable>
           );
         })}
       </ScrollView>
 
-      <View style={{ paddingHorizontal: gutter, marginTop: s(12) }}>
+      <View style={{ paddingHorizontal: gutter, marginTop: s(13) }}>
         {loading && products.length === 0 ? (
           <Skeleton label="Loading new arrivals">
             <View style={[styles.grid, { gap: columnGap }]}>
@@ -125,7 +127,7 @@ export function NewArrivals({
             </Text>
           </View>
         ) : (
-          <View style={[styles.grid, { columnGap, rowGap: s(12), opacity: loading ? 0.5 : 1 }]}>
+          <View style={[styles.grid, { columnGap, rowGap: s(9.8), opacity: loading ? 0.5 : 1 }]}>
             {products.slice(0, 4).map((product) => (
               <EditorialProductCard
                 key={product.id}
@@ -133,6 +135,7 @@ export function NewArrivals({
                 width={cardWidth}
                 imageRatio={IMAGE_RATIO}
                 nameSize={12}
+                variant="home"
                 onOpen={onOpenProduct}
               />
             ))}
@@ -157,22 +160,20 @@ export function OutlineButton({ label, onPress }: { label: string; onPress: () =
       onPress={onPress}
       style={[
         styles.outline,
-        { borderColor: colors.editorial.rule, marginTop: s(28), minWidth: s(225), minHeight: Math.max(44, s(40)) },
+        { borderColor: colors.editorial.rule, marginTop: s(26), minWidth: s(225), minHeight: s(40) },
       ]}
     >
-      <Text maxFontSizeMultiplier={1.4} style={[styles.outlineText, { color: colors.editorial.ink, fontSize: fs(16) }]}>
+      <Text maxFontSizeMultiplier={1.4} style={[styles.outlineText, { color: colors.editorial.ink, fontSize: fs(16), letterSpacing: 0 }]}>
         {label.toUpperCase()}
       </Text>
-      <Ionicons name="arrow-forward-outline" size={fs(22)} color={colors.editorial.ink} />
+      <KitIcon name="arrow-right" size={s(24)} color={colors.editorial.ink} />
     </Touchable>
   );
 }
 
 const styles = StyleSheet.create({
   tabs: { flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-start' },
-  tab: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
   tabText: { ...headingFace, letterSpacing: 1 },
-  tabMarker: { marginTop: 4 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   center: { alignSelf: 'center' },
   message: { alignItems: 'center', gap: 12, paddingVertical: 32, paddingHorizontal: 16 },

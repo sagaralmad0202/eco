@@ -15,6 +15,7 @@ import { useAuth } from '@/context/auth-context';
 import { useCart } from '@/context/cart-context';
 import { productsApi, type CategoryNode } from '@/services/products-api';
 import { layout, useAppTheme } from '@/theme';
+import { useOpenSearch } from '@/hooks/use-open-search';
 
 type Tile = { label: string; icon: ComponentProps<typeof Ionicons>['name']; route: Href; open?: boolean };
 
@@ -31,11 +32,12 @@ const TILES: Tile[] = [
 /** My account (Figma 417:615, "Account"): six ways into the account, two by two, over the kit footer. */
 export default function AccountScreen() {
   const router = useRouter();
+  const openSearch = useOpenSearch();
   const { colors, isDark } = useAppTheme();
   const { s, fs, gutter } = useEditorialLayout();
   const { user, isAuthenticated, isLoading, logout } = useAuth();
   const { cartCount } = useCart();
-  const { ink, body, page } = colors.editorial;
+  const { body, sheet } = colors.editorial;
   const [menuOpen, setMenuOpen] = useState(false);
   const [departments, setDepartments] = useState<CategoryNode[]>([]);
   const signedOut = !isAuthenticated && !isLoading;
@@ -46,12 +48,12 @@ export default function AccountScreen() {
   };
 
   return (
-    <View style={[styles.flex, { backgroundColor: page }]}>
+    <View style={[styles.flex, { backgroundColor: sheet }]}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <EditorialHeader cartCount={cartCount} onOpenMenu={openMenu} onSearch={() => router.push('/shop')} onOpenBag={() => router.push(isAuthenticated ? '/bag' : '/login')} />
+      <EditorialHeader white cartCount={cartCount} onOpenMenu={openMenu} onSearch={openSearch} onOpenBag={() => router.push(isAuthenticated ? '/bag' : '/login')} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-        <View style={[styles.column, { paddingTop: s(16), paddingHorizontal: gutter, paddingBottom: s(48) }]}>
-          <SectionTitle>My account</SectionTitle>
+        <View style={[styles.column, { paddingTop: s(29.5), paddingHorizontal: gutter, paddingBottom: s(64) }]}>
+          <SectionTitle ruleTop={32.6}>My account</SectionTitle>
 
           {signedOut ? (
             <View style={{ gap: s(12), marginTop: s(24) }}>
@@ -63,7 +65,7 @@ export default function AccountScreen() {
             </View>
           ) : null}
 
-          <View style={[styles.grid, { marginTop: s(20), rowGap: s(8) }]}>
+          <View style={[styles.grid, { marginTop: s(30.7), rowGap: s(20), columnGap: s(12) }]}>
             {TILES.map((tile) => (
               <Touchable
                 key={tile.label}
@@ -71,11 +73,11 @@ export default function AccountScreen() {
                 accessibilityLabel={tile.label}
                 activeOpacity={0.6}
                 onPress={() => router.push(signedOut && !tile.open ? '/login' : tile.route)}
-                style={[styles.tile, { minHeight: s(110), paddingTop: s(24), paddingHorizontal: s(6), gap: s(8) }]}
+                style={[styles.tile, { minHeight: s(80), paddingTop: s(15), paddingHorizontal: s(12), gap: s(8) }]}
               >
-                <Ionicons name={tile.icon} size={s(25)} color={ink} />
+                <Ionicons name={tile.icon} size={s(24)} color={body} />
                 {/* Scales down to keep "NOTIFICATION" on one line on the narrowest phones. */}
-                <Text maxFontSizeMultiplier={1.3} style={[headingFace, styles.center, { color: ink, fontSize: fs(14), lineHeight: fs(14) * 1.45, letterSpacing: fs(14) * 0.18 }]}>
+                <Text maxFontSizeMultiplier={1.3} style={[headingFace, styles.center, { color: body, fontSize: fs(14), lineHeight: fs(20), letterSpacing: s(2) }]}>
                   {tile.label.toUpperCase()}
                 </Text>
               </Touchable>
@@ -83,13 +85,7 @@ export default function AccountScreen() {
           </View>
         </View>
 
-        <EditorialFooter
-          links={[
-            { label: 'Shop', onPress: () => router.push('/shop') },
-            { label: 'My Orders', onPress: () => router.push(isAuthenticated ? '/orders' : '/login') },
-            { label: 'Privacy', onPress: () => router.push({ pathname: '/privacy', params: { from: '/profile' } }) },
-          ]}
-        />
+        <EditorialFooter />
       </ScrollView>
 
       <EditorialMenu
@@ -110,5 +106,5 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, justifyContent: 'space-between' },
   column: { width: '100%', maxWidth: layout.maxContentWidth, alignSelf: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  tile: { width: '50%', alignItems: 'center' },
+  tile: { flexBasis: '40%', flexGrow: 1, alignItems: 'center' },
 });

@@ -11,8 +11,8 @@ import { grayscaleImage } from '@/utils/sized-image';
 
 import { headingFace, useEditorialLayout } from './primitives';
 
-/** Clear at the top, 60% black at the foot: the kit's fade, as an image so no gradient package is needed. */
-const FADE = require('@/assets/images/home/fade-bottom.png');
+/** Clear at the top, black at the foot: the kit's fade, as an image so no gradient package is needed. */
+const FADE = require('@/assets/images/kit/fade.png');
 
 /**
  * Kit "Follow Us" (Figma 969:9114, 375 × 460): title 40 tall at y 16, Instagram glyph 24 at
@@ -32,14 +32,14 @@ export function FollowUs({ products, onOpenProduct }: { products: CardProduct[];
   const instagram = SOCIAL_LINKS.find((link) => link.id === 'instagram' && link.url);
   const title = fs(18);
   const caption = fs(14);
-  const fade = tile * 0.4;
+  const fade = s(39.5);
 
   return (
     <View style={{ backgroundColor: colors.editorial.page, paddingTop: s(16), paddingBottom: s(17) }}>
       <Text
         accessibilityRole="header"
         maxFontSizeMultiplier={1.3}
-        style={[styles.title, { color: colors.editorial.ink, fontSize: title, lineHeight: title * 2.2, letterSpacing: title * 0.22 }]}
+        style={[styles.title, { color: colors.editorial.ink, fontSize: title, lineHeight: title * (40 / 18), letterSpacing: title * (4 / 18) }]}
       >
         FOLLOW US
       </Text>
@@ -52,7 +52,7 @@ export function FollowUs({ products, onOpenProduct }: { products: CardProduct[];
         onPress={instagram ? () => void Linking.openURL(instagram.url) : undefined}
         style={[styles.instagram, { marginTop: s(-8) }]}
       >
-        <Ionicons name="logo-instagram" size={Math.max(22, s(24))} color={colors.editorial.ink} />
+        <Ionicons name="logo-instagram" size={s(24)} color={colors.editorial.body} />
       </Touchable>
 
       <View style={[styles.grid, { paddingHorizontal: gutter, columnGap: gap, rowGap, marginTop: s(8) }]}>
@@ -71,7 +71,7 @@ export function FollowUs({ products, onOpenProduct }: { products: CardProduct[];
             <Text
               numberOfLines={1}
               maxFontSizeMultiplier={1.3}
-              style={[styles.caption, { color: colors.editorial.onPhoto, fontSize: caption, lineHeight: caption * 1.45, left: s(10), right: s(10), bottom: s(10) }]}
+              style={[styles.caption, { color: colors.editorial.onPhoto, fontSize: caption, lineHeight: caption * (16 / 14), left: s(12), right: s(10), bottom: s(9) }]}
             >
               @{product.name}
             </Text>
@@ -87,5 +87,5 @@ const styles = StyleSheet.create({
   instagram: { alignSelf: 'center', width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   fade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  caption: { ...headingFace, position: 'absolute', letterSpacing: 0.3, textShadowColor: 'rgba(0,0,0,0.35)', textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } },
+  caption: { ...headingFace, position: 'absolute', letterSpacing: 1 },
 });

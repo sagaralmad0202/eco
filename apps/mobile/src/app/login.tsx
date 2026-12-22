@@ -210,11 +210,11 @@ export default function LoginScreen() {
   return (
     <KitFormScreen backLabel="Go back" onBack={goBack} scrollRef={scrollRef}>
       <AuthTabs active="login" onChange={() => router.replace({ pathname: '/signup', params: { email: email.trim() } })} />
-      <View style={{ marginTop: s(30), marginBottom: s(18) }}>
+      <View style={{ marginTop: s(30), marginBottom: s(25) }}>
         <AuthIntro title="Have an account?">Sign in to speed up the checkout process and manage your orders</AuthIntro>
       </View>
 
-      <View style={{ gap: s(12) }}>
+      <View style={{ gap: s(13) }}>
         <KitField
           ref={emailRef}
           label="Email Address"
@@ -270,9 +270,9 @@ export default function LoginScreen() {
           Keyboard.dismiss();
           router.push({ pathname: '/forgot-password', params: { email: email.trim(), from: 'login' } });
         }}
-        style={{ alignSelf: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: s(16), marginTop: s(14), marginBottom: s(8) }}
+        style={{ alignSelf: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: s(16), marginTop: s(40) - 10, marginBottom: s(60) - 10 }}
       >
-        <Text style={[headingFace, { color: colors.editorial.price, fontSize: fs(14) }]}>Forgot password?</Text>
+        <Text style={[headingFace, { color: colors.editorial.price, fontSize: fs(14), lineHeight: fs(24) }]}>Forgot password?</Text>
       </Touchable>
 
       {biometricMode ? (
@@ -300,7 +300,7 @@ export default function LoginScreen() {
       )}
 
       {!keyboardVisible ? (
-        <View style={{ gap: s(16), marginTop: s(20) }}>
+        <View style={{ gap: s(15), marginTop: s(15) }}>
           <KitOr />
           <KitButton
             outline

@@ -7,11 +7,12 @@
 
 /**
  * Footer contact lines. Until the real values are set (EXPO_PUBLIC_SUPPORT_EMAIL / _PHONE /
- * _HOURS), the footer shows the HiFashion kit's sample text so it looks like the design.
- * TODO before release: set the env values; the samples are not eco's contact details.
+ * _HOURS), the footer shows these. The email is eco's; the phone and hours are still the
+ * HiFashion kit's sample text.
+ * TODO before release: set the env values.
  */
 const PLACEHOLDER_CONTACT = {
-  email: 'Support@HiFashion.com',
+  email: 'support@eco.com',
   phone: '+60 825 876',
   hours: '08:00 - 22:00 - Everyday',
 };

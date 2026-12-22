@@ -4,8 +4,11 @@ import { Modal, Toast } from '@ant-design/react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 
-import { KitButton, KitCheckbox, KitField } from '@/components/auth/kit-auth';
-import { KitFormScreen } from '@/components/auth/kit-form-screen';
+import { KitButton, KitCheckbox } from '@/components/auth/kit-auth';
+import { KitFormScreen, KitPageTitle } from '@/components/auth/kit-form-screen';
+import { KitBlackBar } from '@/components/home/editorial/kit-bag';
+import { KitIcon } from '@/components/home/editorial/kit-icon';
+import { KitLineField } from '@/components/home/editorial/kit-line-field';
 import { headingFace, SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
 import { Text, type TextInput } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
@@ -49,11 +52,11 @@ function formErrors(form: Form): FormErrors {
 export default function AddressesScreen() {
   const router = useRouter();
   const leave = useBackTo('/profile');
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const { s, fs } = useEditorialLayout();
   const { user, isAuthenticated, isLoading } = useAuth();
   const userId = isAuthenticated ? user?.id : undefined;
-  const { ink, body, muted, rule } = colors.editorial;
+  const { ink, body, muted, rule, label } = colors.editorial;
 
   // Kept with the account it belongs to: never show one shopper's addresses to the next one on this device.
   const [saved, setSaved] = useState<{ userId: string; items: ShippingAddress[] }>();
@@ -185,7 +188,7 @@ export default function AddressesScreen() {
     const next = FIELDS[FIELDS.indexOf(key) + 1];
     const digits = key === 'postalCode' || key === 'phone';
     return (
-      <KitField
+      <KitLineField
         ref={(input) => { inputs.current[key] = input; }}
         label={label}
         value={form[key]}
@@ -206,18 +209,24 @@ export default function AddressesScreen() {
     );
   };
   const pair = (left: ReactNode, right: ReactNode) => (
-    <View style={{ flexDirection: 'row', gap: s(16) }}>
-      <View style={styles.flex}>{left}</View>
-      <View style={styles.flex}>{right}</View>
+    <View style={{ flexDirection: 'row', gap: s(23) }}>
+      <View style={{ flex: 155 }}>{left}</View>
+      <View style={{ flex: 165 }}>{right}</View>
     </View>
   );
+  const line = [headingFace, { color: label, fontSize: fs(14), lineHeight: fs(22) }];
   const message = [headingFace, { color: body, fontSize: fs(14), lineHeight: fs(14) * 1.55, textAlign: 'center' as const }];
 
   if (editing) {
     return (
-      <KitFormScreen backLabel="Back to shipping addresses" onBack={goBack} bottomInset={false}>
-        <SectionTitle>{editing === 'new' ? 'Add address' : 'Edit address'}</SectionTitle>
-        <View style={{ gap: s(12), marginTop: s(16), marginBottom: s(16) }}>
+      <KitFormScreen
+        backLabel="Back to shipping addresses"
+        onBack={goBack}
+        bottomInset={false}
+        bar={<KitBlackBar icon={editing === 'new' ? 'plus' : 'check'} label={editing === 'new' ? 'Add now' : 'Save'} busy={busy} onPress={save} />}
+      >
+        <SectionTitle ruleTop={32.57} style={{ marginTop: s(9.75) }}>{editing === 'new' ? 'Add shipping address' : 'Edit address'}</SectionTitle>
+        <View style={{ gap: s(20.5), marginTop: s(26.4) }}>
           {pair(
             field('firstName', 'First name', { maxLength: 50, autoComplete: 'given-name', textContentType: 'givenName' }),
             field('lastName', 'Last name', { maxLength: 49, autoComplete: 'family-name', textContentType: 'familyName' }),
@@ -234,7 +243,6 @@ export default function AddressesScreen() {
             <KitCheckbox checked={makeDefault} onChange={setMakeDefault} label="Use as my default address">Use as my default address</KitCheckbox>
           ) : null}
         </View>
-        <KitButton label={editing === 'new' ? 'Add now' : 'Save'} busy={busy} onPress={save} />
         {editing === 'new' ? null : (
           <Touchable accessibilityLabel="Remove this address" activeOpacity={0.6} disabled={busy} onPress={() => confirmRemove(editing)} style={styles.remove}>
             <Text style={[headingFace, { color: colors.status.danger.text, fontSize: fs(14) }]}>Remove address</Text>
@@ -246,8 +254,8 @@ export default function AddressesScreen() {
 
   return (
     <KitFormScreen backLabel="Back to account" onBack={goBack} bottomInset={false}>
-      <SectionTitle>Shipping address</SectionTitle>
-      <View style={{ marginTop: s(18) }}>
+      <KitPageTitle>Shipping address</KitPageTitle>
+      <View style={{ marginTop: s(29.7) }}>
         {!isAuthenticated ? (
           isLoading ? null : (
             <View style={{ marginTop: s(12), gap: s(24) }}>
@@ -265,26 +273,22 @@ export default function AddressesScreen() {
         ) : (
           <>
             {addresses.map((address) => (
-              <View key={address.id} style={[styles.row, { paddingLeft: s(16), paddingVertical: s(16), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: rule }]}>
-                <View style={[styles.flex, { gap: s(4) }]}>
-                  <Text style={[headingFace, { color: ink, fontSize: fs(14) }]}>
-                    {address.fullName}
-                    {address.isDefault ? <Text style={[headingFace, { color: muted, fontSize: fs(10), letterSpacing: 1 }]}>{'   DEFAULT'}</Text> : null}
+              <View key={address.id} style={[styles.row, { paddingLeft: s(18), paddingTop: s(18), paddingBottom: s(22.3), borderBottomWidth: 1, borderBottomColor: isDark ? rule : 'rgba(0,0,0,0.1)' }]}>
+                <View style={styles.flex}>
+                  <Text style={line}>
+                    {[address.fullName, address.line1, address.line2, address.city, `${address.state} ${address.postalCode}`].filter(Boolean).join(', ')}
                   </Text>
-                  <Text style={[headingFace, { color: body, fontSize: fs(13), lineHeight: fs(13) * 1.5 }]}>
-                    {[address.line1, address.line2, address.city, `${address.state} ${address.postalCode}`].filter(Boolean).join(', ')}
-                  </Text>
-                  <Text style={[headingFace, { color: body, fontSize: fs(13) }]}>{address.phone}</Text>
+                  <Text style={[line, { marginTop: s(7.7) }]}>{address.phone}{address.isDefault ? '  ·  Default' : ''}</Text>
                 </View>
                 <Touchable accessibilityLabel={`Edit address, ${address.fullName}, ${address.line1}`} activeOpacity={0.6} onPress={() => open(address)} style={styles.icon}>
-                  <Ionicons name="pencil-outline" size={18} color={ink} />
+                  <Ionicons name="pencil-outline" size={s(20)} color={label} />
                 </Touchable>
               </View>
             ))}
-            <Touchable accessibilityLabel="Add new shipping address" activeOpacity={0.6} onPress={() => open('new')} style={[styles.row, { paddingLeft: s(16), minHeight: Math.max(56, s(72)) }]}>
-              <Text style={[headingFace, styles.flex, { color: ink, fontSize: fs(16) }]}>Add New Shipping Address</Text>
+            <Touchable accessibilityLabel="Add new shipping address" activeOpacity={0.6} onPress={() => open('new')} style={[styles.row, { paddingLeft: s(18), minHeight: s(84) }]}>
+              <Text style={[headingFace, styles.flex, { color: ink, fontSize: fs(18), lineHeight: fs(21) }]}>Add New Shipping Address</Text>
               <View style={styles.icon}>
-                <Ionicons name="add" size={22} color={ink} />
+                <KitIcon name="plus" size={s(20)} color={label} />
               </View>
             </Touchable>
           </>
@@ -297,6 +301,6 @@ export default function AddressesScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   row: { flexDirection: 'row', alignItems: 'center' },
-  icon: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 48, height: 48, marginRight: -1, alignItems: 'center', justifyContent: 'center' },
   remove: { alignSelf: 'center', justifyContent: 'center', minHeight: 48, paddingHorizontal: 16, marginTop: 8 },
 });

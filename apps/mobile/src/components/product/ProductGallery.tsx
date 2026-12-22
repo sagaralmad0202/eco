@@ -3,6 +3,7 @@ import {
   Modal,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -12,15 +13,14 @@ import { Touchable } from '@/components/ui/touchable';
 import { FadeImage } from '@/components/ui/fade-image';
 import { useReducedMotion } from 'react-native-reanimated';
 import { prefetchImages } from '@/utils/sized-image';
-import { Card } from '@ant-design/react-native';
 import { ThemeContext } from '@ant-design/react-native/lib/style';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { darkColors, duration, font, haptics, typography, useAppTheme } from '@/theme';
-
-/** Thumbnail strip photo size in points (matches styles.thumbnail). */
-const THUMBNAIL_SIZE = 60;
+import { KitIcon } from '@/components/home/editorial/kit-icon';
+import { Diamond, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { darkColors, duration, haptics, useAppTheme } from '@/theme';
 
 /** The photo viewer is always dark, whatever the app's colour scheme. */
 const VIEWER = darkColors;
@@ -43,7 +43,7 @@ function GalleryImage({
   uri?: string;
   thumbnail?: boolean;
   expanded?: boolean;
-  /** Drawn width in points; left out in the zoomed viewer, which keeps the full-size photo. */
+  /** Drawn width in points, so only a copy that size is downloaded. */
   slotWidth?: number;
 }) {
   const [failed, setFailed] = useState(false);
@@ -80,8 +80,8 @@ function GalleryImage({
     <FadeImage
       source={{ uri }}
       style={styles.image}
-      resizeMode={expanded ? 'contain' : 'cover'}
-      displayWidth={expanded ? undefined : slotWidth}
+      resizeMode="cover"
+      displayWidth={slotWidth}
       // A new colour cross-dissolves over the previous photo instead of flashing empty.
       transition={reduceMotion ? 0 : { duration: duration.slow, effect: 'cross-dissolve', timing: 'ease-in-out' }}
       onError={() => setFailed(true)}
@@ -90,29 +90,21 @@ function GalleryImage({
   );
 }
 
-export default function ProductGallery({
-  images,
-  productName,
-  tag,
-  dots = false,
-}: {
-  images: string[];
-  productName: string;
-  tag?: string | null;
-  /** The HiFashion kit's look: small dots under the photo instead of thumbnails and the "1 / 4" counter. */
-  dots?: boolean;
-}) {
-  const ui = useContext(ThemeContext);
+/**
+ * The kit's product photos: a 343 × 460 photo with diamonds under it, or (Product Detail_Layout2)
+ * a square one with 77pt thumbnails, the chosen one underlined with a diamond.
+ */
+export default function ProductGallery({ images, productName, square = false }: { images: string[]; productName: string; square?: boolean }) {
   const { colors } = useAppTheme();
-  const badgeColors = { backgroundColor: colors.surface.default, color: colors.text.primary };
+  const { s } = useEditorialLayout();
+  const thumb = s(77);
   const [width, setWidth] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [preview, setPreview] = useState<string>();
+  const [preview, setPreview] = useState<number | null>(null);
   const slides = useRef<ScrollView>(null);
   const thumbnails = useRef<ScrollView>(null);
   const selectedIndex = useRef(0);
   const hasPhotos = images.length > 1;
-  const badge = tag?.replace('🔥', '').replace(/hot/i, 'Popular').trim();
 
   useEffect(() => {
     slides.current?.scrollTo({ x: selectedIndex.current * width, animated: false });
@@ -135,7 +127,7 @@ export default function ProductGallery({
   function selectImage(index: number) {
     selectedIndex.current = index;
     setActiveIndex(index);
-    thumbnails.current?.scrollTo({ x: Math.max(0, (index - 1) * 68), animated: true });
+    thumbnails.current?.scrollTo({ x: Math.max(0, (index - 1) * s(89)), animated: true });
   }
 
   function finishSwipe(event: NativeSyntheticEvent<NativeScrollEvent>) {
@@ -145,9 +137,8 @@ export default function ProductGallery({
   }
 
   return (
-    <View style={styles.gallery}>
-      <Card style={{ borderRadius: ui.radius_lg, overflow: 'hidden', paddingBottom: 0 }}>
-        <View style={[styles.stage, { backgroundColor: colors.surface.muted }]} onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
+    <View>
+        <View style={[styles.stage, { aspectRatio: square ? 1 : 343 / 460, backgroundColor: colors.surface.muted }]} onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
           {width > 0 && (
             <ScrollView
               ref={slides}
@@ -164,7 +155,7 @@ export default function ProductGallery({
                   // and cross-fades, instead of being torn down and fading in from blank.
                   key={index}
                   style={[styles.slide, { width }]}
-                  onPress={() => setPreview(uri)}
+                  onPress={() => setPreview(index)}
                   disabled={!uri}
                   activeOpacity={0.94}
                   scaleTo={1}
@@ -178,45 +169,34 @@ export default function ProductGallery({
               ))}
             </ScrollView>
           )}
-          <View pointerEvents="none" style={styles.overlays}>
-            {badge ? <Text style={[styles.badge, styles.tag, badgeColors]}>{badge}</Text> : <View />}
-            {hasPhotos && !dots && (
-              <Text style={[styles.badge, badgeColors]} accessibilityLabel={`Photo ${activeIndex + 1} of ${images.length}`}>
-                {activeIndex + 1} / {images.length}
-              </Text>
-            )}
-          </View>
+          {images.length > 0 ? (
+            <Touchable accessibilityRole="button" accessibilityLabel="View photos full screen" activeOpacity={0.8} onPress={() => setPreview(activeIndex)} hitSlop={8} style={[styles.expand, { right: s(square ? 13 : 12), bottom: s(square ? 13 : 12), width: s(36), height: s(36), borderRadius: s(18) }]}>
+              <KitIcon name="resize" size={s(24)} color="#FCFCFC" />
+            </Touchable>
+          ) : null}
         </View>
-      </Card>
-      {hasPhotos && dots && (
-        <View style={styles.dots}>
+      {hasPhotos && !square ? (
+        <View style={[styles.dots, { gap: s(14) - 5.66, marginTop: s(10.2) }]}>
           {images.map((_, index) => (
             <Touchable
               key={index}
               accessibilityRole="button"
               accessibilityLabel={`Show photo ${index + 1} of ${images.length}`}
               accessibilityState={{ selected: activeIndex === index }}
-              hitSlop={8}
+              hitSlop={{ top: 16, bottom: 16, left: 4, right: 4 }}
               onPress={() => {
                 if (activeIndex !== index) haptics.selection();
                 selectImage(index);
                 slides.current?.scrollTo({ x: index * width, animated: true });
               }}
             >
-              <View style={[styles.dot, activeIndex === index
-                ? { backgroundColor: colors.text.primary, borderColor: colors.text.primary }
-                : { backgroundColor: 'transparent', borderColor: colors.text.tertiary }]} />
+              <Diamond filled={activeIndex === index} color={colors.editorial.muted} />
             </Touchable>
           ))}
         </View>
-      )}
-      {hasPhotos && !dots && (
-        <ScrollView
-          ref={thumbnails}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.thumbnails}
-        >
+      ) : null}
+      {hasPhotos && square ? (
+        <ScrollView ref={thumbnails} horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: s(13.7), marginBottom: -4 }} contentContainerStyle={{ gap: s(12), paddingBottom: 4 }}>
           {images.map((uri, index) => (
             <Touchable
               key={index}
@@ -224,43 +204,94 @@ export default function ProductGallery({
               accessibilityLabel={`Show photo ${index + 1}`}
               accessibilityState={{ selected: activeIndex === index }}
               activeOpacity={0.8}
-              style={[styles.thumbnail, { backgroundColor: colors.surface.muted, borderColor: activeIndex === index ? colors.border.focus : colors.border.default }]}
+              style={{ width: thumb, height: thumb, backgroundColor: colors.surface.muted }}
               onPress={() => {
                 if (activeIndex !== index) haptics.selection();
                 selectImage(index);
                 slides.current?.scrollTo({ x: index * width, animated: false });
               }}
             >
-              <GalleryImage uri={uri} thumbnail slotWidth={THUMBNAIL_SIZE} />
+              <View style={[StyleSheet.absoluteFill, styles.clip]}><GalleryImage uri={uri} thumbnail slotWidth={thumb} /></View>
+              {activeIndex === index ? (
+                <View style={styles.chosen}>
+                  <View style={[styles.chosenLine, { backgroundColor: colors.editorial.accent }]} />
+                  <Diamond color={colors.editorial.accent} />
+                </View>
+              ) : null}
             </Touchable>
           ))}
         </ScrollView>
-      )}
-      <Modal visible={!!preview} animationType="fade" onRequestClose={() => setPreview(undefined)}>
-        <SafeAreaView style={styles.fullscreen}>
-          <Touchable
-            accessibilityRole="button"
-            accessibilityLabel="Close photo preview"
-            style={styles.closePhoto}
-            onPress={() => setPreview(undefined)}
-          >
-            <Ionicons name="close" size={24} color={VIEWER.icon.primary} />
-          </Touchable>
-          <View style={styles.previewFrame}>
-            {preview && <GalleryImage key={preview} uri={preview} expanded />}
-          </View>
-        </SafeAreaView>
-      </Modal>
+      ) : null}
+      {preview !== null ? <FullScreenPhotos images={images} productName={productName} start={preview} onClose={() => setPreview(null)} /> : null}
     </View>
   );
 }
 
+/**
+ * The kit's Full screen: 375 × 500 photos down the page, 12 apart, on 90% black over the product;
+ * ✕ at 327,21, diamonds down the right side and a warm fade at the foot.
+ */
+function FullScreenPhotos({ images, productName, start, onClose }: { images: string[]; productName: string; start: number; onClose: () => void }) {
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const { s } = useEditorialLayout();
+  const photoHeight = Math.round(Math.min(width * (500 / 375), height * 0.85));
+  const gap = s(12);
+  const step = photoHeight + gap;
+  const top = insets.top + s(78);
+  const list = useRef<ScrollView>(null);
+  const placed = useRef(false);
+  const [current, setCurrent] = useState(start);
+
+  return (
+    <Modal visible transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={onClose}>
+      <View accessibilityViewIsModal style={styles.fullscreen}>
+        <ScrollView
+          ref={list}
+          showsVerticalScrollIndicator={false}
+          scrollEventThrottle={32}
+          contentContainerStyle={{ paddingTop: top, paddingBottom: insets.bottom + s(48) }}
+          onContentSizeChange={() => {
+            // Opens at the photo that was showing.
+            if (placed.current) return;
+            placed.current = true;
+            list.current?.scrollTo({ y: start * step, animated: false });
+          }}
+          onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+            const atEnd = contentOffset.y > 0 && contentOffset.y + layoutMeasurement.height >= contentSize.height - 4;
+            setCurrent(atEnd ? images.length - 1 : Math.max(0, Math.min(images.length - 1, Math.round(contentOffset.y / step))));
+          }}
+        >
+          {images.map((uri, index) => (
+            <View key={index} accessible accessibilityRole="image" accessibilityLabel={`Photo ${index + 1} of ${images.length}, ${productName}`} style={[styles.viewerPhoto, { height: photoHeight, marginBottom: index < images.length - 1 ? gap : 0 }]}>
+              <GalleryImage uri={uri} expanded slotWidth={width} />
+            </View>
+          ))}
+        </ScrollView>
+        <LinearGradient
+          pointerEvents="none"
+          colors={['rgba(168,113,90,0)', 'rgba(168,113,90,0.082)', 'rgba(168,113,90,0.332)', 'rgba(168,113,90,0.668)', 'rgba(168,113,90,0.918)', '#A8715A']}
+          locations={[0, 0.21, 0.42, 0.64, 0.85, 1]}
+          style={[styles.viewerFade, { height: s(129.7) }]}
+        />
+        {images.length > 1 ? (
+          <View pointerEvents="none" style={[styles.viewerDots, { right: s(16), gap: s(14) - 5.66 }]}>
+            {images.map((_, index) => (
+              <Diamond key={index} color={index === current ? '#A8715A' : '#F9F9F9'} style={styles.viewerDot} />
+            ))}
+          </View>
+        ) : null}
+        <Touchable accessibilityRole="button" accessibilityLabel="Close photo preview" hitSlop={8} onPress={onClose} style={[styles.closePhoto, { top: insets.top + s(21), right: insets.right + s(16) }]}>
+          <KitIcon name="close" size={s(32)} color="#FCFCFC" />
+        </Touchable>
+      </View>
+    </Modal>
+  );
+}
+
 const styles = StyleSheet.create({
-  gallery: { gap: 12 },
-  dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10, paddingVertical: 4 },
-  dot: { width: 7, height: 7, borderRadius: 3.5, borderWidth: 1 },
-  // Same 2:3 shape as the product photos, so the whole outfit shows uncropped.
-  stage: { aspectRatio: 2 / 3 },
+  dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
+  stage: { width: '100%' },
   slide: { height: '100%' },
   image: { width: '100%', height: '100%' },
   fabricFrame: { width: '100%', height: '100%', overflow: 'hidden' },
@@ -275,43 +306,15 @@ const styles = StyleSheet.create({
     transform: [{ translateY: '-11%' }],
   },
   placeholder: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 8 },
-  overlays: {
-    position: 'absolute',
-    top: 12,
-    left: 12,
-    right: 12,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  badge: {
-    ...typography.labelSmall,
-    ...font('semibold'),
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 8,
-  },
-  tag: { textTransform: 'uppercase', letterSpacing: 0.7, flexShrink: 1 },
-  thumbnails: { gap: 8 },
-  thumbnail: {
-    width: 60,
-    height: 58,
-    borderRadius: 10,
-    borderWidth: 2,
-    overflow: 'hidden',
-  },
-  fullscreen: { flex: 1, backgroundColor: VIEWER.background.canvas },
-  previewFrame: { flex: 1, justifyContent: 'center', padding: 12 },
-  closePhoto: {
-    alignSelf: 'flex-end',
-    width: 44,
-    height: 44,
-    margin: 12,
-    borderRadius: 22,
-    backgroundColor: VIEWER.surface.raised,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 1,
-  },
+  clip: { overflow: 'hidden' },
+  chosen: { position: 'absolute', left: 0, right: 0, bottom: -4, height: 8, alignItems: 'center', justifyContent: 'center' },
+  chosenLine: { position: 'absolute', left: 0, right: 0, height: 1 },
+  fullscreen: { flex: 1, backgroundColor: 'rgba(0,0,0,0.9)' },
+  viewerFade: { position: 'absolute', left: 0, right: 0, bottom: 0, mixBlendMode: 'multiply' },
+  viewerPhoto: { width: '100%', alignItems: 'center', justifyContent: 'center' },
+  viewerDots: { position: 'absolute', top: 0, height: '92%', justifyContent: 'center' },
+  // A thin shadow keeps the white diamonds visible over a white photo.
+  viewerDot: { boxShadow: '0px 0px 3px rgba(0,0,0,0.55)' },
+  closePhoto: { position: 'absolute' },
+  expand: { position: 'absolute', backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
 });

@@ -16,6 +16,7 @@ import { SUPPORT_IS_PLACEHOLDER, SUPPORT_PHONE } from '@/constants/brand';
 import type { CategoryNode } from '@/services/products-api';
 
 import { SocialIcons } from './editorial-footer';
+import { KitIcon } from './kit-icon';
 import { Diamond, DiamondRule, headingFace, useEditorialLayout } from './primitives';
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
@@ -85,6 +86,17 @@ export function EditorialMenu({ visible, onClose, departments, isAuthenticated, 
   }, [visible, onClose]);
   const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }));
 
+  // The side line's thumb: as much of the track as the menu shows, moving with the scroll.
+  const scrolled = useSharedValue(0);
+  const [viewHeight, setViewHeight] = useState(0);
+  const [contentHeight, setContentHeight] = useState(0);
+  const track = Math.max(0, viewHeight - s(82));
+  const thumb = contentHeight > 0 ? track * Math.min(1, viewHeight / contentHeight) : 0;
+  const thumbStyle = useAnimatedStyle(() => {
+    const range = Math.max(1, contentHeight - viewHeight);
+    return { height: thumb, transform: [{ translateY: (track - thumb) * Math.min(1, Math.max(0, scrolled.value / range)) }] };
+  });
+
   if (!mounted) return null;
 
   const go = (href: Href) => {
@@ -106,22 +118,31 @@ export function EditorialMenu({ visible, onClose, departments, isAuthenticated, 
       <Animated.View
         accessibilityViewIsModal
         onAccessibilityEscape={onClose}
-        style={[styles.sheet, { backgroundColor: colors.editorial.footer, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }, sheetStyle]}
+        style={[styles.sheet, { backgroundColor: colors.editorial.sheet, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }, sheetStyle]}
       >
         <Touchable
           accessibilityRole="button"
           accessibilityLabel="Close menu"
           activeOpacity={0.6}
           onPress={onClose}
-          style={[styles.close, { marginLeft: s(16) - 12, marginTop: s(4) }]}
+          style={[styles.close, { marginLeft: s(28) - 24, marginTop: s(22) - 24 }]}
         >
-          <Ionicons name="close-outline" size={Math.max(26, s(28))} color={ink} />
+          <KitIcon name="close" size={s(24)} color={colors.editorial.body} />
         </Touchable>
 
-        <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + s(32) }} showsVerticalScrollIndicator={false}>
-          {/* Department tabs over a thin rule; the active one is dark with a diamond under it. */}
-          <View style={{ marginHorizontal: gutter }}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" contentContainerStyle={{ gap: s(28) }}>
+        <View style={styles.flex}>
+        <ScrollView
+          contentContainerStyle={{ paddingBottom: insets.bottom + s(32) }}
+          showsVerticalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onLayout={(event) => setViewHeight(event.nativeEvent.layout.height)}
+          onContentSizeChange={(_, height) => setContentHeight(height)}
+          onScroll={(event) => { scrolled.value = event.nativeEvent.contentOffset.y; }}
+        >
+          {/* Department tabs over a thin rule; the active one is dark with an accent line and diamond under it. */}
+          <View style={{ paddingTop: s(8) }}>
+            <View style={[styles.tabRule, { left: s(19), right: s(46), bottom: s(5), backgroundColor: grey }]} />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" contentContainerStyle={{ gap: s(46), paddingLeft: s(19), paddingRight: s(8) }}>
               {tree.map((dept) => {
                 const selected = dept.slug === active?.slug;
                 return (
@@ -131,30 +152,43 @@ export function EditorialMenu({ visible, onClose, departments, isAuthenticated, 
                     accessibilityState={{ selected }}
                     accessibilityLabel={dept.name}
                     activeOpacity={0.7}
+                    hitSlop={{ top: 4, bottom: 4, left: 16, right: 16 }}
                     onPress={() => {
                       haptics.selection();
                       setActiveSlug(dept.slug);
                       setExpanded(null);
                     }}
-                    style={styles.tab}
+                    style={{ paddingBottom: s(10) }}
                   >
                     <Text
                       maxFontSizeMultiplier={1.4}
-                      style={[headingFace, { color: selected ? ink : grey, fontSize: tabFont, lineHeight: tabFont * 1.6, letterSpacing: tabFont * 0.28 }]}
+                      style={[headingFace, { color: colors.editorial.body, opacity: selected ? 1 : 0.5, fontSize: tabFont, lineHeight: tabFont * (34 / 14), letterSpacing: 3 }]}
                     >
                       {dept.name.toUpperCase()}
                     </Text>
-                    <Diamond size={5} color={selected ? colors.editorial.accent : 'transparent'} style={styles.tabMarker} />
+                    {selected ? (
+                      <View style={[styles.tabLine, { bottom: s(5) - 4 }]}>
+                        <View style={[styles.tabAccent, { backgroundColor: colors.editorial.accent }]} />
+                        <Diamond size={6} color={colors.editorial.accent} />
+                      </View>
+                    ) : null}
                   </Touchable>
                 );
               })}
             </ScrollView>
-            <View style={[styles.hairline, { backgroundColor: colors.editorial.rule }]} />
           </View>
 
           {/* Rows: new in this department, then each category; a category opens to its sub-categories. */}
-          <View style={{ marginTop: s(12), paddingHorizontal: gutter }}>
-            <MenuRow label="New" font={rowFont} onPress={() => go(shop({ collection: 'new-arrivals', category: active?.slug ?? 'all' }))} />
+          <View style={{ marginTop: s(14.7), paddingLeft: s(17.6), paddingRight: s(41.4) }}>
+            <MenuRow label="New" font={rowFont} chevron={expanded === 'new' ? 'up' : 'down'} expanded={expanded === 'new'} onPress={() => setExpanded(expanded === 'new' ? null : 'new')} />
+            {expanded === 'new' ? (
+              <View style={{ paddingLeft: s(18.4) }}>
+                <MenuRow label="All new" font={rowFont} sub onPress={() => go(shop({ collection: 'new-arrivals', category: active?.slug ?? 'all' }))} />
+                {active?.children.map((cat) => (
+                  <MenuRow key={cat.id} label={cat.name} font={rowFont} sub onPress={() => go(shop({ collection: 'new-arrivals', category: cat.slug }))} />
+                ))}
+              </View>
+            ) : null}
             {active?.children.map((cat) => {
               const open = expanded === cat.id;
               const hasChildren = cat.children.length > 0;
@@ -168,10 +202,10 @@ export function EditorialMenu({ visible, onClose, departments, isAuthenticated, 
                     onPress={() => (hasChildren ? setExpanded(open ? null : cat.id) : go(shop({ category: cat.slug })))}
                   />
                   {open ? (
-                    <View style={{ paddingLeft: s(17), paddingBottom: s(4) }}>
-                      <MenuRow label={`All ${cat.name}`} font={fs(15)} muted onPress={() => go(shop({ category: cat.slug }))} />
+                    <View style={{ paddingLeft: s(18.4) }}>
+                      <MenuRow label={`All ${cat.name}`} font={rowFont} sub onPress={() => go(shop({ category: cat.slug }))} />
                       {cat.children.map((sub) => (
-                        <MenuRow key={sub.id} label={sub.name} font={fs(15)} muted onPress={() => go(shop({ category: sub.slug }))} />
+                        <MenuRow key={sub.id} label={sub.name} font={rowFont} sub onPress={() => go(shop({ category: sub.slug }))} />
                       ))}
                     </View>
                   ) : null}
@@ -183,17 +217,27 @@ export function EditorialMenu({ visible, onClose, departments, isAuthenticated, 
             ) : null}
           </View>
 
-          {/* Icon rows, as the kit's phone and store rows. */}
-          <View style={{ marginTop: s(24), paddingHorizontal: gutter }}>
+          {/* The kit's phone and store rows, its rule and social icons; eco's own rows follow. */}
+          <View style={{ marginTop: s(18.8), paddingHorizontal: s(18.3) }}>
             {SUPPORT_PHONE ? (
               <IconRow
                 icon="call-outline"
                 label={SUPPORT_PHONE}
                 font={rowFont}
+                spaced
                 onPress={SUPPORT_IS_PLACEHOLDER.phone ? undefined : () => void Linking.openURL(`tel:${SUPPORT_PHONE.replace(/[^+\d]/g, '')}`)}
               />
             ) : null}
-            <IconRow icon="storefront-outline" label="Eco store" font={rowFont} onPress={() => go('/products')} />
+            <IconRow icon="location-outline" label="Eco store" font={rowFont} onPress={() => go('/products')} />
+          </View>
+          <View style={{ alignItems: 'center', marginTop: s(19.7) }}>
+            <DiamondRule color={colors.editorial.label} />
+            <View style={{ marginTop: s(12) }}>
+              <SocialIcons pitch={59} color={colors.editorial.label} />
+            </View>
+          </View>
+
+          <View style={{ marginTop: s(20), paddingHorizontal: s(18.3) }}>
             <IconRow icon="receipt-outline" label="My orders" font={rowFont} onPress={() => go(isAuthenticated ? '/orders' : '/login')} />
             {isAuthenticated ? (
               <IconRow icon="person-outline" label={name} font={rowFont} onPress={() => go('/profile')} />
@@ -223,16 +267,19 @@ export function EditorialMenu({ visible, onClose, departments, isAuthenticated, 
             <ThemeSwitcher />
           </View>
 
-          <View style={{ alignItems: 'center', marginTop: s(28), gap: s(16) }}>
-            <DiamondRule color={colors.editorial.rule} />
-            <SocialIcons />
-            {version ? (
-              <Text maxFontSizeMultiplier={1.4} style={[headingFace, { color: grey, fontSize: fs(11) }]}>
-                Version {version}
-              </Text>
-            ) : null}
-          </View>
+          {version ? (
+            <Text maxFontSizeMultiplier={1.4} style={[headingFace, { color: grey, fontSize: fs(11), textAlign: 'center', marginTop: s(24) }]}>
+              Version {version}
+            </Text>
+          ) : null}
         </ScrollView>
+        {/* Menu_Expand's thin line at the side: how far down an opened menu you are. */}
+        {expanded && contentHeight > viewHeight + 1 ? (
+          <View pointerEvents="none" style={[styles.track, { top: s(82), right: s(15.5), backgroundColor: colors.editorial.rule }]}>
+            <Animated.View style={[{ backgroundColor: colors.editorial.accent }, thumbStyle]} />
+          </View>
+        ) : null}
+        </View>
       </Animated.View>
     </Modal>
   );
@@ -244,14 +291,14 @@ function MenuRow({
   font,
   chevron,
   expanded,
-  muted = false,
+  sub = false,
   onPress,
 }: {
   label: string;
   font: number;
   chevron?: 'down' | 'up' | 'forward';
   expanded?: boolean;
-  muted?: boolean;
+  sub?: boolean;
   onPress: () => void;
 }) {
   const { colors } = useAppTheme();
@@ -266,28 +313,24 @@ function MenuRow({
         haptics.selection();
         onPress();
       }}
-      style={[styles.row, { minHeight: Math.max(44, s(46)) }]}
+      style={[styles.row, { minHeight: Math.max(44, s(sub ? 45.5 : 48.5)) }]}
     >
       <Text
         numberOfLines={2}
         maxFontSizeMultiplier={1.6}
-        style={[headingFace, styles.flex, { color: muted ? colors.editorial.body : colors.editorial.ink, fontSize: font, lineHeight: font * 1.4 }]}
+        style={[headingFace, styles.flex, { color: colors.editorial.body, fontSize: font, lineHeight: font * 1.4 }]}
       >
         {label}
       </Text>
       {chevron ? (
-        <Ionicons
-          name={chevron === 'down' ? 'chevron-down-outline' : chevron === 'up' ? 'chevron-up-outline' : 'chevron-forward-outline'}
-          size={Math.max(18, s(20))}
-          color={colors.editorial.muted}
-        />
+        <KitIcon name={chevron === 'forward' ? 'chevron-right' : chevron === 'up' ? 'chevron-up' : 'chevron-down'} size={s(24)} color={colors.editorial.body} style={{ opacity: 0.5 }} />
       ) : null}
     </Touchable>
   );
 }
 
 /** The kit's phone / store-locator row: outline icon, then Tenor Sans text in #333. */
-function IconRow({ icon, label, font, onPress }: { icon: IoniconName; label: string; font: number; onPress?: () => void }) {
+function IconRow({ icon, label, font, spaced, onPress }: { icon: IoniconName; label: string; font: number; spaced?: boolean; onPress?: () => void }) {
   const { colors } = useAppTheme();
   const { s } = useEditorialLayout();
   return (
@@ -297,13 +340,13 @@ function IconRow({ icon, label, font, onPress }: { icon: IoniconName; label: str
       disabled={!onPress}
       activeOpacity={0.6}
       onPress={onPress}
-      style={[styles.row, { minHeight: Math.max(44, s(46)), gap: s(14) }]}
+      style={[styles.row, { minHeight: Math.max(44, s(50.6)), gap: s(16) }]}
     >
-      <Ionicons name={icon} size={Math.max(20, s(22))} color={colors.editorial.body} />
+      <Ionicons name={icon} size={s(24)} color={colors.editorial.label} />
       <Text
         numberOfLines={1}
         maxFontSizeMultiplier={1.6}
-        style={[headingFace, styles.flex, { color: colors.editorial.body, fontSize: font, letterSpacing: 0.5 }]}
+        style={[headingFace, styles.flex, { color: colors.editorial.label, fontSize: font, letterSpacing: spaced ? font * 0.08 : 0 }]}
       >
         {label}
       </Text>
@@ -315,8 +358,9 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   sheet: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   close: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  tab: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingTop: 6 },
-  tabMarker: { marginTop: 6, marginBottom: -3 },
-  hairline: { height: StyleSheet.hairlineWidth * 2 },
+  tabRule: { position: 'absolute', height: StyleSheet.hairlineWidth * 2, opacity: 0.2 },
+  tabLine: { position: 'absolute', left: 0, right: 0, height: 8, alignItems: 'center', justifyContent: 'center' },
+  tabAccent: { position: 'absolute', left: 0, right: 0, height: 1 },
+  track: { position: 'absolute', bottom: 0, width: 1 },
   row: { flexDirection: 'row', alignItems: 'center' },
 });

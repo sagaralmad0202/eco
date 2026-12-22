@@ -4,9 +4,10 @@ import { Toast } from '@ant-design/react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 
-import { Diamond, DiamondRule, headingFace, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { KitLineField } from '@/components/home/editorial/kit-line-field';
+import { DiamondDots, headingFace, SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
 import { Reveal } from '@/components/ui/motion';
-import { Text, TextInput } from '@/components/ui/text';
+import { Text, type TextInput } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
 import { addCard } from '@/services/card-vault';
 import type { SavedCard } from '@/services/checkout-api';
@@ -35,13 +36,13 @@ const faceAt = (offset: number) => FACES[((offset % FACES.length) + FACES.length
 
 const CARD_WIDTH = 316;
 const CARD_RATIO = 190 / 316;
-const CARD_GAP = 14;
+const CARD_GAP = 13.6;
 /** Saved cards' text sits in a little further, so none of it shows in the edge beside the new card. */
 const SIDE_INSET = 19;
 /** Cards stop growing here, so tablets don't get a poster-sized one. */
 const MAX_CARD_WIDTH = 420;
 
-type BarProps = { icon: 'add'; label: string; busy: boolean; a11y: string; onPress: () => void };
+type BarProps = { icon: 'plus'; label: string; busy: boolean; a11y: string; onPress: () => void };
 
 export function AddCardScreen({ savedCards, phone, onAdded, onChoose, onRemove, onBusyChange, renderBar }: {
   savedCards: SavedCard[];
@@ -57,7 +58,7 @@ export function AddCardScreen({ savedCards, phone, onAdded, onChoose, onRemove, 
   const { colors } = useAppTheme();
   const { width: windowWidth } = useWindowDimensions();
   const { width: layoutWidth, s, fs, gutter } = useEditorialLayout();
-  const { ink, muted, rule, accent } = colors.editorial;
+  const { muted, accent } = colors.editorial;
 
   const [form, setForm] = useState<CardForm>(EMPTY_CARD);
   const [errors, setErrors] = useState<Partial<Record<CardField, string>>>({});
@@ -127,25 +128,8 @@ export function AddCardScreen({ savedCards, phone, onAdded, onChoose, onRemove, 
     }
   };
 
-  const field = (key: CardField, label: string, props: TextInputProps, ref?: React.Ref<TextInput>) => (
-    <View style={styles.field}>
-      <TextInput
-        ref={ref}
-        value={form[key]}
-        editable={!busy}
-        placeholder={label}
-        placeholderTextColor={muted}
-        accessibilityLabel={errors[key] ? `${label}. ${errors[key]}` : label}
-        autoCorrect={false}
-        spellCheck={false}
-        maxFontSizeMultiplier={1.5}
-        style={[headingFace, styles.input, { color: ink, borderBottomColor: errors[key] ? colors.status.danger.text : rule, fontSize: fs(15), minHeight: Math.max(48, s(50)) }]}
-        {...props}
-      />
-      {errors[key] ? (
-        <Text accessibilityLiveRegion="polite" style={[headingFace, { color: colors.status.danger.text, fontSize: fs(11), marginTop: s(4) }]}>{errors[key]}</Text>
-      ) : null}
-    </View>
+  const field = (key: CardField, label: string, props: TextInputProps & { hint?: string }, ref?: React.Ref<TextInput>) => (
+    <KitLineField ref={ref} label={label} value={form[key]} error={errors[key]} editable={!busy} spellCheck={false} {...props} />
   );
 
   const typed = digitsOf(form.number);
@@ -173,11 +157,10 @@ export function AddCardScreen({ savedCards, phone, onAdded, onChoose, onRemove, 
 
   return (
     <>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: s(24), paddingBottom: s(24) }}>
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: s(33.75), paddingBottom: s(20) }}>
         <View style={[styles.column, { maxWidth: layoutWidth }]}>
-          <Reveal style={{ alignItems: 'center', marginBottom: s(16), paddingHorizontal: gutter }}>
-            <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={[headingFace, { color: ink, fontSize: fs(18), letterSpacing: fs(18) * 0.22, textAlign: 'center' }]}>PAYMENT METHOD</Text>
-            <DiamondRule color={muted} style={{ marginTop: s(6) }} />
+          <Reveal style={{ marginBottom: s(12.9), paddingHorizontal: gutter }}>
+            <SectionTitle ruleTop={32.57}>Payment method</SectionTitle>
           </Reveal>
 
           <ScrollView
@@ -219,19 +202,18 @@ export function AddCardScreen({ savedCards, phone, onAdded, onChoose, onRemove, 
           <View
             accessible={savedCards.length > 0}
             accessibilityLabel={savedCards.length > 0 ? `Card ${at + left.length + 1} of ${savedCards.length + 1}` : undefined}
-            style={[styles.dots, { marginTop: s(14) }]}
+            style={{ marginTop: s(13.85) }}
           >
-            {Array.from({ length: sideDots * 2 + 1 }, (_, index) => index - sideDots).map((offset) => (
-              <Diamond key={offset} color={offset === at ? accent : muted} filled={offset === at} />
-            ))}
+            <DiamondDots count={sideDots * 2 + 1} active={at + sideDots} color={muted} activeColor={accent} gap={s(16) - 5.66} />
           </View>
 
-          <View style={{ paddingHorizontal: gutter, marginTop: s(12), gap: s(16) }}>
+          <View style={{ paddingHorizontal: gutter, marginTop: s(10), gap: s(20) }}>
             {at !== 0 ? (
               <Text style={[headingFace, { color: muted, fontSize: fs(11), textAlign: 'center' }]}>Tap the card to pay with it. Press and hold to remove it.</Text>
             ) : null}
             {field('name', 'Name On Card', {
               onChangeText: (value) => set('name', value),
+              hint: '*Please enter your name exactly as it appears on your card',
               autoCapitalize: 'words',
               autoComplete: 'cc-name',
               textContentType: 'creditCardName',
@@ -246,8 +228,8 @@ export function AddCardScreen({ savedCards, phone, onAdded, onChoose, onRemove, 
               textContentType: 'creditCardNumber',
               maxLength: 23,
             }, numberRef)}
-            <View style={{ flexDirection: 'row', gap: s(24), alignItems: 'flex-start' }}>
-              {field('month', 'Exp Month', {
+            <View style={{ flexDirection: 'row', gap: s(23), alignItems: 'flex-start' }}>
+              <View style={{ flex: 155 }}>{field('month', 'Exp Month', {
                 onChangeText: (value) => {
                   const month = digitsOf(value).slice(0, 2);
                   set('month', month);
@@ -258,8 +240,8 @@ export function AddCardScreen({ savedCards, phone, onAdded, onChoose, onRemove, 
                 textContentType: 'creditCardExpirationMonth',
                 accessibilityHint: 'Two digits, 01 to 12',
                 maxLength: 2,
-              }, monthRef)}
-              {field('year', 'Exp Year', {
+              }, monthRef)}</View>
+              <View style={{ flex: 165 }}>{field('year', 'Exp Year', {
                 onChangeText: (value) => {
                   const year = formatYear(value);
                   set('year', year);
@@ -270,7 +252,7 @@ export function AddCardScreen({ savedCards, phone, onAdded, onChoose, onRemove, 
                 textContentType: 'creditCardExpirationYear',
                 accessibilityHint: 'Last two digits of the year',
                 maxLength: 4,
-              }, yearRef)}
+              }, yearRef)}</View>
             </View>
             {field('cvv', 'CVV', {
               onChangeText: (value) => set('cvv', digitsOf(value).slice(0, cvvLength(form.number))),
@@ -286,7 +268,7 @@ export function AddCardScreen({ savedCards, phone, onAdded, onChoose, onRemove, 
           </View>
         </View>
       </ScrollView>
-      {renderBar({ icon: 'add', label: busy ? 'VERIFYING' : 'ADD CARD', busy, a11y: 'Add card. Charges 1 rupee to verify it, then refunds it', onPress: () => void submit() })}
+      {renderBar({ icon: 'plus', label: busy ? 'VERIFYING' : 'ADD CARD', busy, a11y: 'Add card. Charges 1 rupee to verify it, then refunds it', onPress: () => void submit() })}
     </>
   );
 }
@@ -329,7 +311,7 @@ function CardFace({ offset, width, brand, name, expiry, number, label }: {
   label?: string;
 }) {
   const scale = width / CARD_WIDTH;
-  const line = [headingFace, { color: '#FFFFFF', fontSize: 16 * scale }];
+  const line = [headingFace, { color: '#FFFFFF', fontSize: 16 * scale, lineHeight: 20 * scale }];
   return (
     <LinearGradient
       accessible={!!label}
@@ -337,7 +319,7 @@ function CardFace({ offset, width, brand, name, expiry, number, label }: {
       colors={faceAt(offset)}
       start={{ x: 0, y: 0.5 }}
       end={{ x: 1, y: 0.5 }}
-      style={{ width, height: width * CARD_RATIO, borderRadius: 16 * scale, paddingVertical: 12 * scale, paddingHorizontal: (offset === 0 ? 12 : SIDE_INSET) * scale, justifyContent: 'space-between' }}
+      style={{ width, height: width * CARD_RATIO, borderRadius: 16 * scale, paddingTop: 10.94 * scale, paddingBottom: 18.7 * scale, paddingLeft: (offset === 0 ? 11.75 : SIDE_INSET) * scale, paddingRight: (offset === 0 ? 11.3 : SIDE_INSET) * scale, justifyContent: 'space-between' }}
     >
       <View style={{ alignItems: 'flex-end', minHeight: 32 * scale }}>
         {brand && /master/i.test(brand) ? (
@@ -346,10 +328,10 @@ function CardFace({ offset, width, brand, name, expiry, number, label }: {
           <Text maxFontSizeMultiplier={1.1} style={[line, { letterSpacing: 1 }]}>{(brand ?? '').toUpperCase()}</Text>
         )}
       </View>
-      <View style={{ gap: 8 * scale, paddingBottom: 6 * scale }}>
+      <View style={{ gap: 4.66 * scale }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 * scale }}>
           <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[line, { flexShrink: 1 }]}>{name}</Text>
-          <Text maxFontSizeMultiplier={1.1} style={line}>{expiry}</Text>
+          <Text maxFontSizeMultiplier={1.1} style={[line, { marginRight: 1.9 * scale }]}>{expiry}</Text>
         </View>
         <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1} style={[line, { fontSize: 18 * scale, letterSpacing: 1 }]}>{number}</Text>
       </View>
@@ -359,7 +341,4 @@ function CardFace({ offset, width, brand, name, expiry, number, label }: {
 
 const styles = StyleSheet.create({
   column: { width: '100%', alignSelf: 'center' },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
-  field: { flex: 1, minWidth: 0 },
-  input: { borderBottomWidth: StyleSheet.hairlineWidth * 2, paddingVertical: 10, paddingHorizontal: 0 },
 });

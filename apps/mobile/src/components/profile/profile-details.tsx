@@ -3,7 +3,9 @@ import { Keyboard, StyleSheet, View } from 'react-native';
 import { Toast } from '@ant-design/react-native';
 import { useFocusEffect } from 'expo-router';
 
-import { KitButton, KitField } from '@/components/auth/kit-auth';
+import { KitField } from '@/components/auth/kit-auth';
+import { KitFormScreen, KitPageTitle } from '@/components/auth/kit-form-screen';
+import { KitBlackBar } from '@/components/home/editorial/kit-bag';
 import { headingFace, useEditorialLayout } from '@/components/home/editorial/primitives';
 import { FadeImage } from '@/components/ui/fade-image';
 import { Text, type TextInput } from '@/components/ui/text';
@@ -19,7 +21,7 @@ function initialsOf(name: string) {
 }
 
 /** Photo and name, then the shopper's details to edit in place (Figma 973:15747). Mount with the user's id as key. */
-export function ProfileDetails({ user }: { user: User }) {
+export function ProfileDetails({ user, onBack }: { user: User; onBack: () => void }) {
   const { setUser } = useAuth();
   const { colors } = useAppTheme();
   const { s, fs } = useEditorialLayout();
@@ -95,11 +97,17 @@ export function ProfileDetails({ user }: { user: User }) {
 
   const photo = profile?.avatarUrl ?? user.avatar;
   const name = fullName || user.email.split('@')[0];
-  const size = s(65);
+  const size = s(64);
 
   return (
-    <View>
-      <View accessible accessibilityLabel={`${name}, ${user.email}`} style={[styles.identity, { gap: s(12) }]}>
+    <KitFormScreen
+      backLabel="Back to my account"
+      onBack={onBack}
+      bottomInset={false}
+      bar={<KitBlackBar label="Save" busy={busy} disabled={!changed} onPress={() => void save()} />}
+    >
+      <KitPageTitle>Profile</KitPageTitle>
+      <View accessible accessibilityLabel={`${name}, ${user.email}`} style={[styles.identity, { gap: s(13), marginTop: s(29.7) }]}>
         <View style={[styles.photo, { width: size, height: size, borderRadius: size / 2, backgroundColor: band }]}>
           {/* The initials stay behind the photo, so the circle is never blank while it loads. */}
           <Text maxFontSizeMultiplier={1.2} style={[headingFace, { color: ink, fontSize: fs(20) }]}>{initialsOf(name)}</Text>
@@ -107,30 +115,30 @@ export function ProfileDetails({ user }: { user: User }) {
             <FadeImage accessible={false} source={{ uri: photo }} style={StyleSheet.absoluteFill} displayWidth={size} onError={() => setFailedPhoto(photo)} />
           ) : null}
         </View>
-        <Text numberOfLines={2} style={[headingFace, styles.name, { color: ink, fontSize: fs(16), lineHeight: fs(16) * 1.4 }]}>{name}</Text>
+        <Text numberOfLines={2} style={[headingFace, styles.name, { color: ink, fontSize: fs(16), lineHeight: fs(24) }]}>{name}</Text>
       </View>
 
-      <View style={{ gap: s(14), marginTop: s(24) }}>
+      <View style={{ gap: s(16), marginTop: s(30) }}>
         <KitField
-          labelAbove label="First name" value={value.firstName} error={errors.firstName} editable={!busy} maxLength={50}
+          valueDrop={11} label="First name" value={value.firstName} error={errors.firstName} editable={!busy} maxLength={50}
           onChangeText={edit('firstName')} autoCapitalize="words" autoCorrect={false} autoComplete="given-name" textContentType="givenName"
           returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => lastName.current?.focus()}
         />
         <KitField
-          ref={lastName} labelAbove label="Last name" value={value.lastName} editable={!busy} maxLength={49}
+          ref={lastName} valueDrop={11} label="Last name" value={value.lastName} editable={!busy} maxLength={49}
           onChangeText={edit('lastName')} autoCapitalize="words" autoCorrect={false} autoComplete="family-name" textContentType="familyName"
           returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => phone.current?.focus()}
         />
-        <KitField labelAbove label="Email Address" value={user.email} editable={false} hint="You sign in with this email, so it can’t be changed here." />
-        <KitField
-          ref={phone} labelAbove label="Phone Number" value={value.phone} error={errors.phone} editable={!busy} maxLength={20}
-          onChangeText={edit('phone')} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber"
-        />
+        <KitField label="Email Address" value={user.email} editable={false} hint="You sign in with this email, so it can’t be changed here." />
+        {/* The note under the email takes the gap, so this field stays put. */}
+        <View style={{ marginTop: -s(16) }}>
+          <KitField
+            ref={phone} label="Phone Number" value={value.phone} error={errors.phone} editable={!busy} maxLength={20}
+            onChangeText={edit('phone')} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber"
+          />
+        </View>
       </View>
-      <View style={{ marginTop: s(32) }}>
-        <KitButton label="Save" busy={busy} disabled={!changed} onPress={() => void save()} />
-      </View>
-    </View>
+    </KitFormScreen>
   );
 }
 

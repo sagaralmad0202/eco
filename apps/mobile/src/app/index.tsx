@@ -5,6 +5,7 @@ import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } fro
 import { Toast } from '@ant-design/react-native';
 
 import { EditorialMenu } from '@/components/home/editorial/editorial-menu';
+import { BrandStory } from '@/components/home/editorial/brand-story';
 import { BrandRow } from '@/components/home/editorial/brand-row';
 import { CollectionBanners, MoodBanner } from '@/components/home/editorial/collection-banners';
 import { EditorialFooter } from '@/components/home/editorial/editorial-footer';
@@ -21,6 +22,7 @@ import { productsApi, type CardProduct, type CategoryNode } from '@/services/pro
 import { MONTH_NAMES } from '@/constants/months';
 import { useAppTheme } from '@/theme';
 import { prefetchProductImage } from '@/utils/sized-image';
+import { useOpenSearch } from '@/hooks/use-open-search';
 
 /**
  * Home, after the HiFashion kit's "Home page" frame (Figma, CC BY 4.0; credited in the footer).
@@ -51,9 +53,10 @@ async function fetchPicks(): Promise<CardProduct[]> {
 
 export default function HomeScreen() {
   const router = useRouter();
+  const openSearch = useOpenSearch();
   const { colors, isDark } = useAppTheme();
   const { height: windowHeight } = useWindowDimensions();
-  const { s } = useEditorialLayout();
+  const { s, width } = useEditorialLayout();
   const { cartCount } = useCart();
   const { user, isAuthenticated, isLoading: isAuthLoading, logout } = useAuth();
 
@@ -174,22 +177,22 @@ export default function HomeScreen() {
     <View style={[styles.screen, { backgroundColor: colors.editorial.page }]}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
-      <EditorialHeader cartCount={cartCount} onOpenMenu={() => setIsMenuOpen(true)} onSearch={() => openShop({})} onOpenBag={openBag} />
+      <EditorialHeader cartCount={cartCount} onOpenMenu={() => setIsMenuOpen(true)} onSearch={openSearch} onOpenBag={openBag} />
 
       <ScrollView
         ref={scrollRef}
         style={styles.screen}
-        contentContainerStyle={[styles.content, { paddingBottom: s(8) }]}
+        contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="never"
         refreshControl={
           <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={colors.editorial.muted} colors={[colors.editorial.ink]} />
         }
       >
-        {/* On short screens the hero leaves room for the start of New Arrival. */}
-        <HeroBanner onExplore={() => openShop({ category: 'all' })} maxHeight={Math.max(420, windowHeight * 0.72)} />
+        {/* The kit's 375 × 600 on phones; only wide windows (tablets, landscape) hold it to the screen. */}
+        <HeroBanner onExplore={() => openShop({ category: 'all' })} maxHeight={width > 500 ? Math.max(420, windowHeight * 0.85) : Infinity} />
 
-        <View style={{ height: s(24) }} />
+        <View style={{ height: s(27) }} />
         <NewArrivals
           tabs={tabs}
           activeTab={activeTab}
@@ -202,35 +205,37 @@ export default function HomeScreen() {
           onExploreMore={() => openShop({ collection: 'new-arrivals', category: activeTab })}
         />
 
+        <View style={{ height: s(22) }} />
         <BrandRow brands={brands} onOpenBrand={searchShop} />
 
-        <View style={{ height: s(32) }} />
+        <View style={{ height: s(47) }} />
         <CollectionBanners
           wide={{
             key: 'month',
             title: MONTH_NAMES[now.getMonth()],
             numeral: String(now.getMonth() + 1),
-            onPress: () => router.push('/collection'),
+            onPress: () => router.push('/lookbook'),
           }}
           portrait={{ key: 'festive', title: 'Festive', onPress: () => searchShop('festive') }}
         />
 
+        <View style={{ height: s(32) }} />
         <MoodBanner />
 
+        <View style={{ height: s(49) }} />
         <JustForYou products={picks} loading={picksLoading} onOpenProduct={openProduct} />
 
+        <View style={{ height: s(38) }} />
         <TrendingTags tags={tags} onOpenTag={searchShop} />
 
+        <View style={{ height: s(22) }} />
+        <BrandStory />
+        <View style={{ height: s(17) }} />
 
         <FollowUs products={followTiles} onOpenProduct={openProduct} />
 
-        <EditorialFooter
-          links={[
-            { label: 'Shop', onPress: () => openShop({}) },
-            { label: 'My Orders', onPress: () => router.push(isAuthenticated ? '/orders' : '/login') },
-            { label: 'Privacy', onPress: () => router.push('/privacy') },
-          ]}
-        />
+        <View style={{ height: s(18) }} />
+        <EditorialFooter />
       </ScrollView>
 
       <EditorialMenu

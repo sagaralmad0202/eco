@@ -39,9 +39,12 @@ import { EditorialHeader } from '@/components/home/editorial/editorial-header';
 import { EditorialFooter } from '@/components/home/editorial/editorial-footer';
 import { EditorialMenu } from '@/components/home/editorial/editorial-menu';
 import { KitHeart as Heart } from '@/components/home/editorial/kit-heart';
-import { EditorialProductCard } from '@/components/home/editorial/editorial-product-card';
+import { KitIcon } from '@/components/home/editorial/kit-icon';
+import { cardBrand, EditorialProductCard } from '@/components/home/editorial/editorial-product-card';
 import { headingFace, MAX_CONTENT_WIDTH, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { useOpenSearch } from '@/hooks/use-open-search';
 import { haptics, useAppTheme } from '@/theme';
+import { addRecentSearch } from '@/utils/recent-searches';
 
 /**
  * Shop in the HiFashion kit's category style (Figma 969:9556): the kit header, "COUNT LABEL"
@@ -63,11 +66,12 @@ const SORTS = [
 const RELEVANCE = { key: 'relevance', label: 'Best match', short: 'Best match' } as const;
 type SortKey = (typeof SORTS)[number]['key'] | typeof RELEVANCE.key;
 type ViewMode = 'full' | 'grid' | 'list';
-/** The view button cycles large photos → grid → list (Figma 969:9556 and 969:9365); its icon names the next view. */
-const NEXT_VIEW: Record<ViewMode, { next: ViewMode; icon: 'grid-outline' | 'list-outline' | 'tablet-portrait-outline'; label: string }> = {
-  full: { next: 'grid', icon: 'grid-outline', label: 'Showing large photos. Show a grid' },
-  grid: { next: 'list', icon: 'list-outline', label: 'Showing a grid. Show a list' },
-  list: { next: 'full', icon: 'tablet-portrait-outline', label: 'Showing a list. Show large photos' },
+type ViewIconName = 'gallery' | 'grid' | 'list';
+/** The view button cycles large photos → grid → list (Figma 969:9556 and 969:9365); with the icon the kit draws on each. */
+const NEXT_VIEW: Record<ViewMode, { next: ViewMode; icon: ViewIconName; label: string }> = {
+  full: { next: 'grid', icon: 'gallery', label: 'Showing large photos. Show a grid' },
+  grid: { next: 'list', icon: 'list', label: 'Showing a grid. Show a list' },
+  list: { next: 'full', icon: 'grid', label: 'Showing a list. Show large photos' },
 };
 
 /** A product's sizes in the order its variants list them, once each. */
@@ -85,6 +89,27 @@ function pageWindow(page: number, totalPages: number) {
   const start = Math.max(1, Math.min(page - 2, totalPages - 4));
   const end = Math.min(totalPages, start + 4);
   return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+}
+
+/** The kit's 20pt view icons, drawn with hairlines: a large photo, four squares, or a list. */
+function ViewIcon({ name }: { name: ViewIconName }) {
+  const { colors } = useAppTheme();
+  const { s } = useEditorialLayout();
+  const line = colors.editorial.logo;
+  const box = (left: number, top: number, w: number, h = w) => <View key={`${left}-${top}`} style={{ position: 'absolute', left: s(left), top: s(top), width: s(w), height: s(h), borderWidth: 1, borderColor: line }} />;
+  const rule = (left: number, top: number, w: number) => <View key={`r${left}-${top}`} style={{ position: 'absolute', left: s(left), top: s(top), width: s(w), height: 1, backgroundColor: line }} />;
+  return (
+    <View style={{ width: s(20), height: s(20), opacity: 0.5 }}>
+      {name === 'grid' ? [box(3.33, 3.33, 5.83), box(10.83, 3.33, 5.83), box(3.33, 10.83, 5.83), box(10.83, 10.83, 5.83)] : null}
+      {name === 'list' ? [box(1.68, 2.46, 6.67), box(1.68, 10.85, 6.67), rule(10.19, 5.4, 6.5), rule(10.17, 13.7, 6.5)] : null}
+      {name === 'gallery' ? (
+        <>
+          {box(2.3, 2.46, 15.4, 9.8)}
+          <View style={{ position: 'absolute', left: s(2.7), top: s(14.8), width: s(14.6), height: s(3.2), borderWidth: 1, borderBottomWidth: 0, borderColor: line }} />
+        </>
+      ) : null}
+    </View>
+  );
 }
 
 /** The kit's full-width card: 3:4 photo with the heart in its corner, then label, name and price. */
@@ -106,42 +131,31 @@ function FullProductCard({ product, width, saved, onSave, onOpen }: {
     .join(', ');
 
   return (
-    <View style={{ width, marginBottom: s(28) }}>
+    <View style={{ width, marginBottom: s(25) }}>
       <Touchable accessibilityRole="button" accessibilityLabel={label} activeOpacity={0.9} onPress={onOpen}>
         <View style={{ width, height: photoHeight, backgroundColor: colors.editorial.band }}>
           <FadeImage source={source} style={StyleSheet.absoluteFill} resizeMode="cover" displayWidth={width} recyclingKey={product.id} onError={() => setFailed(true)} />
-          {product.tag ? (
-            <View style={[styles.tag, { backgroundColor: colors.editorial.page, top: s(10), left: s(10) }]}>
-              <Text style={[headingFace, { color: colors.editorial.ink, fontSize: fs(11), letterSpacing: 0.6 }]}>{product.tag}</Text>
-            </View>
-          ) : null}
           {!product.inStock ? (
             <View style={[styles.tag, { backgroundColor: colors.editorial.page, top: s(10), right: s(10) }]}>
               <Text style={[headingFace, { color: colors.editorial.muted, fontSize: fs(11), letterSpacing: 0.6 }]}>SOLD OUT</Text>
             </View>
           ) : null}
         </View>
-        <View style={{ marginTop: s(10), gap: s(4) }}>
-          {product.subtitle ? (
-            <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[headingFace, { color: colors.editorial.ink, fontSize: fs(16), letterSpacing: fs(16) * 0.2 }]}>
-              {product.subtitle.toUpperCase()}
-            </Text>
+        <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[headingFace, { marginTop: s(1.7), color: colors.editorial.ink, fontSize: fs(18), lineHeight: fs(18) * (40 / 18), letterSpacing: 4 }]}>
+          {cardBrand(product).toUpperCase()}
+        </Text>
+        <View style={[styles.row, { marginTop: s(-6.8), gap: s(8) }]}>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[headingFace, styles.flex, { color: colors.editorial.label, fontSize: fs(16), lineHeight: fs(16) * 1.5 }]}>
+            {product.name}
+          </Text>
+          {product.oldPrice ? (
+            <Text style={[headingFace, { color: colors.editorial.muted, fontSize: fs(12), textDecorationLine: 'line-through' }]}>{product.oldPrice}</Text>
           ) : null}
-          <View style={[styles.row, { justifyContent: 'space-between', gap: s(12) }]}>
-            <Text numberOfLines={2} maxFontSizeMultiplier={1.5} style={[headingFace, styles.flex, { color: colors.editorial.body, fontSize: fs(14), lineHeight: fs(14) * 1.5 }]}>
-              {product.name}
-            </Text>
-            <View style={styles.prices}>
-              <Text style={[headingFace, { color: colors.editorial.price, fontSize: fs(15) }]}>{product.price}</Text>
-              {product.oldPrice ? (
-                <Text style={[headingFace, { color: colors.editorial.muted, fontSize: fs(12), textDecorationLine: 'line-through' }]}>{product.oldPrice}</Text>
-              ) : null}
-            </View>
-          </View>
+          <Text style={[headingFace, { color: colors.editorial.price, fontSize: fs(18), lineHeight: fs(18) * 1.3 }]}>{product.price}</Text>
         </View>
       </Touchable>
-      <View style={[styles.heartSpot, { top: photoHeight - 48 - s(2), right: s(2) }]}>
-        <Heart saved={saved} name={product.name} onPress={onSave} size={Math.max(20, s(20))} />
+      <View style={[styles.heartSpot, { top: photoHeight - s(21.1) - 24, right: s(23) - 24 }]}>
+        <Heart saved={saved} name={product.name} onPress={onSave} size={s(16)} />
       </View>
     </View>
   );
@@ -160,17 +174,18 @@ function ListProductCard({ product, width, saved, onSave, onOpen }: {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [product.image]);
   const source: ImageSourcePropType = !product.image || failed ? PLACEHOLDER : { uri: product.image };
-  const photoWidth = Math.round(Math.min(width * 0.3, 150));
+  const photoWidth = Math.round(Math.min(s(100), 150));
   const photoHeight = Math.round((photoWidth * 4) / 3);
-  const sizes = sizesOf(product).slice(0, 5);
+  const sizes = sizesOf(product).slice(0, 4);
   const label = [product.name, product.price, product.oldPrice ? `was ${product.oldPrice}` : null, product.inStock ? null : 'out of stock']
     .filter(Boolean)
     .join(', ');
-  const circle = Math.max(22, s(22));
+  const circle = s(24);
+  const small = [headingFace, { color: colors.editorial.label, fontSize: fs(12), lineHeight: fs(12) * (14 / 12) }];
 
   return (
-    <View style={{ width, marginBottom: s(16) }}>
-      <Touchable accessibilityRole="button" accessibilityLabel={label} activeOpacity={0.9} onPress={onOpen} style={[styles.row, { alignItems: 'stretch', gap: s(14) }]}>
+    <View style={{ width, marginBottom: s(12.7) }}>
+      <Touchable accessibilityRole="button" accessibilityLabel={label} activeOpacity={0.9} onPress={onOpen} style={[styles.row, { alignItems: 'stretch', gap: s(12) }]}>
         <View style={{ width: photoWidth, height: photoHeight, backgroundColor: colors.editorial.band }}>
           <FadeImage source={source} style={StyleSheet.absoluteFill} resizeMode="cover" displayWidth={photoWidth} recyclingKey={product.id} onError={() => setFailed(true)} />
           {!product.inStock ? (
@@ -179,47 +194,48 @@ function ListProductCard({ product, width, saved, onSave, onOpen }: {
             </View>
           ) : null}
         </View>
-        <View style={[styles.flex, { paddingTop: s(4), gap: s(4) }]}>
-          {product.subtitle ? (
-            <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[headingFace, { color: colors.editorial.ink, fontSize: fs(14), letterSpacing: fs(14) * 0.2 }]}>
-              {product.subtitle.toUpperCase()}
-            </Text>
-          ) : null}
-          <Text numberOfLines={2} maxFontSizeMultiplier={1.5} style={[headingFace, { color: colors.editorial.body, fontSize: fs(13), lineHeight: fs(13) * 1.45 }]}>
+        <View style={[styles.flex, { paddingTop: s(7) }]}>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[headingFace, { color: colors.editorial.ink, fontSize: fs(14), lineHeight: fs(14) * (20 / 14), letterSpacing: 2 }]}>
+            {cardBrand(product).toUpperCase()}
+          </Text>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[headingFace, { color: colors.editorial.label, fontSize: fs(14), lineHeight: fs(14) * (18 / 14) }]}>
             {product.name}
           </Text>
-          <Text style={[headingFace, { color: colors.editorial.price, fontSize: fs(14) }]}>{product.price}</Text>
+          <Text style={[headingFace, { marginTop: s(4), color: colors.editorial.price, fontSize: fs(15), lineHeight: fs(15) * 1.6 }]}>
+            {product.price}
+            {product.oldPrice ? <Text style={[headingFace, { color: colors.editorial.muted, fontSize: fs(12) }]}>{'  '}<Text style={[headingFace, { fontSize: fs(12), color: colors.editorial.muted, textDecorationLine: 'line-through' }]}>{product.oldPrice}</Text></Text> : null}
+          </Text>
           {product.rating ? (
-            <View style={[styles.row, { gap: s(4), marginTop: s(6) }]}>
-              <Ionicons name="star" size={12} color={colors.editorial.accent} />
-              <Text style={[headingFace, { color: colors.editorial.muted, fontSize: fs(12) }]}>{product.rating} Ratings</Text>
+            <View style={[styles.row, { gap: s(3), marginTop: s(11) }]}>
+              <Ionicons name="star" size={s(13.5)} color={colors.editorial.accent} />
+              <Text style={small}>{product.rating} Ratings</Text>
             </View>
           ) : null}
           {sizes.length ? (
-            <View style={[styles.row, { gap: s(5), marginTop: s(8), paddingRight: 44 }]}>
-              <Text style={[headingFace, { color: colors.editorial.muted, fontSize: fs(12), marginRight: s(2) }]}>Size</Text>
+            <View style={[styles.row, { gap: s(6), marginTop: s(11), paddingRight: s(36) }]}>
+              <Text style={small}>Size</Text>
               {sizes.map((size) => (
                 <View key={size} style={[styles.sizeDot, { minWidth: circle, height: circle, borderRadius: circle / 2, borderColor: colors.editorial.rule }]}>
-                  <Text maxFontSizeMultiplier={1.2} style={[headingFace, { color: colors.editorial.muted, fontSize: fs(10) }]}>{size}</Text>
+                  <Text maxFontSizeMultiplier={1.2} style={[headingFace, { color: colors.editorial.label, fontSize: fs(10), lineHeight: fs(10) * 1.2 }]}>{size}</Text>
                 </View>
               ))}
             </View>
           ) : null}
         </View>
       </Touchable>
-      <View style={[styles.heartSpot, { right: -s(10), bottom: -s(6) }]}>
-        <Heart saved={saved} name={product.name} onPress={onSave} size={Math.max(18, s(18))} />
+      <View style={[styles.heartSpot, { right: s(23) - 24, top: s(115) - 24 }]}>
+        <Heart saved={saved} name={product.name} onPress={onSave} size={s(16)} />
       </View>
     </View>
   );
 }
 
 /** The kit's numbered pages: squares, the current one dark, then › (and ‹ after page 1). */
-function PageNumbers({ page, totalPages, busy, onGo }: { page: number; totalPages: number; busy: boolean; onGo: (page: number) => void }) {
+function PageNumbers({ page, totalPages, busy, space, onGo }: { space: { above: number; below: number }; page: number; totalPages: number; busy: boolean; onGo: (page: number) => void }) {
   const { colors } = useAppTheme();
   const { s, fs } = useEditorialLayout();
-  if (totalPages <= 1) return null;
-  const box = Math.max(32, s(30));
+  if (totalPages <= 1) return <View style={{ height: s(24) }} />;
+  const box = s(32);
   const arrow = (dir: 'back' | 'forward', target: number) => (
     <Touchable
       accessibilityRole="button"
@@ -227,13 +243,14 @@ function PageNumbers({ page, totalPages, busy, onGo }: { page: number; totalPage
       disabled={busy}
       activeOpacity={0.6}
       onPress={() => onGo(target)}
-      style={[styles.pageBox, { width: 44, height: 44 }]}
+      hitSlop={10}
+      style={[styles.pageBox, { width: s(24), height: box }]}
     >
-      <Ionicons name={dir === 'back' ? 'chevron-back' : 'chevron-forward'} size={Math.max(18, s(18))} color={colors.editorial.ink} />
+      <KitIcon name="chevron-right" size={s(24)} color={colors.editorial.logo} style={dir === 'back' ? { transform: [{ rotate: '180deg' }] } : undefined} />
     </Touchable>
   );
   return (
-    <View accessibilityRole="toolbar" accessibilityLabel={`Page ${page} of ${totalPages}`} style={[styles.row, styles.pages, { gap: s(8), marginTop: s(4), marginBottom: s(28) }]}>
+    <View accessibilityRole="toolbar" accessibilityLabel={`Page ${page} of ${totalPages}`} style={[styles.row, styles.pages, { gap: s(12), marginTop: s(space.above), marginBottom: s(space.below) }]}>
       {page > 1 ? arrow('back', page - 1) : null}
       {pageWindow(page, totalPages).map((n) => {
         const current = n === page;
@@ -247,9 +264,9 @@ function PageNumbers({ page, totalPages, busy, onGo }: { page: number; totalPage
             activeOpacity={0.7}
             onPress={() => onGo(n)}
             hitSlop={6}
-            style={[styles.pageBox, { width: box, height: box, backgroundColor: current ? colors.editorial.button : colors.editorial.chip }]}
+            style={[styles.pageBox, { width: box, height: box, backgroundColor: current ? colors.editorial.body : 'rgba(136,136,136,0.1)' }]}
           >
-            <Text style={[headingFace, { color: current ? colors.editorial.onButton : colors.editorial.label, fontSize: fs(14) }]}>{n}</Text>
+            <Text style={[headingFace, { color: current ? colors.editorial.sheet : colors.editorial.label, fontSize: fs(16), lineHeight: fs(16) * 1.5 }]}>{n}</Text>
           </Touchable>
         );
       })}
@@ -259,13 +276,13 @@ function PageNumbers({ page, totalPages, busy, onGo }: { page: number; totalPage
 }
 
 /** A round grey kit button (view switch, filters). */
-function RoundButton({ icon, color, label, badge, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; color: string; label: string; badge?: number; onPress: () => void }) {
+function RoundButton({ children, label, badge, onPress }: { children: React.ReactNode; label: string; badge?: number; onPress: () => void }) {
   const { colors } = useAppTheme();
   const { s, fs } = useEditorialLayout();
-  const size = Math.max(36, s(36));
+  const size = s(36);
   return (
     <Touchable accessibilityRole="button" accessibilityLabel={label} activeOpacity={0.65} onPress={onPress} hitSlop={4} style={[styles.round, { width: size, height: size, backgroundColor: colors.editorial.chip }]}>
-      <Ionicons name={icon} size={Math.max(18, s(18))} color={color} />
+      {children}
       {badge ? (
         <View style={[styles.badge, { backgroundColor: colors.editorial.accent }]}>
           <Text style={[headingFace, { color: '#FFFFFF', fontSize: fs(10) }]}>{badge}</Text>
@@ -284,11 +301,12 @@ function AppliedChip({ label, onRemove }: { label: string; onRemove: () => void 
       accessibilityRole="button"
       accessibilityLabel={`Remove ${label}`}
       activeOpacity={0.65}
+      hitSlop={{ top: 6, bottom: 6 }}
       onPress={onRemove}
-      style={[styles.row, styles.chip, { borderColor: colors.editorial.rule, minHeight: Math.max(32, s(32)), paddingHorizontal: s(12), gap: s(6) }]}
+      style={[styles.row, styles.chip, { borderColor: colors.editorial.rule, minHeight: s(32), paddingHorizontal: s(10), gap: s(6) }]}
     >
-      <Text numberOfLines={1} style={[headingFace, { color: colors.editorial.ink, fontSize: fs(13) }]}>{label}</Text>
-      <Ionicons name="close" size={14} color={colors.editorial.body} />
+      <Text numberOfLines={1} style={[headingFace, { color: colors.editorial.body, fontSize: fs(14), lineHeight: fs(14) * (16 / 14), letterSpacing: 0.14 }]}>{label}</Text>
+      <KitIcon name="close" size={s(16)} color={colors.editorial.label} />
     </Touchable>
   );
 }
@@ -298,6 +316,7 @@ type Params = { category?: string; collection?: string; search?: string; searchA
 
 export default function ShopScreen() {
   const router = useRouter();
+  const openSearch = useOpenSearch();
   const { colors, isDark } = useAppTheme();
   const { s, fs, gutter, width: layoutWidth } = useEditorialLayout();
   const { cartCount } = useCart();
@@ -317,6 +336,8 @@ export default function ShopScreen() {
   const [searchInput, setSearchInput] = useState(params.search || '');
   const [search, setSearch] = useState(params.search || '');
   const [searchOpen, setSearchOpen] = useState(!!params.search);
+  const [view, setView] = useState<ViewMode>('full');
+  const viewPicked = useRef(false);
   useEffect(() => {
     if (params.category) setCategorySlug(params.category);
     if (params.category || params.collection) setCollection(params.collection || '');
@@ -326,6 +347,8 @@ export default function ShopScreen() {
       setSearchInput(params.search);
       setSearch(params.search);
       setSearchOpen(true);
+      // The kit shows search results two across; a view the shopper picked stays.
+      if (params.search && !viewPicked.current) setView('grid');
     }
   }, [params.search, params.searchAt]);
 
@@ -342,7 +365,6 @@ export default function ShopScreen() {
   const [selection, setSelection] = useState<FilterSelection>(EMPTY_SELECTION);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [view, setView] = useState<ViewMode>('full');
   // Product ids in the shopper's wishlist, so every heart shows its real state.
   const [likedItems, setLikedItems] = useState<Record<string, boolean>>({});
   // Hearts waiting on the server: further taps on them are ignored until it answers.
@@ -513,6 +535,11 @@ export default function ShopScreen() {
 
   const filterChips = appliedChips(selection, facets);
   const activeFilters = selectionCount(selection);
+  const submitSearch = () => {
+    setSearch(searchInput.trim());
+    addRecentSearch(searchInput);
+    Keyboard.dismiss();
+  };
   const clearSearch = () => {
     setSearchInput('');
     setSearch('');
@@ -536,7 +563,6 @@ export default function ShopScreen() {
       remove: () => setCategorySlug(i === 0 ? 'all' : path[i - 1].slug),
     })),
     ...(collectionLabel ? [{ key: 'collection', label: collectionLabel, remove: () => setCollection('') }] : []),
-    ...(search ? [{ key: 'search', label: `“${search}”`, remove: clearSearch }] : []),
     ...filterChips.map((chip) => ({ key: chip.key, label: chip.label, remove: () => setSelection(chip.remove(selection)) })),
   ];
 
@@ -544,95 +570,92 @@ export default function ShopScreen() {
   const muted = colors.editorial.muted;
 
   const listHeader = (
-    <View style={{ paddingTop: s(16) }}>
+    <View style={{ paddingTop: s(searchOpen ? 10 : view === 'list' ? 13.9 : 18.9) }}>
       {searchOpen ? (
-        <View style={[styles.row, { borderBottomColor: colors.editorial.rule, borderBottomWidth: StyleSheet.hairlineWidth * 2, marginBottom: s(14), gap: s(8) }]}>
-          <Ionicons name="search-outline" size={18} color={muted} />
+        <View style={[styles.row, { height: s(40), borderBottomColor: 'rgba(136,136,136,0.5)', borderBottomWidth: 1, marginBottom: s(17.8) }]}>
           <TextInput
             accessibilityLabel="Search clothing"
             placeholder="Search clothing"
             placeholderTextColor={muted}
             value={searchInput}
             onChangeText={setSearchInput}
-            autoFocus={!search}
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="search"
-            onSubmitEditing={() => { setSearch(searchInput.trim()); Keyboard.dismiss(); }}
-            style={[headingFace, styles.flex, { color: ink, fontSize: fs(15), minHeight: 44 }]}
+            onSubmitEditing={submitSearch}
+            style={[headingFace, styles.flex, { color: colors.editorial.label, fontSize: fs(16), height: s(40), marginTop: s(-3) }]}
           />
           <Touchable
             accessibilityRole="button"
             accessibilityLabel="Close search"
             onPress={() => { clearSearch(); setSearchOpen(false); Keyboard.dismiss(); }}
-            style={styles.iconTouch}
+            hitSlop={{ top: 8, bottom: 8, left: 12, right: 4 }}
+            style={[styles.round, { width: s(28), height: s(28), marginRight: s(9), backgroundColor: colors.editorial.chip }]}
           >
-            <Ionicons name="close" size={18} color={muted} />
+            <Ionicons name="close-circle" size={s(16)} color={colors.editorial.label} />
+          </Touchable>
+          <Touchable accessibilityRole="button" accessibilityLabel="Search" onPress={submitSearch} hitSlop={{ top: 10, bottom: 10, left: 4, right: 16 }}>
+            <KitIcon name="search" size={s(24)} color={colors.editorial.logo} />
           </Touchable>
         </View>
       ) : null}
 
-      <View style={[styles.row, { justifyContent: 'space-between', gap: s(8) }]}>
-        <Text numberOfLines={1} accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.4} style={[headingFace, styles.flex, { color: ink, fontSize: fs(13), letterSpacing: fs(13) * 0.1 }]}>
-          {total === null ? ' ' : `${total} ${countLabel}`}
+      <View style={[styles.row, { gap: s(8) }]}>
+        <Text numberOfLines={1} accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.4} style={[headingFace, styles.flex, { paddingTop: s(4), color: colors.editorial.body, fontSize: fs(14), lineHeight: fs(14) * 1.15 }]}>
+          {total === null ? ' ' : search ? `${total} ${total === 1 ? 'RESULT' : 'RESULTS'} OF ${search.toUpperCase()}` : `${total} ${countLabel}`}
         </Text>
         <Touchable
           accessibilityRole="button"
           accessibilityLabel={`Sort products, ${sortOption.label}`}
           activeOpacity={0.65}
           onPress={showSort}
-          style={[styles.row, styles.pill, { backgroundColor: colors.editorial.chip, minHeight: Math.max(36, s(36)), paddingHorizontal: s(14), gap: s(6) }]}
+          style={[styles.row, styles.pill, { backgroundColor: colors.editorial.chip, minHeight: s(36), paddingLeft: s(15.5), paddingRight: s(13), gap: s(7) }]}
         >
-          <Text style={[headingFace, { color: ink, fontSize: fs(13) }]}>{sortOption.short}</Text>
-          <Ionicons name="caret-down" size={10} color={muted} />
+          <Text style={[headingFace, { color: colors.editorial.label, fontSize: fs(13) }]}>{sortOption.short}</Text>
+          <Ionicons name="caret-down" size={s(10)} color={colors.editorial.body} style={{ opacity: 0.5 }} />
         </Touchable>
         <RoundButton
-          icon={NEXT_VIEW[view].icon}
-          color={muted}
           label={NEXT_VIEW[view].label}
-          onPress={() => { haptics.selection(); setView(NEXT_VIEW[view].next); }}
-        />
+          onPress={() => { haptics.selection(); viewPicked.current = true; setView(NEXT_VIEW[view].next); }}
+        >
+          <ViewIcon name={NEXT_VIEW[view].icon} />
+        </RoundButton>
         <RoundButton
-          icon="filter-outline"
-          color={colors.editorial.accent}
           label={`Filters${activeFilters ? `, ${activeFilters} applied` : ''}`}
           badge={activeFilters}
           onPress={() => { Keyboard.dismiss(); setFiltersOpen(true); }}
-        />
+        >
+          <Ionicons name="filter-outline" size={s(18)} color={view === 'list' ? ink : colors.editorial.accent} style={view === 'list' ? { opacity: 0.5 } : undefined} />
+        </RoundButton>
       </View>
 
       {applied.length > 0 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginTop: s(12), marginHorizontal: -gutter }} contentContainerStyle={{ paddingHorizontal: gutter, gap: s(8) }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginTop: s(14.1), marginHorizontal: -gutter }} contentContainerStyle={{ paddingHorizontal: gutter, gap: s(7) }}>
           {applied.map((chip) => <AppliedChip key={chip.key} label={chip.label} onRemove={chip.remove} />)}
         </ScrollView>
       ) : null}
-      <View style={{ height: s(16) }} />
+      <View style={{ height: s(applied.length === 0 && view === 'list' ? 28 : 17) }} />
     </View>
   );
 
   const listFooter = (
     <View>
       {fetching && status === 'ready' ? <ActivityIndicator style={{ marginBottom: s(16) }} color={muted} accessibilityLabel="Loading products" /> : null}
-      <PageNumbers page={page} totalPages={totalPages} busy={fetching} onGo={(n) => void goToPage(n)} />
+      <PageNumbers space={view === 'grid' ? { above: searchOpen ? 43 : 42, below: 77 } : view === 'list' ? { above: 38, below: 36 } : { above: 63, below: 23 }} page={page} totalPages={totalPages} busy={fetching} onGo={(n) => void goToPage(n)} />
       <View style={{ marginHorizontal: -gutter }}>
-        <EditorialFooter
-          links={[
-            { label: 'Shop', onPress: () => { clearAll(); setCategorySlug('all'); } },
-            { label: 'My Orders', onPress: () => router.push(isAuthenticated ? '/orders' : '/login') },
-            { label: 'Privacy', onPress: () => router.push('/privacy') },
-          ]}
-        />
+        <EditorialFooter />
       </View>
     </View>
   );
 
   return (
-    <View style={[styles.flex, { backgroundColor: colors.editorial.page }]}>
+    <View style={[styles.flex, { backgroundColor: colors.editorial.sheet }]}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <EditorialHeader
+        white
         cartCount={cartCount}
         onOpenMenu={() => setMenuOpen(true)}
-        onSearch={() => setSearchOpen((open) => !open || !!search)}
+        onSearch={openSearch}
         onOpenBag={openBag}
       />
 
@@ -666,15 +689,15 @@ export default function ShopScreen() {
             data={products}
             keyExtractor={(product) => product.id}
             numColumns={view === 'grid' ? 2 : 1}
-            columnWrapperStyle={view === 'grid' ? { gap: gridGap, marginBottom: s(20) } : undefined}
+            columnWrapperStyle={view === 'grid' ? { gap: gridGap, marginBottom: s(15) } : undefined}
             renderItem={({ item, index }) => (
               // Cards rise in one after another; new results fade in when the query changes.
               <Reveal delay={staggerDelay((view === 'grid' ? Math.floor(index / 2) : index) % 4, 60)}>
                 {view === 'grid' ? (
                   <View>
-                    <EditorialProductCard product={item} width={gridWidth} imageRatio={200 / 165} nameSize={12} onOpen={openProduct} />
-                    <View style={[styles.heartSpot, { top: Math.round(gridWidth * (200 / 165)) - 48, right: 0 }]}>
-                      <Heart saved={!!likedItems[item.id]} name={item.name} onPress={() => void toggleLike(item)} size={18} />
+                    <EditorialProductCard product={item} width={gridWidth} imageRatio={220 / 165} nameSize={12} variant="related" brand={cardBrand(item)} onOpen={openProduct} />
+                    <View style={[styles.heartSpot, { top: Math.round(gridWidth * (220 / 165)) - s(14) - 24, right: s(17) - 24 }]}>
+                      <Heart saved={!!likedItems[item.id]} name={item.name} onPress={() => void toggleLike(item)} size={s(16)} />
                     </View>
                   </View>
                 ) : view === 'list' ? (
@@ -731,7 +754,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   column: { width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
   row: { flexDirection: 'row', alignItems: 'center' },
-  prices: { alignItems: 'flex-end' },
   tag: { position: 'absolute', paddingHorizontal: 8, paddingVertical: 4 },
   heartSpot: { position: 'absolute' },
   sizeDot: { borderWidth: StyleSheet.hairlineWidth * 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },

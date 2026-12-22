@@ -1,34 +1,34 @@
 import { Toast } from '@ant-design/react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
 
+import { CollectionHero, collectionMonth } from '@/components/editorial/collection-hero';
 import { EditorialFooter } from '@/components/home/editorial/editorial-footer';
 import { EditorialHeader } from '@/components/home/editorial/editorial-header';
 import { EditorialMenu } from '@/components/home/editorial/editorial-menu';
 import { KitHeart } from '@/components/home/editorial/kit-heart';
-import { headingFace, SectionTitle, serifItalic, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { headingFace, SectionTitle, useEditorialLayout } from '@/components/home/editorial/primitives';
 import { FadeImage } from '@/components/ui/fade-image';
 import { Bone, Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
-import { MONTH_NAMES } from '@/constants/months';
 import { useAuth } from '@/context/auth-context';
 import { useCart } from '@/context/cart-context';
 import { productsApi, type CardProduct, type CategoryNode } from '@/services/products-api';
 import { wishlistApi } from '@/services/wishlist-api';
 import { darkColors, haptics, ThemeScope } from '@/theme';
 import { prefetchProductImage } from '@/utils/sized-image';
+import { useBackTo } from '@/hooks/use-back-to';
+import { useOpenSearch } from '@/hooks/use-open-search';
 
-const HERO = require('@/assets/images/home/collection-hero.jpg');
 const GRID_SIZE = 6;
 const ALSO_LIKE = 6;
-/** Photo height ÷ width: grid 165 × 220, carousel 254 × 312. */
+/** Photo height ÷ width: grid 165 × 220, carousel 254 × 300. */
 const GRID_RATIO = 220 / 165;
-const ALSO_RATIO = 312 / 254;
+const ALSO_RATIO = 300 / 254;
 
 const ink = darkColors.editorial;
 
@@ -49,13 +49,15 @@ async function fetchAlsoLike(shown: CardProduct[]): Promise<CardProduct[]> {
 }
 
 /**
- * The month's collection (Figma 973:15289, 375 × 2434), opened from Home's month banner.
+ * The month's collection (Figma 973:15289, 375 × 2434), opened from the Collection page.
  * Always dark, whatever the app's appearance: the month in serif italic over its oversized
  * number, a 3:4 black-and-white photo with the number again in its corner, a two-column grid
  * of the newest styles, "You may also like", then the usual footer.
  */
 export default function CollectionScreen() {
   const router = useRouter();
+  const openSearch = useOpenSearch();
+  const goBack = useBackTo('/lookbook');
   const focused = useIsFocused();
   const { width, s, fs, gutter } = useEditorialLayout();
   const { user, isAuthenticated, isLoading: authLoading, logout } = useAuth();
@@ -70,9 +72,7 @@ export default function CollectionScreen() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [departments, setDepartments] = useState<CategoryNode[]>([]);
 
-  const now = new Date();
-  const month = MONTH_NAMES[now.getMonth()];
-  const numeral = String(now.getMonth() + 1);
+  const { month, numeral } = collectionMonth();
 
   useEffect(() => {
     let active = true;
@@ -142,55 +142,20 @@ export default function CollectionScreen() {
   const gap = s(12);
   const cardWidth = Math.floor((inner - gap * (columns - 1)) / columns);
   const alsoWidth = Math.min(s(254), width * 0.7);
-  const heroHeight = inner * (456 / 343);
-  const titleFont = fs(44);
-  const kickerFont = fs(14);
 
   return (
-    <View style={[styles.flex, { backgroundColor: ink.page }]}>
+    <View style={[styles.flex, { backgroundColor: ink.night }]}>
       {focused ? <StatusBar style="light" /> : null}
       <ThemeScope scheme="dark">
-        <EditorialHeader flat cartCount={cartCount} onOpenMenu={openMenu} onSearch={() => router.push('/shop')} onOpenBag={openBag} />
+        <EditorialHeader flat back={{ label: 'Back to the collections', onPress: goBack }} cartCount={cartCount} onOpenMenu={openMenu} onSearch={openSearch} onOpenBag={openBag} />
       </ThemeScope>
 
       <ScrollView style={styles.flex} contentContainerStyle={styles.grow} showsVerticalScrollIndicator={false}>
         <ThemeScope scheme="dark">
           <View style={[styles.column, { width }]}>
-            {/* Title over the big number; the photo below covers the number's foot. */}
-            <View accessible accessibilityRole="header" accessibilityLabel={`${month} collection`} style={{ height: s(128), overflow: 'hidden' }}>
-              <Text
-                maxFontSizeMultiplier={1}
-                style={[serifItalic, styles.backNumeral, { color: ink.chip, fontSize: s(170), lineHeight: s(204), top: -s(6) }]}
-              >
-                {numeral}
-              </Text>
-              <View style={[styles.title, { bottom: s(14) }]}>
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  maxFontSizeMultiplier={1}
-                  style={[serifItalic, { color: ink.onPhoto, fontSize: titleFont, lineHeight: titleFont * 1.2 }]}
-                >
-                  {month}
-                </Text>
-                <Text maxFontSizeMultiplier={1} style={[headingFace, { color: ink.onPhoto, fontSize: kickerFont, lineHeight: kickerFont * 1.3, letterSpacing: kickerFont * 0.35, marginRight: -kickerFont * 0.35 }]}>
-                  COLLECTION
-                </Text>
-              </View>
-            </View>
+            <CollectionHero month={month} numeral={numeral} />
 
-            <View style={{ height: heroHeight, overflow: 'hidden' }}>
-              <Image source={HERO} style={{ width: inner, height: heroHeight, marginLeft: gutter }} contentFit="cover" accessible={false} />
-              <Text
-                accessible={false}
-                maxFontSizeMultiplier={1}
-                style={[serifItalic, styles.photoNumeral, { fontSize: s(250), lineHeight: s(300), right: 0, bottom: -s(38) }]}
-              >
-                {numeral}
-              </Text>
-            </View>
-
-            <View style={{ paddingHorizontal: gutter, marginTop: s(27) }}>
+            <View style={{ paddingHorizontal: gutter, marginTop: s(28.25) }}>
               {status === 'loading' ? (
                 <Skeleton label={`Loading the ${month} collection`}>
                   <View style={[styles.grid, { gap }]}>
@@ -209,7 +174,7 @@ export default function CollectionScreen() {
                   ) : null}
                 </View>
               ) : (
-                <View style={[styles.grid, { columnGap: gap, rowGap: s(25) }]}>
+                <View style={[styles.grid, { columnGap: gap, rowGap: s(22.5) }]}>
                   {products.map((product) => (
                     <View key={product.id} style={{ width: cardWidth }}>
                       <Touchable
@@ -220,23 +185,23 @@ export default function CollectionScreen() {
                         onPress={() => openProduct(product)}
                       >
                         <Photo uri={product.image} width={cardWidth} height={Math.round(cardWidth * GRID_RATIO)} soldOut={!product.inStock} />
-                        <View style={{ paddingHorizontal: s(4), paddingTop: s(8) }}>
-                          <Text numberOfLines={1} maxFontSizeMultiplier={1.5} style={[headingFace, { color: ink.ink, fontSize: fs(12), lineHeight: fs(12) * 1.35 }]}>
+                        <View style={{ paddingLeft: s(4), paddingTop: s(8) }}>
+                          <Text numberOfLines={1} maxFontSizeMultiplier={1.5} style={[headingFace, { color: ink.onPhoto, fontSize: fs(12), lineHeight: fs(15) }]}>
                             {month} collection
                           </Text>
-                          <Text numberOfLines={1} maxFontSizeMultiplier={1.5} style={[headingFace, { color: ink.muted, fontSize: fs(12), lineHeight: fs(12) * 1.35 }]}>
+                          <Text numberOfLines={1} maxFontSizeMultiplier={1.5} style={[headingFace, { color: '#F9F9F9', opacity: 0.5, fontSize: fs(12), lineHeight: fs(14), marginBottom: s(4) }]}>
                             {product.name}
                           </Text>
                           <View style={styles.prices}>
-                            <Text maxFontSizeMultiplier={1.5} style={[headingFace, { color: ink.accent, fontSize: fs(15), lineHeight: fs(15) * 1.5 }]}>{product.price}</Text>
+                            <Text maxFontSizeMultiplier={1.5} style={[headingFace, { color: ink.accent, fontSize: fs(15), lineHeight: fs(24) }]}>{product.price}</Text>
                             {product.oldPrice ? (
                               <Text maxFontSizeMultiplier={1.5} style={[headingFace, styles.struck, { color: ink.muted, fontSize: fs(12) }]}>{product.oldPrice}</Text>
                             ) : null}
                           </View>
                         </View>
                       </Touchable>
-                      <View style={[styles.heart, { top: Math.round(cardWidth * GRID_RATIO) - 48 }]}>
-                        <KitHeart saved={!!liked[product.id]} name={product.name} onPress={() => void toggleLike(product)} size={18} />
+                      <View style={[styles.heart, { top: Math.round(cardWidth * GRID_RATIO) - s(14) - 24, right: s(17) - 24 }]}>
+                        <KitHeart saved={!!liked[product.id]} name={product.name} onPress={() => void toggleLike(product)} size={s(16)} />
                       </View>
                     </View>
                   ))}
@@ -245,8 +210,8 @@ export default function CollectionScreen() {
             </View>
 
             {alsoLike.length ? (
-              <View style={{ marginTop: s(48) }}>
-                <SectionTitle>You may also like</SectionTitle>
+              <View style={{ marginTop: s(44) }}>
+                <SectionTitle ruleColor={ink.onPhoto}>You may also like</SectionTitle>
                 <FlatList
                   horizontal
                   data={alsoLike}
@@ -254,7 +219,7 @@ export default function CollectionScreen() {
                   showsHorizontalScrollIndicator={false}
                   snapToInterval={alsoWidth + gap}
                   decelerationRate="fast"
-                  contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: s(28), gap }}
+                  contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: s(29.6), gap }}
                   renderItem={({ item }) => (
                     <Touchable
                       accessibilityRole="button"
@@ -265,7 +230,7 @@ export default function CollectionScreen() {
                       style={{ width: alsoWidth }}
                     >
                       <Photo uri={item.image} width={alsoWidth} height={Math.round(alsoWidth * ALSO_RATIO)} soldOut={!item.inStock} />
-                      <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[headingFace, { color: ink.ink, fontSize: fs(14), lineHeight: fs(14) * 1.5, letterSpacing: fs(14) * 0.14, marginTop: s(10) }]}>
+                      <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[headingFace, { color: ink.onPhoto, fontSize: fs(12.93), lineHeight: fs(29.1), letterSpacing: s(2), marginTop: s(6.8) }]}>
                         {item.name.toUpperCase()}
                       </Text>
                     </Touchable>
@@ -273,17 +238,11 @@ export default function CollectionScreen() {
                 />
               </View>
             ) : null}
-            <View style={{ height: s(68) }} />
+            <View style={{ height: s(64.6) }} />
           </View>
         </ThemeScope>
 
-        <EditorialFooter
-          links={[
-            { label: 'Shop', onPress: () => router.push('/shop') },
-            { label: 'My Orders', onPress: () => router.push(isAuthenticated ? '/orders' : '/login') },
-            { label: 'Privacy', onPress: () => router.push('/privacy') },
-          ]}
-        />
+        <EditorialFooter />
       </ScrollView>
 
       <EditorialMenu
@@ -322,13 +281,10 @@ const styles = StyleSheet.create({
   grow: { flexGrow: 1 },
   column: { alignSelf: 'center' },
   center: { textAlign: 'center' },
-  backNumeral: { position: 'absolute', left: 0, right: 0, textAlign: 'center', letterSpacing: -8 },
-  title: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  photoNumeral: { position: 'absolute', color: '#000000', opacity: 0.45, letterSpacing: -6 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   prices: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 6 },
   struck: { textDecorationLine: 'line-through' },
-  heart: { position: 'absolute', right: 0 },
+  heart: { position: 'absolute' },
   fallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   // At the top of the photo: the heart has the bottom corner.
   soldOut: { position: 'absolute', left: 0, right: 0, top: 0, paddingVertical: 4, alignItems: 'center' },
