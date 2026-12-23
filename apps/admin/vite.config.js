@@ -10,7 +10,7 @@ const projectDir = fileURLToPath(new URL('.', import.meta.url))
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, projectDir, 'VITE_')
-  const api = new URL(env.VITE_API_BASE_URL || 'http://localhost:5000/api')
+  const api = new URL(env.VITE_API_BASE_URL || '/api', 'http://localhost:5000')
   return {
     plugins: [react(), babel({ presets: [reactCompilerPreset()] })],
     server: {

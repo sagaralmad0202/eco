@@ -1,4 +1,4 @@
-import { CheckCircleFilled, MinusCircleFilled } from '@ant-design/icons'
+import { CameraOutlined, CheckCircleFilled, LoadingOutlined, MinusCircleFilled } from '@ant-design/icons'
 import { useState } from 'react'
 import { notify } from '../lib/notify'
 import { Avatar, Button, Card, Loaded, PageHeader, SelectField, TextField } from '../components/ui'
@@ -62,13 +62,28 @@ function Profile({ profile, onSaved }) {
   }
 
   return (
-    <Card title="Profile update">
-      <div className="mb-6 flex items-center gap-4">
-        <Avatar user={profile} className="size-20 text-2xl" />
-        <label className="inline-flex h-10 cursor-pointer items-center rounded-md bg-action px-4 font-medium text-on-action focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus hover:bg-action-pressed">
-          {busy === 'photo' ? 'Uploading…' : 'Change photo'}
-          <input type="file" accept={PHOTO_TYPES.join()} className="sr-only" disabled={Boolean(busy)} onChange={upload} />
-        </label>
+    <Card title="Profile">
+      <div className="mb-6 flex items-center gap-5 border-b border-line pb-6">
+        <div className="relative shrink-0">
+          <Avatar user={profile} className={`size-24 text-3xl ${busy === 'photo' ? 'opacity-50' : ''}`} />
+          <label
+            title="Change photo"
+            className="absolute -right-1 -bottom-1 grid size-10 cursor-pointer place-items-center rounded-full border-3 border-surface bg-action text-on-action transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus hover:bg-action-pressed"
+          >
+            {busy === 'photo' ? (
+              <LoadingOutlined className="size-4.5 animate-spin" aria-hidden />
+            ) : (
+              <CameraOutlined className="size-4.5" aria-hidden />
+            )}
+            <span className="sr-only">{busy === 'photo' ? 'Uploading the photo' : 'Change photo'}</span>
+            <input type="file" accept={PHOTO_TYPES.join()} className="sr-only" disabled={Boolean(busy)} onChange={upload} />
+          </label>
+        </div>
+        <div className="min-w-0">
+          <p className="text-xl/7 font-semibold break-words">{profile.fullName}</p>
+          <p className="break-all text-fg-secondary">{profile.email}</p>
+          <p className="mt-2 w-fit rounded-md bg-mint px-2.5 py-0.5 text-[13px] font-medium text-fg-accent">Admin</p>
+        </div>
       </div>
       <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
         <TextField
@@ -203,33 +218,16 @@ function Security() {
   )
 }
 
-function Me({ profile }) {
-  return (
-    <Card title="Profile">
-      <div className="flex flex-col items-center py-2 text-center">
-        <Avatar user={profile} className="size-24 text-3xl" />
-        <p className="mt-3 text-lg/7 font-semibold break-words">{profile.fullName}</p>
-        <p className="break-all text-fg-secondary">{profile.email}</p>
-        {profile.phone && <p className="text-fg-secondary">{profile.phone}</p>}
-        <p className="mt-2 rounded-md bg-mint px-2.5 py-0.5 text-[13px] font-medium text-fg-accent">Admin</p>
-      </div>
-    </Card>
-  )
-}
-
 export default function Account() {
   const state = useApi('/users/me/profile', undefined, { form: true })
   return (
     <>
-      <PageHeader title="Account & settings" heading="About you" />
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
-        <div className="grid min-w-0 gap-5">
-          {state.data && <Me profile={state.data.user} />}
-          <Security />
-        </div>
+      <PageHeader title="Account & settings" />
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="min-w-0">
           <Loaded state={state}>{({ user }) => <Profile profile={user} onSaved={state.setData} />}</Loaded>
         </div>
+        <Security />
       </div>
     </>
   )

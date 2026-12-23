@@ -33,6 +33,7 @@ module.exports = function requestTimeout({
   ms = env.REQUEST_TIMEOUT_MS,
   uploadMs = env.UPLOAD_REQUEST_TIMEOUT_MS,
   paymentMs = env.PAYMENT_REQUEST_TIMEOUT_MS,
+  assistantMs = env.ASSISTANT_REQUEST_TIMEOUT_MS,
   skip = (req) => req.originalUrl.startsWith("/api/payments/webhook"),
 } = {}) {
   return function requestTimeoutMiddleware(req, res, next) {
@@ -41,6 +42,8 @@ module.exports = function requestTimeout({
     let limit = ms;
     if (req.is("multipart/form-data")) limit = uploadMs;
     else if (isPaymentPath(req)) limit = paymentMs;
+    // Several answers of the model in a row, with lookups in between.
+    else if (req.originalUrl.startsWith("/api/admin/assistant")) limit = assistantMs;
     const controller = new AbortController();
     req.signal = controller.signal;
 

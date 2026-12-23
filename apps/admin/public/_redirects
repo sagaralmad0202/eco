@@ -1,1 +1,4 @@
+# The API is reached through this site, so the sign-in cookies are first-party.
+# This line has to stay above the next one: the first match wins.
+/api/*  https://eco-3496.onrender.com/api/:splat  200
 /*  /index.html  200

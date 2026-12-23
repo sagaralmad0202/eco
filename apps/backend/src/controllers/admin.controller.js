@@ -8,6 +8,7 @@ const reviews = require("../services/admin/reviews.service");
 const payments = require("../services/admin/payments.service");
 const stock = require("../services/admin/stock.service");
 const categories = require("../services/admin/categories.service");
+const assistant = require("../services/admin/assistant.service");
 const messages = require("../services/admin/messages.service");
 const { getDashboard, getTodo } = require("../services/admin/dashboard.service");
 
@@ -64,5 +65,8 @@ module.exports = {
   deleteCoupon: respond((req) => coupons.deleteCoupon(req.user.id, req.params.id)),
 
   listReviews: respond((req) => reviews.listReviews(req.query)),
+  assistantStatus: respond(() => assistant.status()),
+  askAssistant: respond((req) => assistant.ask(req.user.id, req.body, req.signal)),
+
   deleteReview: respond((req) => reviews.deleteReview(req.user.id, req.params.id)),
 };

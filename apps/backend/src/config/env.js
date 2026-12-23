@@ -114,6 +114,21 @@ const envSchema = z.object({
   RAZORPAY_KEY_SECRET: blankToUndefined(z.string().optional()),
   RAZORPAY_WEBHOOK_SECRET: blankToUndefined(z.string().optional()),
 
+  // Mira, the admin's assistant (Google Gemini). Without a key it is simply off.
+  // On Gemini's free tier Google may use what it is sent to improve its products,
+  // so it answers from a made-up shop until ASSISTANT_REAL_DATA is "true". Turn
+  // that on only after billing is on for the key's project.
+  GEMINI_API_KEY: blankToUndefined(z.string().optional()),
+  GEMINI_MODEL: blankToUndefined(z.string().default("gemini-3.8-flash")),
+  GEMINI_FALLBACK_MODEL: blankToUndefined(z.string().default("gemini-3.5-flash-lite")),
+  ASSISTANT_REAL_DATA: blankToUndefined(
+    z
+      .enum(["true", "false"])
+      .transform((v) => v === "true")
+      .default("false"),
+  ),
+  ASSISTANT_REQUEST_TIMEOUT_MS: blankToUndefined(z.coerce.number().int().min(0).default(45000)),
+
   // Email is optional on purpose. With no SMTP_HOST the app still runs and
   // password reset links are logged to the console — a fresher cloning this
   // repo should not need a mail server before they can log in.

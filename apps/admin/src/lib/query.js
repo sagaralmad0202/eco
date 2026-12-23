@@ -34,7 +34,8 @@ const kind = (path) => path.replace(/^\/admin/, '').split('/')[1]
 // the latest few are loaded again ahead of time. The rest (counts, dashboard) is
 // checked when it is opened.
 window.addEventListener(SAVED, ({ detail: path }) => {
-  if (/^\/(auth|upload)\//.test(path)) return
+  // A question to the assistant is sent like a change, but saves nothing.
+  if (/^\/(auth|upload)\/|^\/admin\/assistant$/.test(path)) return
   const cache = queries.getQueryCache()
   const hidden = cache
     .findAll({ type: 'inactive', predicate: ({ queryKey }) => kind(queryKey[0]) === kind(path) })

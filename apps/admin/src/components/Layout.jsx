@@ -46,6 +46,7 @@ import { setDark, useDark } from '../lib/theme'
 import { TitleSlot } from '../lib/titleSlot'
 import { todoItems } from '../lib/todo'
 import { useApi } from '../lib/useApi'
+import Assistant from './Assistant'
 import ErrorBoundary from './ErrorBoundary'
 import { Avatar, IconButton } from './ui'
 
@@ -416,6 +417,7 @@ export default function Layout() {
         />
         <div ref={setTitleSlot} className="min-w-0 flex-1" />
         <OrderSearch className="hidden w-full max-w-90 md:block" />
+        <Assistant />
         <Waiting todo={todo} />
         <ThemeSwitch className="hidden sm:flex" />
         <Link to="/account" className="shrink-0 rounded-full" aria-label="Your account" title={user.fullName}>

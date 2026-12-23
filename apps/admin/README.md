@@ -16,6 +16,12 @@ Other commands: `npm test`, `npm run lint`, `npm run build`.
 
 The screens show and change whatever database the backend is connected to. If that is the live one, a change here is live straight away.
 
+## Putting it online (Netlify)
+
+1. In Netlify, import this repository and set the base directory to `apps/admin`. `netlify.toml` has the rest.
+2. The backend has to run this version of the code. Add the admin's address to its `CLIENT_ORIGIN` (comma-separated), and set `NODE_ENV=production` and `COOKIE_SECURE=true`. For Mira, also set `GEMINI_API_KEY` and `ASSISTANT_REAL_DATA` there, never in Netlify.
+3. `public/_redirects` passes `/api` on to the backend. Change the address there if the backend moves.
+
 ## How it fits together
 
 - `src/pages`: one file per screen. `src/components`: shared parts. `src/lib`: the API client, sign-in and formats.
@@ -33,6 +39,8 @@ The screens show and change whatever database the backend is connected to. If th
 - The server reads admin lists through a second Prisma client with joined queries (`apps/backend/src/lib/adminReads.js`). `npx prisma generate` builds both clients.
 - Every page gives its title to the top bar through `PageHeader`. Tables use `Table` or `DataList` (`src/components/ListPage.jsx`).
 - Messages after an action go through `src/lib/notify.js`. Icons are from `@ant-design/icons`.
+- Mira is the assistant behind the button in the top bar, or Cmd/Ctrl + K (`src/components/Assistant.jsx`, speech in `src/lib/voice.js`). The browser turns speech into text and reads answers aloud; Firefox can only type. The server asks Google Gemini, which may use the tools in `apps/backend/src/services/admin/assistant/tools.js`. A tool only looks things up or prepares a change: it is saved through the ordinary admin API after Confirm. Customers' names, phones, emails and addresses are left out of what the tools send to Google; what the admin says or types is sent as it is.
+- Mira needs `GEMINI_API_KEY` in `apps/backend/.env`. It answers from a made-up shop until `ASSISTANT_REAL_DATA=true`. Turn that on only after billing is on for the key: on the free tier Google may use what it is sent. The free tier also allows only a few questions a minute.
 - The bell in the top bar lists what waits for the admin. The arrow beside the logo folds the menu to icons (saved in the browser).
 - The monthly sales target is saved in the browser, not on the server.
 

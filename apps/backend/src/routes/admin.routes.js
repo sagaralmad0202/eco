@@ -60,4 +60,8 @@ router.delete("/coupons/:id", id, controller.deleteCoupon);
 router.get("/reviews", query(schemas.listReviews), controller.listReviews);
 router.delete("/reviews/:id", id, controller.deleteReview);
 
+// Mira, the assistant. It looks things up and prepares changes, but saves nothing.
+router.get("/assistant", controller.assistantStatus);
+router.post("/assistant", validate(schemas.askAssistant), controller.askAssistant);
+
 module.exports = router;

@@ -228,7 +228,18 @@ const updateCoupon = couponRules(couponFields);
 
 const listReviews = z.object({ page, limit, q, rating: z.coerce.number().int().min(1).max(5).optional() });
 
+// The conversation so far, the newest message last. The page keeps it.
+const askAssistant = z.object({
+  messages: z
+    .array(z.object({ role: z.enum(["user", "assistant"]), text: z.string().trim().min(1).max(2000) }))
+    .min(1)
+    .max(20)
+    .refine((list) => list.at(-1).role === "user", "The last message must be a question"),
+  page: z.string().max(200).optional(),
+});
+
 module.exports = {
+  askAssistant,
   idParam,
   listOrders,
   changeStatus,

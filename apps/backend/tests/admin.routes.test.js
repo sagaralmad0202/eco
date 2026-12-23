@@ -53,6 +53,8 @@ beforeEach(() => {
 describe("who may use the admin API", () => {
   const routes = [
     ["get", "/todo"],
+    ["get", "/assistant"],
+    ["post", "/assistant"],
     ["get", "/dashboard"],
     ["get", "/payments"],
     ["get", `/payments/${ID}`],
