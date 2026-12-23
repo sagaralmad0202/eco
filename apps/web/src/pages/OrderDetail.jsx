@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { DELIVERY_NOTE, deliveryMessage } from "../utils/delivery";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import Header from "../components/layout/Header";
@@ -61,6 +62,13 @@ const getStatusInfo = (status) => {
         step: 3,
         color: "bg-[#0ea5e9]",
       };
+    case "PACKED":
+      return {
+        message: "Packed · Ready to be shipped",
+        percent: 55,
+        step: 2,
+        color: "bg-[#0ea5e9]",
+      };
     case "PROCESSING":
       return {
         message: "Order processing · Preparing for dispatch",
@@ -75,6 +83,13 @@ const getStatusInfo = (status) => {
         percent: 35,
         step: 2,
         color: "bg-[#0ea5e9]",
+      };
+    case "RETURNED":
+      return {
+        message: "Order has been returned",
+        percent: 100,
+        step: 0,
+        color: "bg-red-500",
       };
     case "CANCELLED":
       return {
@@ -367,6 +382,12 @@ export default function OrderDetail() {
                   <div className="border-t border-neutral-200 dark:border-neutral-800 p-6 sm:p-8 bg-neutral-50/50 dark:bg-neutral-800/20">
                     <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 mb-4">
                       {statusInfo.message}
+                      {order.delivery ? (
+                        <span className="mt-1 block font-normal text-neutral-600 dark:text-neutral-400">
+                          {deliveryMessage(order.delivery)}
+                          {order.delivery.late ? "." : `. ${DELIVERY_NOTE}`}
+                        </span>
+                      ) : null}
                     </p>
 
                     {/* Bar */}

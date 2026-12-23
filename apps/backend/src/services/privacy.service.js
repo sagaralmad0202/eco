@@ -300,11 +300,13 @@ async function invalidateCaches(userId, reviewedProducts) {
  * The user row stays as an anonymised, inactive stub so those orders still
  * belong to something, and the email address is freed for a new sign-up.
  */
-async function deleteAccount(userId, { password } = {}) {
+/** Asked for by the customer, who confirms with a password, or done by an admin (adminId). */
+async function deleteAccount(userId, { password, adminId } = {}) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
       email: true,
+      role: true,
       passwordHash: true,
       avatarUrl: true,
       isActive: true,
@@ -312,11 +314,13 @@ async function deleteAccount(userId, { password } = {}) {
       _count: { select: { oauthAccounts: true } },
     },
   });
-  if (!user || !user.isActive || user.deletedAt) {
+  // An admin may also delete an account that is switched off.
+  if (!user || user.deletedAt || (!user.isActive && !adminId)) {
     throw ApiError.notFound("Account not found");
   }
+  if (adminId && user.role === "ADMIN") throw ApiError.conflict("An admin account cannot be deleted here");
 
-  if (user._count.oauthAccounts === 0) {
+  if (!adminId && user._count.oauthAccounts === 0) {
     if (!password) {
       throw ApiError.badRequest("Enter your password to delete your account");
     }
@@ -331,7 +335,9 @@ async function deleteAccount(userId, { password } = {}) {
   });
   if (openOrders > 0) {
     throw ApiError.conflict(
-      "You have an order in progress. You can delete your account once it is delivered or cancelled.",
+      adminId
+        ? "This customer has an order in progress. You can delete the account once it is delivered or cancelled."
+        : "You have an order in progress. You can delete your account once it is delivered or cancelled.",
     );
   }
 
@@ -389,7 +395,8 @@ async function deleteAccount(userId, { password } = {}) {
     invalidateCaches(userId, reviewedProducts),
   ]);
 
-  logger.info({ userId }, "Account deleted at the customer's request");
+  if (adminId) logger.info({ audit: "customer.delete", adminId, customerId: userId }, "Admin deleted a customer's account");
+  else logger.info({ userId }, "Account deleted at the customer's request");
   return { deletedAt: now.toISOString() };
 }
 

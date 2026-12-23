@@ -17,6 +17,7 @@ const uploadRoutes = require("./upload.routes");
 const contactRoutes = require("./contact.routes");
 const redisMonitorRoutes = require("./redisMonitor.routes");
 const paymentOperationsRoutes = require("./paymentOperations.routes");
+const adminRoutes = require("./admin.routes");
 
 const router = express.Router();
 
@@ -41,5 +42,6 @@ router.use("/contact", contactRoutes);
 
 router.use("/admin/redis", redisMonitorRoutes);
 router.use("/admin/payments", paymentOperationsRoutes);
+router.use("/admin", adminRoutes);
 
 module.exports = router;

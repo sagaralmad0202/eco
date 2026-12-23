@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useCart } from "../../hooks/useCart";
 import { showAddedToCartToast } from "../cart/cartToast";
+import DrawnCheck from "../common/DrawnCheck";
+import useBriefly from "../../hooks/useBriefly";
 import ProductVariants from "./ProductVariants";
 import QuantitySelector from "./QuantitySelector";
 import ProductAccordion from "./ProductAccordion";
@@ -62,12 +64,12 @@ function Breadcrumb({ productName, category, categorySlug }) {
   );
 }
 
-function AddToCartButton({ loading, disabled, label = "Add to cart" }) {
+function AddToCartButton({ loading, added, disabled, label = "Add to cart" }) {
   return (
     <button
       type="submit"
       disabled={loading || disabled}
-      className={`flex-1 relative isolate inline-flex items-center justify-center gap-x-2 rounded-full border text-[length:var(--type-md)]/6 font-medium focus-visible:outline-2 focus-visible:outline-offset-4 border-transparent bg-zinc-900 text-white before:absolute before:inset-0 before:-z-10 before:rounded-full before:bg-zinc-900 before:shadow-sm after:absolute after:inset-0 after:-z-10 after:rounded-full hover:brightness-110 disabled:opacity-75 disabled:cursor-not-allowed transition-all px-4 py-2.5 sm:px-6 sm:py-3 sm:text-[length:var(--type-base)]/6 cursor-pointer dark:bg-white dark:text-zinc-950 dark:before:hidden dark:border-white/5 ${loading ? "cursor-not-allowed opacity-80" : ""
+      className={`flex-1 relative isolate inline-flex items-center justify-center gap-x-2 rounded-full border text-[length:var(--type-md)]/6 font-medium focus-visible:outline-2 focus-visible:outline-offset-4 border-transparent bg-zinc-900 text-white before:absolute before:inset-0 before:-z-10 before:rounded-full before:bg-zinc-900 before:shadow-sm after:absolute after:inset-0 after:-z-10 after:rounded-full hover:brightness-110 active:scale-[.985] disabled:opacity-75 disabled:cursor-not-allowed transition-all px-4 py-2.5 sm:px-6 sm:py-3 sm:text-[length:var(--type-base)]/6 cursor-pointer dark:bg-white dark:text-zinc-950 dark:before:hidden dark:border-white/5 ${loading ? "cursor-not-allowed opacity-80" : ""
         }`}
     >
       {loading ? (
@@ -94,6 +96,11 @@ function AddToCartButton({ loading, disabled, label = "Add to cart" }) {
             />
           </svg>
           <span className="font-medium sm:ml-1">Adding to cart…</span>
+        </span>
+      ) : added ? (
+        <span className="eco-rise inline-flex items-center gap-2">
+          <DrawnCheck />
+          Added
         </span>
       ) : (
         <>
@@ -170,6 +177,7 @@ export default function ProductInfo({
   const [selectedSize, setSelectedSize] = useState(() => sizeOf(initial));
   const [quantity, setQuantity] = useState(1);
   const [isAdding, setIsAdding] = useState(false);
+  const [justAdded, showAdded] = useBriefly();
   const { addToCart } = useCart();
 
   useEffect(() => {
@@ -267,6 +275,7 @@ export default function ProductInfo({
         toast.error(result?.error ?? "Could not add this to your cart.");
         return;
       }
+      showAdded();
       showAddedToCartToast({
         product: { ...product, price },
         quantity: result.totalQuantity ?? orderQuantity,
@@ -310,7 +319,7 @@ export default function ProductInfo({
           />
           <div className="flex gap-x-3.5">
             <QuantitySelector quantity={orderQuantity} max={stock} disabled={!canAdd || isAdding} onChange={setQuantity} />
-            <AddToCartButton loading={isAdding} disabled={!canAdd && !needsSize} label={needsSize ? "Select a size" : canAdd ? "Add to cart" : "Sold out"} />
+            <AddToCartButton loading={isAdding} added={justAdded} disabled={!canAdd && !needsSize} label={needsSize ? "Select a size" : canAdd ? "Add to cart" : "Sold out"} />
           </div>
         </fieldset>
       </form>

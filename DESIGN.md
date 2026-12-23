@@ -318,6 +318,8 @@ The workflow is defined in requirement §11. Design rules:
 
 ### 5.13 Merchant workspace (admin)
 
+> **Look of the admin.** `apps/admin` follows its own Figma file, the [Dealport admin kit](https://www.figma.com/design/Mwdz5B18iRKxvYjIutjl8m/), not the shop's tokens: Lato, a green action colour, violet links, mint table headers and 8 px corners. Its values are in `apps/admin/src/index.css`. Where that file and this document differ on colour, type, radius, size or table alignment, the admin's file wins. The rules here for words, motion, accessibility and states still apply. White on the kit's green is 3:1, so that text is always bold.
+
 - Design for desktop first (1280 px and wider), but keep it usable at 1024 px. Use compact density: 40 px table rows and 36 px controls.
 - **Tables** have a sticky header, sorting, filters, saved views, column choice, bulk actions, row selection, pagination with the total count, right-aligned numbers and status badges.
 - **Imports** validate each row and point to the problem: "Row 14: this SKU already exists." (requirement §16)
@@ -520,6 +522,7 @@ Each shadow has two layers, a tight contact shadow and a soft ambient one, in in
 ### 6.7 Iconography
 
 - **App:** Ionicons in eco components and Ant Design's outline icons inside Ant Design components. Never mix the two in one component.
+- **Admin:** `@ant-design/icons`: outlined for the interface, filled for the chosen menu item.
 - **Web:** Heroicons v2. Use outline icons (24 px, 1.5 px stroke) for the interface and solid icons for selected states. Use the 20 px set in dense layouts.
 - Icons are outlined at rest and filled when selected (tab icons, a saved heart).
 - **Sizes:** 16 inline, 18 for field icons, 20 for actions, 22 for the app tab bar and toolbars, 24 for the web header.
@@ -642,6 +645,7 @@ Use the quietest component that does the job.
 | A sub-task done in context | A sheet or drawer | `Dialog` styled as a drawer | A bottom sheet |
 
 **Toasts**
+- **Admin:** call `notify.success`, `notify.warning` or `notify.error` (`apps/admin/src/lib/notify.js`) with a short title and, if needed, one sentence. They appear top right, above open dialogs.
 - **Content:** one sentence ending with a full stop. Show only one toast at a time.
 - **Timing:** 2–3 s, or 5 s when the toast has an action (**Undo**, **View bag**). Pause while it's hovered or focused.
 - **Announcements:** toasts are announced politely to screen readers (`aria-live="polite"`).

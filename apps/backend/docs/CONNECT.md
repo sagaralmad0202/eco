@@ -156,7 +156,7 @@ Use Postman, Thunder Client, or PowerShell.
 ```powershell
 curl.exe -X POST http://localhost:5000/api/auth/login `
   -H "Content-Type: application/json" `
-  -d '{\"email\":\"admin@shop.local\",\"password\":\"Admin@12345\"}'
+  -d '{\"email\":\"YOUR_EMAIL\",\"password\":\"YOUR_PASSWORD\"}'
 ```
 
 Returns a user object plus `accessToken` and `refreshToken`.
@@ -240,6 +240,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
 Run it twice, paste the two different results into `JWT_ACCESS_SECRET` and
-`JWT_REFRESH_SECRET`. Also change the admin password from `Admin@12345`.
+`JWT_REFRESH_SECRET`. If the database was seeded before the admin
+account was removed from the seed, run `npm run admin:set`: the old password is public.
 
 `.env` is already in `.gitignore` — never commit it.

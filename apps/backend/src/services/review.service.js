@@ -309,4 +309,5 @@ module.exports = {
   createReview,
   updateReview,
   deleteReview,
+  invalidateReviewCaches,
 };

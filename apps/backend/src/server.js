@@ -1,6 +1,7 @@
 const app = require("./app");
 const env = require("./config/env");
 const prisma = require("./lib/prisma");
+const adminReads = require("./lib/adminReads");
 const logger = require("./lib/logger");
 const { closeRedis, initializeRedis } = require("./lib/redis");
 const { startTokenCleanup } = require("./lib/tokenCleanup");
@@ -24,6 +25,8 @@ async function start() {
       }
       await prisma.$connect();
       logger.info("Database connected");
+      // Not awaited: it only saves the first admin page the wait for a connection.
+      adminReads.$connect().catch(() => {});
       break;
     } catch (err) {
       if (attempt === MAX_DB_RETRIES) {
@@ -113,6 +116,7 @@ async function start() {
         await Promise.allSettled([
           stopQueue(),
           prisma.$disconnect(),
+          adminReads.$disconnect(),
           closeRedis(),
           devTunnel.then((close) => close()),
         ]);

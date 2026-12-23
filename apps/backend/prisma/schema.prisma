@@ -13,6 +13,13 @@ generator client {
   provider = "prisma-client-js"
 }
 
+// A second client for the admin's reads only: see src/lib/adminReads.js.
+generator adminReads {
+  provider        = "prisma-client-js"
+  previewFeatures = ["relationJoins"]
+  output          = "../node_modules/.prisma/admin-reads"
+}
+
 datasource db {
   provider  = "postgresql"
   url       = env("DATABASE_URL") // pooled — used by the app
@@ -547,6 +554,7 @@ model Order {
   items    OrderItem[]
   payments Payment[]
   rating   OrderRating?
+  delivery OrderDelivery?
 
   @@index([userId])
   @@index([status])
@@ -566,6 +574,20 @@ model OrderRating {
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@map("order_ratings")
+}
+
+// Expected delivery dates the admin set for one order. No row: the usual days
+// count (src/utils/delivery.js).
+model OrderDelivery {
+  orderId      String   @id @db.Uuid
+  expectedFrom DateTime @db.Date
+  expectedTo   DateTime @db.Date
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("order_deliveries")
 }
 
 // Every field here is a snapshot taken at checkout.

@@ -17,7 +17,7 @@ import { Touchable } from '@/components/ui/touchable';
 import { checkoutApi, type OrderDetail } from '@/services/checkout-api';
 import { duration, easing, haptics, useAppTheme } from '@/theme';
 import { downloadOrderInvoice } from '@/utils/download-order-invoice';
-import { displayOrderStatus, formatOrderDate, formatOrderMoney, orderPayment, orderShippingLines } from '@/utils/order-display';
+import { deliveryMessage, displayOrderStatus, formatOrderDate, formatOrderMoney, orderPayment, orderShippingLines } from '@/utils/order-display';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -252,6 +252,12 @@ function OrderDetailContent({ orderId }: { orderId?: string }) {
                   <Text accessibilityRole="header" style={[headingFace, { color: ink, fontSize: fs(18), textAlign: 'center', marginTop: s(8) }]}>{state.title}</Text>
                   <Text selectable style={[small, { textAlign: 'center', marginTop: s(4) }]}>{order.orderNumber}</Text>
                   <Text style={[small, { color: muted, textAlign: 'center' }]}>Placed {formatOrderDate(order.placedAt)}</Text>
+                  {order.delivery ? (
+                    <View style={{ marginTop: s(12) }}>
+                      <Text style={[headingFace, { color: ink, fontSize: fs(15), textAlign: 'center' }]}>{deliveryMessage(order.delivery)}</Text>
+                      {order.delivery.late ? null : <Text style={[small, { color: muted, textAlign: 'center' }]}>These dates are an estimate and can change.</Text>}
+                    </View>
+                  ) : null}
                   {state.step !== null ? <OrderProgress activeStep={state.step} /> : null}
                 </View>
               </Reveal>

@@ -35,6 +35,8 @@ export interface Cart {
   shippingFee: string;
   tax: string;
   total: string;
+  /** When an order placed today is expected, as "YYYY-MM-DD" days. */
+  delivery?: { from: string; to: string };
   adjustments?: Array<{
     variantId: string;
     title: string;

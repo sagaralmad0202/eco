@@ -1,0 +1,74 @@
+const LOCALE = 'en-IN'
+const TIME_ZONE = 'Asia/Kolkata' // the shop's own time, wherever the admin is
+
+const rupees = new Intl.NumberFormat(LOCALE, {
+  style: 'currency',
+  currency: 'INR',
+})
+const wholeRupees = new Intl.NumberFormat(LOCALE, {
+  style: 'currency',
+  currency: 'INR',
+  maximumFractionDigits: 0,
+})
+const compactRupees = new Intl.NumberFormat(LOCALE, {
+  style: 'currency',
+  currency: 'INR',
+  notation: 'compact',
+  maximumFractionDigits: 1,
+})
+const number = new Intl.NumberFormat(LOCALE)
+
+/** "2999.00" → ₹2,999; paise are shown only when there are some. */
+export const money = (value) => (Number(value) % 1 ? rupees : wholeRupees).format(Number(value))
+export const moneyRounded = (value) => wholeRupees.format(Number(value))
+export const moneyShort = (value) => compactRupees.format(Number(value))
+export const count = (value) => number.format(value)
+
+const dateFormat = (options) => {
+  const format = new Intl.DateTimeFormat(LOCALE, {
+    timeZone: TIME_ZONE,
+    ...options,
+  })
+  return (value) => (value ? format.format(new Date(value)) : '–')
+}
+export const date = dateFormat({
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
+export const dateTime = dateFormat({
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+})
+
+/** Today in India as "YYYY-MM-DD". */
+export const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(new Date())
+export const addDays = (day, days) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
+
+export const plural = (n, one, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`
+export const initials = (name = '') =>
+  name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word[0]?.toUpperCase())
+    .join('')
+/** "women-tops-shirts" style address from a product name. */
+export const slugify = (name) =>
+  name
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[\u0300-\u036f']/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+
+/** { from, to } as days → "27–30 Dec", or "30 Dec – 2 Jan" across months. */
+export function deliveryDates({ from, to }) {
+  const show = (day, options) =>
+    new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { timeZone: 'UTC', day: 'numeric', ...options })
+  const last = show(to, { month: 'short' })
+  if (from === to) return last
+  return from.slice(0, 7) === to.slice(0, 7) ? `${show(from)}–${last}` : `${show(from, { month: 'short' })} – ${last}`
+}

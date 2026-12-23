@@ -224,6 +224,13 @@ describe("deleteAccount", () => {
     await expect(privacyService.deleteAccount(USER_ID, {})).resolves.toHaveProperty("deletedAt");
   });
 
+  it("lets an admin delete without the password, but never another admin", async () => {
+    mockPrisma.user.findUnique.mockResolvedValue(passwordUser({ isActive: false }));
+    await expect(privacyService.deleteAccount(USER_ID, { adminId: "a1" })).resolves.toHaveProperty("deletedAt");
+    mockPrisma.user.findUnique.mockResolvedValue(passwordUser({ role: "ADMIN" }));
+    await expect(privacyService.deleteAccount(USER_ID, { adminId: "a1" })).rejects.toMatchObject({ statusCode: 409 });
+  });
+
   it("erases personal data in one transaction and keeps an anonymised stub", async () => {
     mockPrisma.user.findUnique.mockResolvedValue(passwordUser());
 

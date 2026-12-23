@@ -5,7 +5,6 @@
 
 require("dotenv").config();
 const { PrismaClient } = require("@prisma/client");
-const bcrypt = require("bcryptjs");
 const { seedWomenTops } = require("../scripts/seedWomenTops");
 const { migrateClothingCatalogue } = require("../scripts/migrateClothingCatalogue");
 const { LEGACY_RECLASSIFICATION } = require("../src/config/catalogue.constants");
@@ -239,20 +238,7 @@ async function main() {
     "Seeding the clothing catalogue...",
   );
 
-  // ---------- Admin User ----------
-  const adminPassword = await bcrypt.hash("Admin@12345", 10);
-  const admin = await prisma.user.upsert({
-    where: { email: "admin@shop.local" },
-    update: {},
-    create: {
-      email: "admin@shop.local",
-      passwordHash: adminPassword,
-      fullName: "Store Admin",
-      role: "ADMIN",
-      emailVerifiedAt: new Date(),
-    },
-  });
-  console.log(`  Admin user: ${admin.email}`);
+  // No admin account is made here: this file is public. Run `npm run admin:set`.
 
   // ---------- Categories ----------
   // The department → category → product type tree comes from

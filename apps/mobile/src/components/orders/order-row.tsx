@@ -9,7 +9,7 @@ import { Text } from '@/components/ui/text';
 import type { OrderHistoryItem } from '@/services/checkout-api';
 import { pressScale, spacing, useAppTheme } from '@/theme';
 import { formatInr } from '@/utils/currency';
-import { formatOrderDate, orderStatusBadge } from '@/utils/order-display';
+import { deliveryMessage, formatOrderDate, orderStatusBadge } from '@/utils/order-display';
 
 /** Portrait product photo (4:5), a touch larger than a list icon so the clothes read. */
 const THUMBNAIL = { width: 72, height: 90 } as const;
@@ -70,12 +70,13 @@ export function OrderRow({ order, onPress, kit = false, style }: OrderRowProps) 
     : [first?.variantTitle, quantity > 1 ? `Qty ${quantity}` : null].filter(Boolean).join(' · ');
   const date = orderDate(order.placedAt);
   const total = formatInr(order.total);
+  const delivery = deliveryMessage(order.delivery);
 
   return (
     <PressableScale
       scaleTo={pressScale.subtle}
       onPress={onPress}
-      accessibilityLabel={[statusLabel, title, detail, total, date ? `ordered ${date}` : null].filter(Boolean).join(', ')}
+      accessibilityLabel={[statusLabel, title, detail, delivery, total, date ? `ordered ${date}` : null].filter(Boolean).join(', ')}
       accessibilityHint="Opens the order details"
       style={[styles.row, style]}>
       <OrderThumbnail uri={first?.imageUrl} stacked={others > 0} dimmed={cancelled} square={kit} />
@@ -89,6 +90,7 @@ export function OrderRow({ order, onPress, kit = false, style }: OrderRowProps) 
         </View>
         <Text variant="body" numberOfLines={1} style={[styles.title, face(ink, 14)]}>{title}</Text>
         {detail ? <Text variant="bodySmall" tone="secondary" numberOfLines={1} style={face(body, 12)}>{detail}</Text> : null}
+        {delivery ? <Text variant="bodySmall" tone="secondary" numberOfLines={1} style={face(ink, 12)}>{delivery}</Text> : null}
         <Text variant="label" weight="semibold" tone={cancelled ? 'secondary' : 'primary'} style={[styles.total, face(cancelled ? muted : price, 15)]}>{total}</Text>
       </View>
     </PressableScale>

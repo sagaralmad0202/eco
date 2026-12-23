@@ -1,5 +1,6 @@
 import toast from "react-hot-toast";
 import { Link } from "react-router-dom";
+import DrawnCheck from "../common/DrawnCheck";
 import PriceTag from "../product/PriceTag";
 
 // Defaults are deliberately generic. They used to read "Beige" and "L", which
@@ -20,7 +21,12 @@ export function showAddedToCartToast({ product, quantity = 1, color = "Default",
         } pointer-events-auto w-full max-w-md rounded-2xl bg-white p-4 text-left text-neutral-900 shadow-lg ring-1 ring-black/5 dark:bg-neutral-800 dark:text-neutral-200 dark:ring-white/10`}
         style={{ fontFamily: '"Poppins", "Poppins Fallback", sans-serif' }}
       >
-        <p className="mt-1 block text-base leading-none font-semibold">Added to cart!</p>
+        <p className="mt-1 flex items-center gap-2 text-base leading-none font-semibold">
+          <span className="flex size-5 items-center justify-center rounded-full bg-emerald-600 text-white">
+            <DrawnCheck className="size-3.5" strokeWidth={3} />
+          </span>
+          Added to cart!
+        </p>
         <div className="mt-6 flex">
           <div className="relative h-24 w-20 shrink-0 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-700">
             <img

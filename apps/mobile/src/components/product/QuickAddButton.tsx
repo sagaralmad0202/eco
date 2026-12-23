@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
+import Reanimated, { ReduceMotion, ZoomIn } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -19,8 +20,11 @@ import { useCart } from '@/context/cart-context';
 import { useAuth } from '@/context/auth-context';
 
 import { CardProduct, productsApi, ProductVariant } from '@/services/products-api';
-import { font, haptics, radius, shape, typography, useAppTheme } from '@/theme';
+import { duration, easing, font, haptics, radius, shape, typography, useAppTheme } from '@/theme';
 import { formatInr } from '@/utils/currency';
+
+/** The tick grows out of the plus. */
+const TICK_ENTERING = ZoomIn.duration(duration.normal).easing(easing.enter).reduceMotion(ReduceMotion.System);
 
 const isAvailable = (variant: ProductVariant) =>
   variant.isActive !== false && variant.inStock !== false && variant.stock > 0;
@@ -205,26 +209,30 @@ export function QuickAddButton({ product, compact = false }: { product: CardProd
           {isBusy ? (
             <ActivityIndicator size="small" color={colors.action.onPrimary} />
           ) : compact && inStock ? (
-            <Ionicons
-              name={isAdded ? 'checkmark' : 'add'}
-              size={18}
-              color={colors.action.onPrimary}
-              accessible={false}
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-            />
+            <Reanimated.View key={isAdded ? 'added' : 'add'} entering={isAdded ? TICK_ENTERING : undefined}>
+              <Ionicons
+                name={isAdded ? 'checkmark' : 'add'}
+                size={18}
+                color={colors.action.onPrimary}
+                accessible={false}
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+              />
+            </Reanimated.View>
           ) : (
             <>
               {inStock && (
-                <Ionicons
-                  name={isAdded ? 'checkmark' : 'add'}
-                  size={15}
-                  color={colors.action.onPrimary}
-                  style={styles.buttonIcon}
-                  accessible={false}
-                  accessibilityElementsHidden
-                  importantForAccessibility="no"
-                />
+                <Reanimated.View key={isAdded ? 'added' : 'add'} entering={isAdded ? TICK_ENTERING : undefined}>
+                  <Ionicons
+                    name={isAdded ? 'checkmark' : 'add'}
+                    size={15}
+                    color={colors.action.onPrimary}
+                    style={styles.buttonIcon}
+                    accessible={false}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no"
+                  />
+                </Reanimated.View>
               )}
               <Text style={[styles.buttonText, { color: colors.action.onPrimary }]}>
                 {!inStock ? 'Sold out' : isAdded ? 'Added' : 'Add'}

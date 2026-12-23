@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { DELIVERY_NOTE, formatDeliveryDates } from "../utils/delivery";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 
 import Header from "../components/layout/Header";
 import Footer from "../components/layout/Footer";
+import DrawnCheck from "../components/common/DrawnCheck";
 import orderApi from "../services/orderApi";
 
 const formatInr = (value) =>
@@ -11,6 +13,10 @@ const formatInr = (value) =>
     currency: "INR",
     minimumFractionDigits: 2,
   }).format(Number(value ?? 0));
+
+// One burst around the tick. Colours from the shop: green, clay, sand and ink.
+const COLORS = ["#059669", "#c2410c", "#d6b98c", "#737373"];
+const CONFETTI = Array.from({ length: 16 }, (_, i) => COLORS[i % COLORS.length]);
 
 function OrderItemImage({ imageUrl, productName }) {
   const [failed, setFailed] = useState(false);
@@ -106,8 +112,21 @@ export default function OrderSuccessful() {
 
       <main className="container mx-auto max-w-5xl px-4 py-12 sm:px-8 sm:py-20">
         <div className="rounded-3xl border border-emerald-200 bg-emerald-50 p-6 sm:p-10 dark:border-emerald-900 dark:bg-emerald-950/30">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600 text-2xl text-white">
-            ✓
+          <div className="relative h-14 w-14" aria-hidden="true">
+            {CONFETTI.map((color, i) => (
+              <span
+                key={i}
+                className="eco-confetti"
+                style={{
+                  backgroundColor: color,
+                  "--turn": `${i * (360 / CONFETTI.length)}deg`,
+                  "--far": `${i % 2 ? 58 : 84}px`,
+                }}
+              />
+            ))}
+            <span className="eco-pop eco-ring relative flex size-full items-center justify-center rounded-full bg-emerald-600">
+              <DrawnCheck className="size-8 text-white" strokeWidth={2.5} />
+            </span>
           </div>
           <p className="mt-6 text-sm font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
             Payment verified by the server
@@ -119,6 +138,15 @@ export default function OrderSuccessful() {
             Order <span className="font-semibold">#{order.orderNumber}</span> is
             confirmed.
           </p>
+          {order.delivery && !order.delivery.late ? (
+            <p className="mt-3 text-neutral-600 dark:text-neutral-300">
+              Expected delivery:{" "}
+              <span className="font-semibold text-neutral-900 dark:text-neutral-100">
+                {formatDeliveryDates(order.delivery)}
+              </span>
+              . {DELIVERY_NOTE}
+            </p>
+          ) : null}
         </div>
 
         <div className="mt-10 grid gap-8 lg:grid-cols-[1.4fr_0.8fr]">

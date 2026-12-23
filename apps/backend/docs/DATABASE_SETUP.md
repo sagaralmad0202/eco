@@ -144,17 +144,14 @@ tries to insert one. Defence at the data layer, not just in code.
 npm run db:seed
 ```
 
-This creates an admin user, two categories, two products (one with three size
+This creates two categories, two products (one with three size
 variants, including a deliberately out-of-stock one), and two coupons.
 
-Admin login for testing:
+It does not create an admin. To choose the admin's email and password, run:
 
+```bash
+npm run admin:set
 ```
-email:    admin@shop.local
-password: Admin@12345
-```
-
-Change that password before anything goes near production.
 
 ---
 

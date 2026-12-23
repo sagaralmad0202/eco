@@ -29,6 +29,8 @@ export interface OrderHistoryItem extends CheckoutOrder {
   tax: string;
   placedAt: string;
   paymentStatus?: string | null;
+  /** When it is expected, as "YYYY-MM-DD" days. Null once delivered or cancelled, missing on an older server. */
+  delivery?: { from: string; to: string; late: boolean } | null;
   items: Array<{
     id: string;
     productName: string;

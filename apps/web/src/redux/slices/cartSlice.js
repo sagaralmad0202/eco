@@ -162,6 +162,7 @@ function applyCart(state, cart) {
       return item;
     });
 
+  state.delivery = cart?.delivery ?? null;
   const hasOptimisticUpdates = Object.keys(optQuantities).length > 0;
   if (state.items.length === 0) {
     state.totalQuantity = 0;
@@ -276,6 +277,8 @@ const initialState = {
   // no code is typed, and how much it takes off.
   discount: "0.00",
   offer: null,
+  // { from, to }: when an order placed today is expected.
+  delivery: null,
   isOpen: false,
   // Distinguishes "still loading" from "loaded and empty". Without it the
   // drawer flashes "Your cart is empty" on every page load before the first
@@ -517,6 +520,7 @@ export const selectCartTaxString = (state) => state.cart.tax;
 export const selectCartTotalString = (state) => state.cart.total;
 export const selectCartDiscountString = (state) => state.cart.discount;
 export const selectCartOffer = (state) => state.cart.offer;
+export const selectCartDelivery = (state) => state.cart.delivery;
 
 // Any line the server flagged. Checkout should refuse to proceed while this is
 // non-empty rather than let the order fail on submit.

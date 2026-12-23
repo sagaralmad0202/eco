@@ -85,7 +85,7 @@ const slugParamSchema = z.object({
 
 const money = z.coerce.number().positive().max(10_000_000);
 
-const variantSchema = z.object({
+const variantFields = z.object({
   sku: z.string().trim().min(1).max(64),
   title: z.string().trim().max(120).optional(),
   price: money,
@@ -99,7 +99,9 @@ const variantSchema = z.object({
   colorName: z.string().trim().max(60).optional(),
   colorFamily: z.enum(COLOR_FAMILY_IDS).optional(),
   secondaryColorFamilies: z.array(z.enum(COLOR_FAMILY_IDS)).max(4).optional(),
-})
+});
+
+const variantSchema = variantFields
   // The database enforces this too (product_variants_original_above_price).
   .refine((v) => v.compareAtPrice === undefined || v.compareAtPrice > v.price, {
     message: "Original price (MRP) must be higher than the selling price",
@@ -153,4 +155,14 @@ const createProductSchema = z.object({
     .optional(),
 });
 
-module.exports = { listProductsSchema, suggestionsSchema, slugParamSchema, createProductSchema };
+// A photo the upload endpoint returned.
+const imageUrl = z.string().url().max(500).regex(/^https?:/i, "Use a web address");
+
+module.exports = {
+  listProductsSchema,
+  suggestionsSchema,
+  slugParamSchema,
+  createProductSchema,
+  variantFields,
+  imageUrl,
+};

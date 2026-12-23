@@ -130,4 +130,4 @@ const updateProfileSchema = z
     message: "Provide at least one field to update",
   });
 
-module.exports = { updateProfileSchema };
+module.exports = { phone, updateProfileSchema };

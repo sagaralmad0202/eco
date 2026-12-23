@@ -1,4 +1,5 @@
 const prisma = require("../lib/prisma");
+const { usualDelivery } = require("../utils/delivery");
 const ApiError = require("../utils/ApiError");
 const { calculateTotals } = require("../utils/checkoutTotals");
 const publicMediaUrl = require("../utils/publicMediaUrl");
@@ -118,6 +119,8 @@ function serialiseCart(cart) {
     shippingFee: toMoneyString(shippingFee),
     tax: toMoneyString(tax),
     total: toMoneyString(total),
+    // The dates an order placed today is expected on.
+    delivery: usualDelivery(),
   };
 }
 

@@ -15,6 +15,7 @@ const {
 } = require("../utils/money");
 const { calculateTotals } = require("../utils/checkoutTotals");
 const { bestAutoOffer } = require("./offer.service");
+const { expectedDelivery } = require("../utils/delivery");
 const publicMediaUrl = require("../utils/publicMediaUrl");
 
 const CANCELLABLE_STATUSES = ["PENDING", "CONFIRMED"];
@@ -50,6 +51,7 @@ const orderInclude = {
       },
     },
   },
+  delivery: { select: { expectedFrom: true, expectedTo: true } },
   payments: {
     orderBy: { createdAt: "desc" },
     // Explicit selection keeps gateway audit data out of both the query result
@@ -130,6 +132,7 @@ function serialiseOrder(order) {
     items: (order.items ?? []).map(serialiseOrderItem),
     payments,
     paymentStatus,
+    delivery: expectedDelivery(order),
   };
 }
 

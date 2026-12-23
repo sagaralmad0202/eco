@@ -4,12 +4,16 @@ import toast from "react-hot-toast";
 import { useCart } from "../../hooks/useCart";
 import useWishlistToggle from "../../hooks/useWishlistToggle";
 import { showAddedToCartToast } from "../cart/cartToast";
+import DrawnCheck from "../common/DrawnCheck";
+import useBriefly from "../../hooks/useBriefly";
 import PriceTag, { HotDealBadge } from "./PriceTag";
 import { swatchStyle, swatchColor, defaultColorName } from "../../utils/productAdapter";
 import { productImageSources } from "../../utils/productImageSources";
 
 const ProductCard = ({ data, gridMode = false, onQuickView, imagePriority = false }) => {
   const [isAdding, setIsAdding] = useState(false);
+  const [justAdded, showAdded] = useBriefly();
+  const [justSaved, setJustSaved] = useState(false);
   const [selectedColor, setSelectedColor] = useState(null);
   const colorOptions = Array.isArray(data?.colorOptions) ? data.colorOptions : [];
   const activeColor =
@@ -67,6 +71,7 @@ const ProductCard = ({ data, gridMode = false, onQuickView, imagePriority = fals
         toast.error(result?.error ?? "Could not add this to your cart.");
         return;
       }
+      showAdded();
       const added = data.variants?.find((variant) => variant.id === result.variantId);
       showAddedToCartToast({
         product: data,
@@ -144,12 +149,13 @@ const ProductCard = ({ data, gridMode = false, onQuickView, imagePriority = fals
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
+            setJustSaved(!isLiked);
             void toggleWishlist();
           }}
           disabled={wishlistPending}
           aria-label={isLiked ? "Remove from wishlist" : "Add to wishlist"}
           aria-pressed={isLiked}
-          className="flex w-[36px] h-[36px] items-center justify-center rounded-full bg-white text-neutral-700 nc-shadow-lg dark:bg-neutral-900 dark:text-neutral-200 absolute top-[12px] end-[12px] z-10 cursor-pointer hover:scale-110 active:scale-95 transition-transform"
+          className={`flex w-[36px] h-[36px] items-center justify-center rounded-full bg-white text-neutral-700 nc-shadow-lg dark:bg-neutral-900 dark:text-neutral-200 absolute top-[12px] end-[12px] z-10 cursor-pointer hover:scale-110 active:scale-90 transition-transform ${isLiked && justSaved ? "eco-ring text-red-500!" : ""}`}
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -157,7 +163,7 @@ const ProductCard = ({ data, gridMode = false, onQuickView, imagePriority = fals
             fill={isLiked ? "#ef4444" : "none"}
             stroke={isLiked ? "#ef4444" : "currentColor"}
             strokeWidth="1.5"
-            className="w-[18px] h-[18px]"
+            className={`w-[18px] h-[18px] ${isLiked && justSaved ? "eco-pop" : ""}`}
           >
             <path
               strokeLinecap="round"
@@ -194,6 +200,8 @@ const ProductCard = ({ data, gridMode = false, onQuickView, imagePriority = fals
                   d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                 ></path>
               </svg>
+            ) : justAdded ? (
+              <DrawnCheck className="-ml-1 size-3.5" strokeWidth={2.5} />
             ) : (
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -212,7 +220,7 @@ const ProductCard = ({ data, gridMode = false, onQuickView, imagePriority = fals
                 />
               </svg>
             )}
-            <span>{isAdding ? "Adding..." : "Add to bag"}</span>
+            <span>{isAdding ? "Adding..." : justAdded ? "Added" : "Add to bag"}</span>
           </button>
           <button
             type="button"

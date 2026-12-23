@@ -11,6 +11,22 @@ export function formatOrderDate(value: string) {
   }).format(date);
 }
 
+const deliveryDay = (day: string, month?: 'short') =>
+  new Intl.DateTimeFormat('en-IN', { day: 'numeric', month, timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
+
+/** "27–30 Dec", or "30 Dec – 2 Jan" across months. */
+export function formatDeliveryDates({ from, to }: { from: string; to: string }) {
+  const last = deliveryDay(to, 'short');
+  if (from === to) return last;
+  return from.slice(0, 7) === to.slice(0, 7) ? `${deliveryDay(from)}–${last}` : `${deliveryDay(from, 'short')} – ${last}`;
+}
+
+/** What to tell the shopper about an order on its way. Dates that have passed are never shown as a promise. */
+export function deliveryMessage(delivery: OrderDetail['delivery']) {
+  if (!delivery) return null;
+  return delivery.late ? 'Taking longer than expected' : `Expected ${formatDeliveryDates(delivery)}`;
+}
+
 export function formatOrderMoney(value: string, currency: string) {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
@@ -60,9 +76,11 @@ const ORDER_STATUS_BADGES: Record<string, { tone: 'success' | 'info' | 'warning'
   PAID: { tone: 'success', label: 'Paid' },
   SHIPPED: { tone: 'info', label: 'On its way' },
   PROCESSING: { tone: 'info', label: 'Preparing' },
+  PACKED: { tone: 'info', label: 'Packed' },
   CONFIRMED: { tone: 'info', label: 'Confirmed' },
   PENDING: { tone: 'warning', label: 'Payment pending' },
   CANCELLED: { tone: 'danger', label: 'Cancelled' },
+  RETURNED: { tone: 'danger', label: 'Returned' },
 };
 
 /** Semantic tone + shopper-facing label for an order status (unknown → pending). */

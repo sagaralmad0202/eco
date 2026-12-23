@@ -732,6 +732,8 @@ async function createProduct(data) {
       attributes,
       careInstructions,
       sizeChart,
+      // Listing cards and bags show Product.image: use the first photo.
+      image: (typeof images[0] === "string" ? images[0] : images[0]?.url) ?? null,
       ...(categoryId ? { categoryId } : {}),
       listings: {
         create: listedInCategoryIds
@@ -751,17 +753,29 @@ async function createProduct(data) {
     include: LIST_INCLUDE,
   });
 
-  // Authoritative database write succeeded. Invalidate affected cache entries:
-  // every list and facet result, the category tree and this product's pages.
+  clearProductCaches(product);
+
+  return serialiseProduct(product);
+}
+
+/**
+ * Call after a product was written: drops every list and facet result, the
+ * category tree and this product's pages, so shoppers see the change.
+ */
+function clearCatalogueCaches() {
   resetSuggestionSnapshot();
   Promise.allSettled([
     delPattern(cacheKeys.allProductListsPattern()),
     del(cacheKeys.categoryTree()),
+  ]).catch(() => {});
+}
+
+function clearProductCaches(product) {
+  clearCatalogueCaches();
+  Promise.allSettled([
     del(cacheKeys.productBySlug(product.slug)),
     del(cacheKeys.productById(product.id)),
   ]).catch(() => {});
-
-  return serialiseProduct(product);
 }
 
 module.exports = {
@@ -774,6 +788,8 @@ module.exports = {
   listCategories,
   getCategory,
   createProduct,
+  clearCatalogueCaches,
+  clearProductCaches,
   // shared with import scripts and tests
   variantData,
   buildCategoryGraph,

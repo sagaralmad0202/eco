@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import SideCart from "../cart/SideCart";
 import ProductAutocomplete from "../search/ProductAutocomplete";
@@ -16,6 +17,11 @@ export default function Header({ height = "80px" }) {
   const currentUser = useAppSelector(selectUser);
   const isLoggingOut = useAppSelector(selectLogoutLoading);
   const { cartCount, isCartOpen, openCart, closeCart } = useCart();
+  // The number on the bag pops when something is added, not when it is taken out.
+  const [bag, setBag] = useState({ count: cartCount, added: 0 });
+  if (bag.count !== cartCount) {
+    setBag({ count: cartCount, added: bag.added + (cartCount > bag.count ? 1 : 0) });
+  }
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
@@ -51,7 +57,17 @@ export default function Header({ height = "80px" }) {
     localStorage.setItem("theme", theme);
   }, [theme]);
 
-  const toggleTheme = () => setTheme((prev) => (prev === "light" ? "dark" : "light"));
+  // The new colours open as a circle from the button that was pressed.
+  const toggleTheme = (event) => {
+    const change = () => setTheme((prev) => (prev === "light" ? "dark" : "light"));
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (still || !document.startViewTransition) return change();
+    const box = event.currentTarget.getBoundingClientRect();
+    const { style } = document.documentElement;
+    style.setProperty("--theme-x", `${box.x + box.width / 2}px`);
+    style.setProperty("--theme-y", `${box.y + box.height / 2}px`);
+    document.startViewTransition(() => flushSync(change));
+  };
 
   // The thunk always fulfils — it clears the local session even if the server
   // call fails — so the redirect can safely be unconditional. `replace` keeps
@@ -591,7 +607,7 @@ export default function Header({ height = "80px" }) {
             onClick={() => { openCart(); setIsSearchOpen(false); setIsMobileMenuOpen(false); }}
           >
             {cartCount > 0 && (
-              <div className="absolute top-2 right-1.5 flex h-[16px] w-[16px] items-center justify-center rounded-full bg-red-600 text-[10px] leading-none font-semibold text-white">
+              <div key={bag.added} className="eco-pop absolute top-2 right-1.5 flex h-[16px] w-[16px] items-center justify-center rounded-full bg-red-600 text-[10px] leading-none font-semibold text-white">
                 <span className="mt-px">{cartCount}</span>
               </div>
             )}

@@ -8,6 +8,7 @@ Fashion e-commerce platform: a web storefront with a merchant admin area, a mobi
 eco/
 ├── apps/
 │   ├── web/        React 19 + Vite storefront and admin (Tailwind CSS 4, Redux Toolkit)
+│   ├── admin/      React 19 + Vite website for running the shop: orders, products, sales
 │   ├── backend/    Express REST API: Prisma (PostgreSQL), Redis, API gateway, background jobs
 │   └── mobile/     Expo (React Native) app with Expo Router
 ├── docs/
@@ -26,6 +27,7 @@ Each app is self-contained, with its own `package.json`, lockfile, `.env` and `n
 |---|---|---|---|
 | API | `apps/backend` | `npm run dev:all` (gateway and core API) or `npm run dev` (core API only) | `npm test`, `npm run lint`, `npm run db:*` |
 | Web | `apps/web` | `npm run dev` | `npm run build`, `npm run lint`, `npm run preview` |
+| Admin | `apps/admin` | `npm run dev` (http://localhost:5174, admins only) | `npm run build`, `npm run lint`, `npm test` |
 | Mobile | `apps/mobile` | `npm run start:dev` (development build) or `npm start` (Expo Go) | `npm run ios`, `npm run android`, `npm run lint` |
 
 Run `npm install` in an app's folder before its first start. The backend reads its settings from `apps/backend/.env`; `apps/backend/.env.example` lists every variable. Database, OAuth, rate-limiting and Razorpay webhook setup are described in [`apps/backend/docs`](apps/backend/docs).

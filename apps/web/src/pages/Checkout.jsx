@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
+import { formatDeliveryDates } from "../utils/delivery";
 import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import Header from "../components/layout/Header";
@@ -124,6 +125,7 @@ export default function Checkout() {
     removeFromCart,
     subtotal,
     shippingFeeString,
+    delivery,
     taxString,
     totalString,
     discountString,
@@ -2070,6 +2072,16 @@ export default function Checkout() {
                         {formatInr(shippingEstimate)}
                       </span>
                     </div>
+                    {delivery ? (
+                      <div className="flex justify-between gap-4 py-2.5 items-center">
+                        <span className="text-sm text-neutral-500 dark:text-neutral-400">
+                          Expected delivery
+                        </span>
+                        <span className="text-right text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                          {formatDeliveryDates(delivery)}
+                        </span>
+                      </div>
+                    ) : null}
                     <div className="flex justify-between py-2.5 items-center">
                       <button
                         type="button"

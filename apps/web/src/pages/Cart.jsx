@@ -1,4 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
+import { formatDeliveryDates } from "../utils/delivery";
 import { useState } from "react";
 import toast from "react-hot-toast";
 import Header from "../components/layout/Header";
@@ -18,6 +19,7 @@ export default function Cart() {
     removeFromCart,
     subtotal,
     shippingFeeString,
+    delivery,
     taxString,
     totalString,
     discountString,
@@ -358,6 +360,16 @@ export default function Cart() {
                       </button>
                       <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", fontWeight: 600, color: "var(--text-main)" }}>{formatInr(shippingEstimate)}</span>
                     </div>
+                    {delivery ? (
+                      <div className="flex justify-between gap-4 py-4 items-center">
+                        <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", color: "var(--text-secondary)" }}>
+                          Expected delivery
+                        </span>
+                        <span className="text-right" style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", fontWeight: 600, color: "var(--text-main)" }}>
+                          {formatDeliveryDates(delivery)}
+                        </span>
+                      </div>
+                    ) : null}
                     <div className="flex justify-between py-4 items-center">
                       <button
                         type="button"

@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, useCallback, useId } from "react";
+import { deliveryMessage } from "../utils/delivery";
 import toast from "react-hot-toast";
 import { useNavigate, useLocation } from "react-router-dom";
 import Header from "../components/layout/Header";
@@ -982,6 +983,11 @@ function OrdersHistoryPanel() {
                   {formatOrderStatus(order.status)} on{" "}
                   {formatOrderDate(order.placedAt)}
                 </p>
+                {order.delivery ? (
+                  <p className="text-sm text-neutral-700 dark:text-neutral-300 mt-1">
+                    {deliveryMessage(order.delivery)}
+                  </p>
+                ) : null}
               </div>
               <div className="mt-3 flex gap-x-1.5 sm:mt-0">
                 <button

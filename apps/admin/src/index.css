@@ -1,0 +1,307 @@
+@layer antd, theme, base, components, utilities;
+@import 'tailwindcss';
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* The admin follows its own Figma file ("Dealport" admin kit), not the shop's tokens. See DESIGN.md, Appendix A. */
+@theme {
+  --font-sans: 'Lato', ui-sans-serif, system-ui, sans-serif;
+
+  /* Lato has no 500 or 600: both would fall back to regular or jump to bold by chance. */
+  --font-weight-medium: 700;
+  --font-weight-semibold: 700;
+
+  --color-canvas: #f9fafb;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-surface-muted: #f1f4f4;
+  --color-mint: #eaf8e7;
+  --color-fg: #023337;
+  --color-fg-secondary: #50636a;
+  --color-fg-tertiary: #66757b;
+  --color-fg-accent: #2a7a50;
+  --color-line: #e7ecec;
+  --color-line-strong: #d1d9da;
+  --color-line-control: #c5cfd1;
+  --color-focus: #023337;
+  --color-action: #4ea674;
+  --color-action-pressed: #3d8f60;
+  --color-on-action: #ffffff;
+  --color-success: #15803d;
+  --color-success-surface: #eaf8e7;
+  --color-warning: #8d5c09;
+  --color-warning-surface: #fff6eb;
+  --color-danger: #c9252d;
+  --color-danger-surface: #fff4f3;
+  --color-info: #4a4de0;
+  --color-info-surface: #f0f0fe;
+  --color-link: #5457ec;
+  --color-dot-neutral: #94a3a7;
+  --color-dot-success: #21c45d;
+  --color-dot-warning: #f59f0a;
+  --color-dot-danger: #ef4343;
+  --color-dot-info: #6467f2;
+  --color-rating: #c68207;
+
+  /* Charts: one green for the data, grey for the comparison. Both were run
+     through the palette check for their own background. */
+  --color-chart: #459b6b;
+  --color-chart-bars: #6467f2;
+  --color-chart-context: #8a9a9e;
+
+  --radius-thumb: 6px;
+  --radius-input: 8px;
+  --radius-card: 8px;
+  --shadow-card: 0 1px 3px rgb(2 51 55 / 0.1), 0 1px 2px rgb(2 51 55 / 0.04);
+  --shadow-popover: 0 2px 4px rgb(2 51 55 / 0.05), 0 8px 24px rgb(2 51 55 / 0.1);
+  --shadow-dialog: 0 8px 16px rgb(2 51 55 / 0.08), 0 24px 64px rgb(2 51 55 / 0.18);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --default-transition-duration: 160ms;
+  --default-transition-timing-function: var(--ease-standard);
+
+  /* The sign-in panel keeps its own colours in both themes. */
+  --color-showcase: #023337;
+  --color-on-showcase: #eaf8e7;
+  --color-tag: #ffffff;
+  --color-on-tag: #023337;
+
+  /* Motion (DESIGN.md 6.9): each one shows where something came from or what changed. */
+  --animate-rise: rise 360ms var(--ease-enter) backwards;
+  --animate-page: page 240ms var(--ease-enter) backwards;
+  --animate-draw: draw 520ms var(--ease-standard) backwards;
+  --animate-fade: fade 240ms var(--ease-standard) backwards;
+  --animate-grow-x: grow-x 520ms var(--ease-enter) backwards;
+  --animate-grow-y: grow-y 360ms var(--ease-enter) backwards;
+  --animate-pop: pop 360ms var(--ease-enter) backwards;
+  --animate-notice: notice 240ms var(--ease-enter) backwards;
+  --animate-countdown: countdown 4s linear forwards;
+  --animate-shake: shake 360ms var(--ease-standard);
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+  @keyframes page {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  @keyframes draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes grow-x {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  @keyframes grow-y {
+    from {
+      transform: scaleY(0);
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+    60% {
+      transform: scale(1.08);
+    }
+  }
+  @keyframes notice {
+    from {
+      opacity: 0;
+      transform: translateX(24px);
+    }
+  }
+  @keyframes countdown {
+    to {
+      transform: scaleX(0);
+    }
+  }
+  @keyframes shake {
+    20%,
+    60% {
+      transform: translateX(-6px);
+    }
+    40%,
+    80% {
+      transform: translateX(6px);
+    }
+  }
+}
+
+.dark {
+  color-scheme: dark;
+  --color-canvas: #0c1312;
+  --color-surface: #151e1d;
+  --color-surface-raised: #1b2625;
+  --color-surface-muted: #212d2c;
+  --color-mint: #1b3227;
+  --color-fg: #eef5f3;
+  --color-fg-secondary: #b4c2c0;
+  --color-fg-tertiary: #8fa09e;
+  --color-fg-accent: #8ed3ab;
+  --color-line: #253231;
+  --color-line-strong: #384746;
+  --color-line-control: #4a5b59;
+  --color-focus: #eef5f3;
+  --color-action: #5cb884;
+  --color-action-pressed: #7acca0;
+  --color-on-action: #04150c;
+  --color-success: #62c18e;
+  --color-success-surface: #0f271a;
+  --color-warning: #fac788;
+  --color-warning-surface: #2c1f0e;
+  --color-danger: #fd8079;
+  --color-danger-surface: #361715;
+  --color-info: #a3a5fa;
+  --color-info-surface: #1f2145;
+  --color-rating: #fac788;
+  --color-chart: #4ea674;
+  --color-chart-bars: #8587f5;
+  --color-link: #a3a5fa;
+  --shadow-card: 0 0 0 1px var(--color-line);
+  --color-chart-context: #85979a;
+}
+
+@layer base {
+  html {
+    background: var(--color-canvas);
+    color: var(--color-fg);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    font-size: 14px;
+    line-height: 20px;
+  }
+  button:not(:disabled),
+  [role='button'],
+  select {
+    cursor: pointer;
+  }
+  :where(a, button, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .field {
+    @apply h-10 w-full rounded-input border border-line-strong bg-canvas px-3 text-base text-fg placeholder:text-fg-tertiary disabled:bg-surface-muted disabled:text-fg-secondary md:text-sm;
+  }
+  textarea.field {
+    @apply h-auto min-h-28 py-2;
+  }
+  .field:focus-visible {
+    outline: 2px solid transparent;
+    border-color: var(--color-focus);
+    box-shadow: 0 0 0 1px var(--color-focus);
+  }
+  .field[aria-invalid='true'] {
+    border-color: var(--color-danger);
+  }
+  /* Cards come in one after the other: 40 ms apart, 160 ms at most. */
+  .stagger > * {
+    animation: var(--animate-rise);
+  }
+  .stagger > :nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .stagger > :nth-child(3) {
+    animation-delay: 80ms;
+  }
+  .stagger > :nth-child(4) {
+    animation-delay: 120ms;
+  }
+  .stagger > :nth-child(n + 5) {
+    animation-delay: 160ms;
+  }
+  /* A page opened before is simply there (see Page in Layout.jsx). */
+  [data-seen] :is(.stagger > *, .animate-rise, .animate-fade, .animate-draw, .animate-grow-x, .animate-grow-y) {
+    animation: none;
+  }
+  /* Ant Design icons take the size of their box, like size-5. */
+  .anticon {
+    @apply inline-flex shrink-0 items-center justify-center;
+    > svg {
+      width: 100%;
+      height: 100%;
+    }
+  }
+  .marker {
+    @apply pointer-events-none absolute top-0 left-0 rounded-md opacity-0;
+    transition:
+      transform 240ms var(--ease-standard),
+      width 240ms var(--ease-standard);
+  }
+  .card {
+    @apply rounded-card bg-surface shadow-card;
+  }
+}
+
+dialog::backdrop {
+  background: rgb(2 51 55 / 0.45);
+}
+dialog[open] {
+  animation: dialog-in 240ms var(--ease-enter);
+}
+dialog[open]::backdrop {
+  animation: fade 160ms var(--ease-standard);
+}
+dialog.drawer[open] {
+  animation-name: drawer-in;
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.975);
+  }
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+/* Light and dark change as a circle that opens from the switch. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  animation: theme-open 520ms var(--ease-standard);
+}
+@keyframes theme-open {
+  from {
+    clip-path: circle(0 at var(--theme-x, 50%) var(--theme-y, 50%));
+  }
+  to {
+    clip-path: circle(150vmax at var(--theme-x, 50%) var(--theme-y, 50%));
+  }
+}
+.dark dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

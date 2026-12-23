@@ -34,6 +34,7 @@ import { Touchable } from '@/components/ui/touchable';
 import { haptics, lightColors, spring, useAppTheme } from '@/theme';
 import { checkoutApi, ShippingAddress, CheckoutOrder, SavedCard } from '@/services/checkout-api';
 import { cartApi } from '@/services/cart-api';
+import { formatDeliveryDates } from '@/utils/order-display';
 import { formatInr } from '@/utils/currency';
 
 /**
@@ -128,7 +129,7 @@ export default function CheckoutScreen() {
   const { width, s, fs, gutter } = useEditorialLayout();
   const insets = useSafeAreaInsets();
   const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
-  const { items, shippingFee, total, refreshCart, updateQuantity } = useCart();
+  const { cart, items, shippingFee, total, refreshCart, updateQuantity } = useCart();
   const [updatingItemId, setUpdatingItemId] = useState<string | null>(null);
   const [addresses, setAddresses] = useState<ShippingAddress[]>([]);
   const [visibleAddressCount, setVisibleAddressCount] = useState(ADDRESS_PAGE_SIZE);
@@ -537,6 +538,7 @@ export default function CheckoutScreen() {
   // The header (and its back button) stays put; only the body waits.
   const isBooting = isAuthLoading || isLoadingAddresses;
   const shippingIsFree = Number(shippingFee || 0) === 0;
+  const showDelivery = !shippingIsFree || Boolean(cart?.delivery);
   const hairline = { height: 1, backgroundColor: ink, opacity: 0.1 };
   const chosenCard = savedCards.find((card) => card.id === savedCardId);
   const methodLabel = payMethod === 'saved' && chosenCard ? savedCardLabel(chosenCard) : PAY_METHODS.find((m) => m.id === payMethod)?.label ?? '';
@@ -675,7 +677,12 @@ export default function CheckoutScreen() {
   const renderDelivery = () => (
     <View style={[styles.row, { gap: s(10), minHeight: s(44), paddingLeft: s(27), paddingRight: s(21) }]}>
       <KitIcon name="door" size={s(24)} color={body} />
-      <Text style={[headingFace, styles.flex, { color: body, fontSize: fs(14), lineHeight: fs(14) * (16 / 14) }]}>Delivery</Text>
+      <View style={styles.flex}>
+        <Text style={[headingFace, { color: body, fontSize: fs(14), lineHeight: fs(14) * (16 / 14) }]}>Delivery</Text>
+        {cart?.delivery ? (
+          <Text style={[headingFace, { color: muted, fontSize: fs(12), lineHeight: fs(12) * 1.4 }]}>Expected {formatDeliveryDates(cart.delivery)}</Text>
+        ) : null}
+      </View>
       <Text style={[headingFace, { color: tokens.editorial.label, fontSize: fs(14), lineHeight: fs(14) * (16 / 14) }]}>{shippingIsFree ? 'Free' : formatInr(shippingFee)}</Text>
     </View>
   );
@@ -885,12 +892,12 @@ export default function CheckoutScreen() {
                 </Touchable>
                 <View style={[hairline, { marginBottom: s(13.9) }]} />
                 {renderItems()}
-                {/* Only when they change the total, so the sum below always adds up. */}
-                {!shippingIsFree || promoCode ? (
+                {/* When they change the total, so the sum below always adds up, and for the expected dates. */}
+                {showDelivery || promoCode ? (
                   <View style={{ marginTop: s(16.7) }}>
                     <View style={hairline} />
                     {promoCode ? renderPromo() : null}
-                    {shippingIsFree ? null : renderDelivery()}
+                    {showDelivery ? renderDelivery() : null}
                   </View>
                 ) : null}
               </View>
@@ -939,6 +946,9 @@ export default function CheckoutScreen() {
                   <Text style={[pillText, { color: tokens.editorial.label, fontSize: fs(14), marginRight: s(26) }]}>{shippingIsFree ? 'FREE' : formatInr(shippingFee)}</Text>
                   <KitIcon name="chevron-down" size={s(20)} color={ink} />
                 </Touchable>
+                {cart?.delivery ? (
+                  <Text style={[headingFace, { color: muted, fontSize: fs(12), lineHeight: fs(12) * 1.4, marginLeft: s(20) }]}>Expected {formatDeliveryDates(cart.delivery)}. This is an estimate.</Text>
+                ) : null}
 
                 <Text style={[smallLabel, { marginTop: s(24) }]}>PAYMENT METHOD</Text>
                 <Touchable

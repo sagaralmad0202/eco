@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { FadeImage } from '@/components/ui/fade-image';
+import { RollingText } from '@/components/ui/motion';
 import { Text } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
 import { useKeyboardOpen } from '@/hooks/use-keyboard-open';
@@ -67,7 +68,7 @@ export function KitBagItem({ name, brand, variant, outOfStock, image, quantity, 
         <View style={[styles.row, styles.middle, { marginTop: s(12) }]}>
           {step('minus', decreaseLabel ?? `Decrease ${name} quantity`, onDecrease)}
           <View style={[styles.center, { minWidth: s(30) }]}>
-            {busy ? <ActivityIndicator size="small" color={ink} style={styles.busy} /> : <Text accessibilityLabel={`Quantity ${quantity}`} maxFontSizeMultiplier={1.3} style={[headingFace, { color: ink, fontSize: fs(14), lineHeight: fs(14) * 1.2 }]}>{quantity}</Text>}
+            {busy ? <ActivityIndicator size="small" color={ink} style={styles.busy} /> : <RollingText accessibilityLabel={`Quantity ${quantity}`} maxFontSizeMultiplier={1.3} style={[headingFace, { color: ink, fontSize: fs(14), lineHeight: fs(14) * 1.2 }]}>{quantity}</RollingText>}
           </View>
           {step('plus', `Increase ${name} quantity`, onIncrease)}
           {outOfStock || variant ? (
@@ -76,7 +77,7 @@ export function KitBagItem({ name, brand, variant, outOfStock, image, quantity, 
             </Text>
           ) : null}
         </View>
-        <Text maxFontSizeMultiplier={1.5} style={[headingFace, { color: colors.editorial.price, fontSize: fs(15), lineHeight: fs(15) * 1.6, marginTop: s(12) }]}>{price}</Text>
+        <RollingText containerStyle={{ marginTop: s(12) }} maxFontSizeMultiplier={1.5} style={[headingFace, { color: colors.editorial.price, fontSize: fs(15), lineHeight: fs(15) * 1.6 }]}>{price}</RollingText>
       </View>
     </View>
   );
