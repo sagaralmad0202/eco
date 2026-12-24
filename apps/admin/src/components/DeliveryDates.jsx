@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { notify } from '../lib/notify'
 import api from '../lib/api'
 import { deliveryDates, today } from '../lib/format'
-import { Badge, Button, Dialog, TextField } from './ui'
+import { DateField } from './DateInput'
+import { Badge, Button, Dialog } from './ui'
 
 function DatesDialog({ order, onClose, onChanged }) {
   const { from, to, changed } = order.delivery
@@ -32,18 +33,18 @@ function DatesDialog({ order, onClose, onChanged }) {
       <form onSubmit={save} className="space-y-4">
         <p className="text-fg-secondary">The customer sees these dates in the shop and in the app.</p>
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField
+          <DateField
             label="First day"
             name="from"
-            type="date"
+
             required
             value={first}
             onChange={(event) => setFirst(event.target.value)}
           />
-          <TextField
+          <DateField
             label="Last day"
             name="to"
-            type="date"
+
             required
             min={first > today() ? first : today()}
             defaultValue={to}

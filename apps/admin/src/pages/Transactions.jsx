@@ -2,6 +2,7 @@ import { CreditCardOutlined } from '@ant-design/icons'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CountUp } from '../components/CountUp'
+import { DateFilter } from '../components/DateInput'
 import { DataList, ExportButton, SearchBox } from '../components/ListPage'
 import { Badge, Card, Dialog, FilterTabs, LoadError, PageHeader, Skeleton, StatCard } from '../components/ui'
 import { count, dateTime, money, moneyRounded, plural, today } from '../lib/format'
@@ -203,16 +204,14 @@ export default function Transactions() {
               ['From', 'from', { max: filters.to ?? today() }],
               ['To', 'to', { min: filters.from, max: today() }],
             ].map(([label, name, limits]) => (
-              <label key={name} className="flex w-full items-center gap-2 text-[13px] text-fg-secondary sm:w-auto">
-                <span className="w-9 sm:w-auto">{label}</span>
-                <input
-                  type="date"
-                  className="field sm:w-38"
-                  {...limits}
-                  value={filters[name] ?? ''}
-                  onChange={(e) => setFilters({ [name]: e.target.value })}
-                />
-              </label>
+              <DateFilter
+                key={name}
+                label={label}
+                {...limits}
+                range={filters}
+                value={filters[name]}
+                onChange={(value) => setFilters({ [name]: value })}
+              />
             ))}
             <select
               aria-label="Paid with"

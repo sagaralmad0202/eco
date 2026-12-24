@@ -1,5 +1,6 @@
 import { today } from '../lib/format'
 import { presets } from '../lib/periods'
+import { DateFilter } from './DateInput'
 import { FilterTabs } from './ui'
 
 /** Ready-made periods, or any two dates. `range` is { from, to }. */
@@ -18,27 +19,25 @@ export function DateRange({ range, onChange }) {
           onChange({ from, to })
         }}
       />
-      <label className="flex items-center gap-2 text-[13px] text-fg-secondary">
-        From
-        <input
-          type="date"
-          className="field w-38"
-          max={range.to}
-          value={range.from}
-          onChange={(e) => e.target.value && onChange({ ...range, from: e.target.value })}
-        />
-      </label>
-      <label className="flex items-center gap-2 text-[13px] text-fg-secondary">
-        To
-        <input
-          type="date"
-          className="field w-38"
-          min={range.from}
-          max={now}
-          value={range.to}
-          onChange={(e) => e.target.value && onChange({ ...range, to: e.target.value })}
-        />
-      </label>
+      <DateFilter
+        label="From"
+        className=""
+        max={range.to}
+        range={range}
+        required
+        value={range.from}
+        onChange={(from) => from && onChange({ ...range, from })}
+      />
+      <DateFilter
+        label="To"
+        className=""
+        min={range.from}
+        max={now}
+        range={range}
+        required
+        value={range.to}
+        onChange={(to) => to && onChange({ ...range, to })}
+      />
     </div>
   )
 }

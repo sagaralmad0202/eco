@@ -1,4 +1,4 @@
-import { DownloadOutlined, SearchOutlined } from '@ant-design/icons'
+import { AppstoreOutlined, BarsOutlined, DownloadOutlined, MenuOutlined, SearchOutlined } from '@ant-design/icons'
 import { useEffect, useRef, useState } from 'react'
 import { notify } from '../lib/notify'
 import { downloadCsv, fetchAll } from '../lib/csv'
@@ -53,6 +53,35 @@ export function SearchBox({ value = '', onChange, label }) {
   )
 }
 
+const VIEWS = [
+  ['list', 'List', BarsOutlined],
+  ['grid', 'Grid', AppstoreOutlined],
+  ['compact', 'Compact list', MenuOutlined],
+]
+
+/** How a list is shown. Compact is for wide screens: a phone has no room for a table. */
+export function ViewSwitch({ value, onChange }) {
+  return (
+    <div role="group" aria-label="View" className="flex shrink-0 gap-1 rounded-lg bg-mint p-1">
+      {VIEWS.map(([id, label, Icon]) => (
+        <button
+          key={id}
+          type="button"
+          title={label}
+          aria-label={label}
+          aria-pressed={id === value}
+          onClick={() => onChange(id)}
+          className={`h-8 w-9 place-items-center rounded-md transition-colors ${id === 'compact' ? 'hidden md:grid' : 'grid'} ${
+            id === value ? 'bg-surface text-fg shadow-sm dark:bg-line-strong' : 'text-fg-secondary hover:text-fg'
+          }`}
+        >
+          <Icon className="size-4.5" aria-hidden />
+        </button>
+      ))}
+    </div>
+  )
+}
+
 /** Saves every matching row as a spreadsheet file. `columns` is [[heading, row → value]]. */
 export function ExportButton({ path, params, name, columns }) {
   const [busy, setBusy] = useState(false)
@@ -79,8 +108,9 @@ export function ExportButton({ path, params, name, columns }) {
 /**
  * A table on wide screens, stacked rows on a phone. The first column is the
  * row's title; `actions` stays last. `start` is the number of the first row.
+ * `compact` makes the rows lower, so more fit on the screen.
  */
-export function Table({ items, columns, actions, label, start = 1 }) {
+export function Table({ items, columns, actions, label, start = 1, compact }) {
   const wide = useIsWide()
   const [first, ...rest] = columns
   if (!wide) {
@@ -105,7 +135,7 @@ export function Table({ items, columns, actions, label, start = 1 }) {
       </ul>
     )
   }
-  const head = 'h-12 px-3 font-medium whitespace-nowrap first:rounded-l-lg last:rounded-r-lg'
+  const head = `${compact ? 'h-9' : 'h-12'} px-3 font-medium whitespace-nowrap first:rounded-l-lg last:rounded-r-lg`
   return (
     <div className="overflow-x-auto px-4 sm:px-5">
       <table className="w-full border-separate border-spacing-0 text-center tabular-nums" aria-label={label}>
@@ -130,11 +160,16 @@ export function Table({ items, columns, actions, label, start = 1 }) {
           {items.map((item, row) => (
             <tr
               key={item.id}
-              className="transition-colors hover:bg-canvas *:border-b *:border-line *:px-3 *:py-2.5 last:*:border-0"
+              className={`transition-colors hover:bg-canvas *:border-b *:border-line *:px-3 last:*:border-0 ${
+                compact ? 'text-[13px] *:py-0.5' : '*:py-2.5'
+              }`}
             >
               <td className="text-fg-secondary">{count(start + row)}</td>
               {columns.map((c, i) => (
-                <td key={c.header} className={`h-16 ${i ? '' : 'min-w-52 text-left'} ${c.className ?? ''}`}>
+                <td
+                  key={c.header}
+                  className={`${compact ? 'h-10' : 'h-16'} ${i ? '' : 'min-w-52 text-left'} ${c.className ?? ''}`}
+                >
                   {c.cell(item)}
                 </td>
               ))}
@@ -151,8 +186,11 @@ export function Table({ items, columns, actions, label, start = 1 }) {
   )
 }
 
-/** A page of a list from the server: the table, its pages, and what to say while there is nothing to show. */
-export function DataList({ state, columns, actions, onPage, noun, empty, label }) {
+/**
+ * A page of a list from the server: the table, its pages, and what to say while
+ * there is nothing to show. `card` draws an item for the grid (view: "grid").
+ */
+export function DataList({ state, columns, actions, onPage, noun, empty, label, view, card }) {
   const { data, error, loading, reload } = state
   // The last row of the last page was deleted: show the page before it.
   const pages = Math.max(1, data?.pagination.totalPages ?? 1)
@@ -175,7 +213,27 @@ export function DataList({ state, columns, actions, onPage, noun, empty, label }
   const { page, limit } = data.pagination
   return (
     <div aria-busy={loading} className={loading ? 'opacity-60 transition-opacity' : ''}>
-      <Table items={data.items} columns={columns} actions={actions} label={label} start={(page - 1) * limit + 1} />
+      {view === 'grid' ? (
+        <ul
+          aria-label={label}
+          className="grid animate-fade grid-cols-2 gap-3 px-4 sm:grid-cols-3 sm:gap-4 sm:px-5 lg:grid-cols-4 2xl:grid-cols-5"
+        >
+          {data.items.map((item) => (
+            <li key={item.id} className="flex min-w-0">
+              {card(item, actions?.(item))}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Table
+          items={data.items}
+          columns={columns}
+          actions={actions}
+          label={label}
+          start={(page - 1) * limit + 1}
+          compact={view === 'compact'}
+        />
+      )}
       <Pager pagination={data.pagination} onPage={onPage} noun={noun} />
     </div>
   )

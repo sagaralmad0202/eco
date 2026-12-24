@@ -320,7 +320,7 @@ export function FilterTabs({ label, tabs, value, onChange }) {
   )
 }
 
-export function Thumb({ src, alt = '', className = 'size-10' }) {
+export function Thumb({ src, alt = '', className = 'size-10', width = 160 }) {
   return (
     <span
       className={cx(
@@ -329,7 +329,7 @@ export function Thumb({ src, alt = '', className = 'size-10' }) {
       )}
     >
       {src ? (
-        <img src={photo(src, 160)} alt={alt} loading="lazy" className="size-full object-cover" />
+        <img src={photo(src, width)} alt={alt} loading="lazy" className="size-full object-cover" />
       ) : (
         <PictureOutlined className="size-5" aria-hidden />
       )}

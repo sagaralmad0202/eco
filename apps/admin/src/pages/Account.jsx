@@ -1,6 +1,7 @@
 import { CameraOutlined, CheckCircleFilled, LoadingOutlined, MinusCircleFilled } from '@ant-design/icons'
 import { useState } from 'react'
 import { notify } from '../lib/notify'
+import { DateField } from '../components/DateInput'
 import { Avatar, Button, Card, Loaded, PageHeader, SelectField, TextField } from '../components/ui'
 import api, { setAccessToken } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -111,10 +112,9 @@ function Profile({ profile, onSaved }) {
           <option>Female</option>
           <option>Other</option>
         </SelectField>
-        <TextField
+        <DateField
           label="Birthday"
           name="dateOfBirth"
-          type="date"
           max={today()}
           defaultValue={profile.dateOfBirth ?? ''}
           error={errors.dateOfBirth}

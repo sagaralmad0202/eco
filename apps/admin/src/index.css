@@ -211,6 +211,16 @@
   .field[aria-invalid='true'] {
     border-color: var(--color-danger);
   }
+  /* The admin's own calendar takes the place of the browser's (DateInput.jsx).
+     A phone keeps its own picker, which suits a finger better. */
+  @media (pointer: fine) {
+    .date-field {
+      padding-right: 2.25rem;
+    }
+    .date-field::-webkit-calendar-picker-indicator {
+      display: none;
+    }
+  }
   /* Dropdowns open below their field in the admin's own style. They stay real
      selects, so the keyboard and screen readers work as always. Browsers without
      this feature, and phones, show their own list. */

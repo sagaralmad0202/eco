@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { OrderStatus } from '../components/OrderStatus'
 import { ChangeStatus } from '../components/ChangeStatus'
 import { CountUp } from '../components/CountUp'
+import { DateFilter } from '../components/DateInput'
 import { DataList, ExportButton, SearchBox } from '../components/ListPage'
 import { Badge, FilterTabs, IconButton, PageHeader, StatCard, Thumb } from '../components/ui'
 import { count, dateTime, deliveryDates, money, today } from '../lib/format'
@@ -140,27 +141,21 @@ export default function Orders() {
           />
           <div className="flex flex-wrap items-center gap-2">
             <SearchBox label="Search orders" value={filters.q} onChange={(q) => setFilters({ q })} />
-            <label className="flex w-full items-center gap-2 text-[13px] text-fg-secondary sm:w-auto">
-              <span className="w-9 sm:w-auto">From</span>
-              <input
-                type="date"
-                className="field sm:w-38"
-                max={filters.to ?? today()}
-                value={filters.from ?? ''}
-                onChange={(e) => setFilters({ from: e.target.value })}
-              />
-            </label>
-            <label className="flex w-full items-center gap-2 text-[13px] text-fg-secondary sm:w-auto">
-              <span className="w-9 sm:w-auto">To</span>
-              <input
-                type="date"
-                className="field sm:w-38"
-                min={filters.from}
-                max={today()}
-                value={filters.to ?? ''}
-                onChange={(e) => setFilters({ to: e.target.value })}
-              />
-            </label>
+            <DateFilter
+              label="From"
+              max={filters.to ?? today()}
+              range={filters}
+              value={filters.from}
+              onChange={(from) => setFilters({ from })}
+            />
+            <DateFilter
+              label="To"
+              min={filters.from}
+              max={today()}
+              range={filters}
+              value={filters.to}
+              onChange={(to) => setFilters({ to })}
+            />
             <select
               aria-label="Sort orders"
               className="field sm:w-44"

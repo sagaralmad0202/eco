@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { notify } from '../lib/notify'
 import { ConfirmDelete } from '../components/ConfirmDelete'
 import { DataList, SearchBox } from '../components/ListPage'
+import { DateField } from '../components/DateInput'
 import { Badge, Button, Dialog, Empty, IconButton, PageHeader, SelectField, Switch, TextField } from '../components/ui'
 import api from '../lib/api'
 import { count, dateTime, money } from '../lib/format'
@@ -171,18 +172,18 @@ function CouponDialog({ coupon, onClose, onSaved }) {
           hint={coupon ? `Used ${count(coupon.usedCount)} so far. Empty: no limit` : 'Empty: no limit'}
         />
         <div className="hidden sm:block" />
-        <TextField
+        <DateField
           label="Starts (India time)"
           name="startsAt"
-          type="datetime-local"
+          time="00:00"
           defaultValue={toInput(coupon?.startsAt)}
           error={errors.startsAt}
           hint="Empty: now"
         />
-        <TextField
+        <DateField
           label="Ends (India time)"
           name="expiresAt"
-          type="datetime-local"
+          time="23:59"
           defaultValue={toInput(coupon?.expiresAt)}
           error={errors.expiresAt}
           hint="Empty: no end date"

@@ -4,12 +4,13 @@ import { Link } from 'react-router-dom'
 import { notify } from '../lib/notify'
 import { CategoryOptions } from '../components/CategoryOptions'
 import { ConfirmDelete } from '../components/ConfirmDelete'
-import { DataList, ExportButton, SearchBox } from '../components/ListPage'
+import { DataList, ExportButton, SearchBox, ViewSwitch } from '../components/ListPage'
 import { Badge, Button, ConfirmDialog, FilterTabs, IconButton, PageHeader, Thumb } from '../components/ui'
 import api from '../lib/api'
-import { count, date, money } from '../lib/format'
+import { count, date, money, plural } from '../lib/format'
 import { useApi } from '../lib/useApi'
 import { useFilters } from '../lib/useFilters'
+import { useSaved } from '../lib/useSaved'
 
 const STOCK = {
   in: ['In stock', 'success'],
@@ -30,6 +31,13 @@ const EXPORT = [
   ['In the shop', (p) => (p.isActive ? 'Yes' : 'No')],
   ['SKUs', (p) => p.variants.map((v) => v.sku).join('; ')],
 ]
+
+function Status({ product: p }) {
+  if (!p.isActive) return <Badge>Hidden</Badge>
+  const [label, tone] = STOCK[p.stockStatus]
+  return <Badge tone={tone}>{label}</Badge>
+}
+const sizes = (p) => p.variants.filter((v) => v.isActive).length
 
 const COLUMNS = [
   {
@@ -53,16 +61,12 @@ const COLUMNS = [
   },
   {
     header: 'Sizes',
-    cell: (p) => count(p.variants.filter((v) => v.isActive).length),
+    cell: (p) => count(sizes(p)),
   },
   { header: 'Stock', cell: (p) => count(p.stock) },
   {
     header: 'Status',
-    cell: (p) => {
-      if (!p.isActive) return <Badge>Hidden</Badge>
-      const [label, tone] = STOCK[p.stockStatus]
-      return <Badge tone={tone}>{label}</Badge>
-    },
+    cell: (p) => <Status product={p} />,
   },
   {
     header: 'Added',
@@ -71,7 +75,44 @@ const COLUMNS = [
   },
 ]
 
+// One line a product: no photo, the category in a column of its own.
+const COMPACT = [
+  {
+    header: 'Product',
+    cell: (p) => (
+      <Link to={`/products/${p.id}`} className="font-medium hover:underline">
+        {p.name}
+      </Link>
+    ),
+  },
+  { header: 'Category', className: 'whitespace-nowrap', cell: (p) => p.category?.name ?? '–' },
+  ...COLUMNS.slice(1),
+]
+
+const card = (p, actions) => (
+  <article className="flex w-full flex-col overflow-hidden rounded-card border border-line bg-surface transition-shadow hover:shadow-popover">
+    <Link to={`/products/${p.id}`} tabIndex={-1} aria-hidden className="block">
+      <Thumb src={p.image} width={480} className={`aspect-4/5 w-full rounded-none ${p.isActive ? '' : 'opacity-50'}`} />
+    </Link>
+    <div className="flex flex-1 flex-col p-3">
+      <Link to={`/products/${p.id}`} className="line-clamp-2 font-medium hover:underline">
+        {p.name}
+      </Link>
+      <p className="truncate text-xs text-fg-tertiary">{p.category?.name ?? 'No category'}</p>
+      <p className="mt-1.5 font-semibold tabular-nums">{price(p)}</p>
+      <div className="mt-auto pt-1.5">
+        <Status product={p} />
+        <p className="text-xs text-fg-secondary">
+          {count(p.stock)} in stock · {plural(sizes(p), 'size')}
+        </p>
+      </div>
+      <div className="mt-2 -mb-1.5 flex justify-between border-t border-line pt-1.5">{actions}</div>
+    </div>
+  </article>
+)
+
 export default function Products() {
+  const [view, setView] = useSaved('eco-admin-products-view', ['list', 'grid', 'compact'])
   const [filters, setFilters] = useFilters()
   const state = useApi('/admin/products', filters)
   const categories = useApi('/admin/categories')
@@ -109,16 +150,19 @@ export default function Products() {
       />
       <section className="card overflow-hidden">
         <div className="space-y-3 p-4 sm:p-5">
-          <FilterTabs
-            label="In the shop"
-            value={filters.status ?? ''}
-            onChange={(status) => setFilters({ status })}
-            tabs={[
-              { id: '', label: 'All' },
-              { id: 'active', label: 'In the shop' },
-              { id: 'inactive', label: 'Hidden' },
-            ]}
-          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <FilterTabs
+              label="In the shop"
+              value={filters.status ?? ''}
+              onChange={(status) => setFilters({ status })}
+              tabs={[
+                { id: '', label: 'All' },
+                { id: 'active', label: 'In the shop' },
+                { id: 'inactive', label: 'Hidden' },
+              ]}
+            />
+            <ViewSwitch value={view} onChange={setView} />
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <SearchBox label="Search name or SKU" value={filters.q} onChange={(q) => setFilters({ q })} />
             <select
@@ -157,7 +201,9 @@ export default function Products() {
           state={state}
           label="Products"
           noun="products"
-          columns={COLUMNS}
+          columns={view === 'compact' ? COMPACT : COLUMNS}
+          view={view}
+          card={card}
           onPage={(page) => setFilters({ page })}
           actions={(p) => (
             <>
