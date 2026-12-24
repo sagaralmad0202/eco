@@ -1,83 +1,114 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { productImageSources } from "../../utils/productImageSources";
 
 const OPEN_MS = 90; // not for a mouse that is only passing by
 const CLOSE_MS = 180; // time to cross a corner on the way to a link
+const TURN_MS = 120; // a mouse on its way to the list on the right crosses other rows
+const ROW_REM = 2.5;
 
-const row = "-mx-3 block rounded-lg px-3 transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-800";
+const row =
+  "flex min-h-10 items-center rounded-lg px-3 py-2 text-sm/5 transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-800";
+const quiet = "text-neutral-600 hover:text-neutral-900 dark:text-neutral-300 dark:hover:text-white";
 
+/** A list of categories; the one pointed at shows what is in it on the right. */
 function Panel({ dept, animate, onPick }) {
   const groups = dept.children;
+  const box = useRef(null);
+  const timer = useRef(null);
+  const [active, setActive] = useState(groups[0].slug);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  // Starts under the name, and moves left when the window ends before it does.
+  useLayoutEffect(() => {
+    const el = box.current;
+    const start = el.parentElement.getBoundingClientRect().left;
+    el.style.left = `${Math.min(0, window.innerWidth - 16 - el.offsetWidth - start)}px`;
+  }, []);
+
+  const point = (slug) => (event) => {
+    clearTimeout(timer.current);
+    if (slug === active) return;
+    if (event.movementX > 0) timer.current = setTimeout(() => setActive(slug), TURN_MS);
+    else setActive(slug);
+  };
+
+  // As tall as its longest list, so it keeps its size while the mouse moves down.
+  const rows = Math.max(groups.length + 1, ...groups.map((group) => (group.children?.length ?? 0) + 2));
   return (
     <div
+      ref={box}
       data-menu-panel
-      // The shadow is what dims the page. It is cut off at the top, so the header stays clear.
-      className={`pointer-events-auto absolute top-full left-1/2 z-40 max-h-[calc(100dvh-6rem)] w-screen -translate-x-1/2 overflow-y-auto overscroll-contain border-t border-neutral-200 bg-white shadow-[0_0_0_100vmax_rgb(0_0_0/0.3)] [clip-path:inset(0_-100vmax_-100vmax)] dark:border-neutral-700 dark:bg-neutral-900 ${
+      className={`absolute top-full z-40 max-h-[calc(100dvh-6rem)] w-[31rem] overflow-y-auto overscroll-contain rounded-b-2xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-700 dark:bg-neutral-900 ${
         animate ? "transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0" : ""
       }`}
     >
-      <div className="container mx-auto flex justify-center gap-12 px-4 py-9 sm:px-8">
-        <div>
-          <div
-            className="grid gap-x-10"
-            style={{ gridTemplateColumns: `repeat(${Math.min(groups.length, 4)}, minmax(0, 11.5rem))` }}
-          >
-            {groups.map((group) => (
-              <div key={group.slug} className="min-w-0 pb-4">
+      <div className="relative" style={{ minHeight: `${rows * ROW_REM + 1}rem` }}>
+        <ul className="w-1/2 p-2">
+          {groups.map((group) => {
+            const isActive = group.slug === active;
+            return (
+              <li key={group.slug}>
                 <Link
                   to={`/shop?category=${group.slug}`}
+                  aria-expanded={isActive}
+                  onMouseMove={point(group.slug)}
+                  onMouseLeave={() => clearTimeout(timer.current)}
+                  onFocus={() => setActive(group.slug)}
                   onClick={onPick}
-                  className={`${row} py-2 text-[15px]/6 font-semibold text-neutral-900 dark:text-white`}
+                  className={`${row} justify-between gap-2 ${
+                    isActive
+                      ? "bg-neutral-100 font-semibold text-neutral-900 dark:bg-neutral-800 dark:text-white"
+                      : quiet
+                  }`}
                 >
                   {group.name}
+                  <svg
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    className="size-4 shrink-0"
+                    aria-hidden="true"
+                  >
+                    <path d="m7.5 5 5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
                 </Link>
-                <ul className="mt-1">
-                  {(group.children ?? []).map((type) => (
-                    <li key={type.slug}>
-                      <Link
-                        to={`/shop?category=${type.slug}`}
-                        onClick={onPick}
-                        className={`${row} py-1.5 text-sm/6 text-neutral-600 hover:text-neutral-900 dark:text-neutral-300 dark:hover:text-white`}
-                      >
-                        {type.name}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-          <Link
-            to={`/shop?category=${dept.slug}`}
-            onClick={onPick}
-            className={`${row} mt-2 w-fit py-2 text-sm/6 font-semibold text-neutral-900 dark:text-white ${dept.image ? "xl:hidden" : ""}`}
-          >
-            Shop all {dept.name.toLowerCase()} <span aria-hidden="true">→</span>
-          </Link>
-        </div>
-        {dept.image && (
-          <Link
-            to={`/shop?category=${dept.slug}`}
-            onClick={onPick}
-            className="group/photo relative hidden h-80 w-64 shrink-0 overflow-hidden rounded-2xl bg-neutral-100 xl:block dark:bg-neutral-800"
-          >
-            <img
-              src={productImageSources(dept.image)?.retina ?? dept.image}
-              alt=""
-              className="size-full object-cover object-top transition-transform duration-500 ease-out group-hover/photo:scale-[1.03] motion-reduce:transition-none"
-            />
-            <span className="absolute inset-x-3 bottom-3 rounded-full bg-white px-4 py-2.5 text-center text-sm/5 font-semibold text-neutral-900 shadow-sm">
-              Shop all {dept.name.toLowerCase()} <span aria-hidden="true">→</span>
-            </span>
-          </Link>
-        )}
+                {/* Inside its category, so that Tab goes from the category to what is in it. */}
+                {isActive && (
+                  <div className="absolute inset-y-0 right-0 w-1/2 border-l border-neutral-200 p-2 dark:border-neutral-700">
+                    <p className="mb-0! flex min-h-10 items-center px-3 text-[13px]/5 font-medium text-fg-tertiary">
+                      More in {group.name}
+                    </p>
+                    <ul>
+                      {[{ slug: group.slug, name: "All" }, ...(group.children ?? [])].map((type) => (
+                        <li key={type.slug}>
+                          <Link to={`/shop?category=${type.slug}`} onClick={onPick} className={`${row} ${quiet}`}>
+                            {type.name}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+          <li className="mt-2 border-t border-neutral-200 pt-2 dark:border-neutral-700">
+            <Link
+              to={`/shop?category=${dept.slug}`}
+              onClick={onPick}
+              className={`${row} font-semibold text-neutral-900 dark:text-white`}
+            >
+              Shop all {dept.name.toLowerCase()}
+            </Link>
+          </li>
+        </ul>
       </div>
     </div>
   );
 }
 
-/** The departments in the header, each with a sheet of its categories. */
+/** The departments in the header, each with a list of its categories. */
 export default function DepartmentMenu({ departments }) {
   // `animate` only when it opens: going from one department to the next must not blink.
   const [open, setOpen] = useState({ slug: null, animate: false });
@@ -122,8 +153,8 @@ export default function DepartmentMenu({ departments }) {
       <li
         key={dept.slug}
         data-department
-        className="menu-item flex h-[80px] items-center"
-        onMouseEnter={() => soon(() => show(dept.slug), open.slug ? 0 : OPEN_MS)}
+        className="menu-item relative flex h-[80px] items-center"
+        onMouseEnter={() => soon(() => show(dept.slug), OPEN_MS)}
         onMouseLeave={() => soon(hide, CLOSE_MS)}
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) hide();
