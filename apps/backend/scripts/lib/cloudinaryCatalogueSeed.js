@@ -140,6 +140,7 @@ function uploadBuffer(buffer, options) {
  */
 function createCatalogueSeeder(cfg) {
   const categorySlugs = new Set(cfg.categorySlugs);
+  const views = cfg.views ?? VIEWS;
   const styleIndex = (key) => cfg.styles.findIndex((s) => s.key === key);
 
   function readState() {
@@ -158,12 +159,17 @@ function createCatalogueSeeder(cfg) {
   /** Maps every expected photo to its file; reports missing and extra files. */
   function collectLocalAssets() {
     if (!fs.existsSync(cfg.mediaDir)) throw new Error(`Image folder not found: ${cfg.mediaDir}`);
-    const files = fs
-      .readdirSync(cfg.mediaDir, { withFileTypes: true })
+    const entries = fs
+      .readdirSync(cfg.mediaDir, { withFileTypes: true, recursive: Boolean(cfg.recursive) })
       .filter((entry) => entry.isFile() && /\.png$/i.test(entry.name))
-      .map((entry) => entry.name)
-      .filter((name) => !(cfg.ignoreFilePrefixes ?? []).some((prefix) => name.toLowerCase().startsWith(prefix)));
-    const byName = new Map(files.map((name) => [name.toLowerCase(), name]));
+      .map((entry) => {
+        const parent = entry.parentPath || cfg.mediaDir;
+        const sourcePath = path.join(parent, entry.name);
+        return { name: entry.name, sourcePath };
+      })
+      .filter(({ name }) => !(cfg.ignoreFilePrefixes ?? []).some((prefix) => name.toLowerCase().startsWith(prefix)));
+    const files = entries.map((e) => e.name);
+    const byName = new Map(entries.map((e) => [e.name.toLowerCase(), e]));
     const used = new Set();
     const assets = [];
     const missing = [];
@@ -171,15 +177,15 @@ function createCatalogueSeeder(cfg) {
     for (const style of cfg.styles) {
       style.colors.forEach((color, colorIndex) => {
         const colorSlug = slugify(color);
-        VIEWS.forEach((view, viewIndex) => {
+        views.forEach((view, viewIndex) => {
           const expected = `${style.key}-${colorSlug}-${view}.png`;
-          const file = byName.get(expected);
-          if (!file) {
+          const found = byName.get(expected);
+          if (!found) {
             missing.push(expected);
             return;
           }
+          const { name: file, sourcePath } = found;
           used.add(file);
-          const sourcePath = path.join(cfg.mediaDir, file);
           const hash = md5(fs.readFileSync(sourcePath));
           const basePublicId = `${cfg.cloudinaryFolder}/${style.key}/${colorSlug}-${view}`;
           assets.push({
@@ -404,7 +410,7 @@ function createCatalogueSeeder(cfg) {
             cloudinaryPublicId: asset.publicId,
             cloudinaryAssetId: asset.assetId,
             alt: `${style.name} in ${asset.color}, ${asset.view} view`,
-            position: asset.colorIndex * VIEWS.length + asset.viewIndex,
+            position: asset.colorIndex * views.length + asset.viewIndex,
             colorName: asset.color,
           };
           // Same slot: this exact upload, or an earlier shoot of the same
@@ -487,7 +493,7 @@ function createCatalogueSeeder(cfg) {
 
   async function run({ apply = false, productsOnly = false, log = console.log } = {}) {
     const { files, assets, unmatched, missing } = collectLocalAssets();
-    const expected = cfg.styles.reduce((sum, style) => sum + style.colors.length * VIEWS.length, 0);
+    const expected = cfg.styles.reduce((sum, style) => sum + style.colors.length * views.length, 0);
     const totalVariants = cfg.styles.reduce((sum, style) => sum + style.colors.length * style.sizes.length, 0);
 
     log(`${cfg.label} — ${apply ? "applying" : "dry run"}: ${cfg.styles.length} products, ${totalVariants} variants.`);
@@ -496,7 +502,7 @@ function createCatalogueSeeder(cfg) {
       const count = assets.filter((asset) => asset.styleKey === style.key).length;
       log(
         `  ${style.key} → ${style.categorySlug} (${style.productSlug}): ${style.colors.join(", ")} × ` +
-          `${style.sizes.join("/")}; ₹${style.price} (MRP ₹${style.compareAtPrice}); ${count}/${style.colors.length * VIEWS.length} photos`,
+          `${style.sizes.join("/")}; ₹${style.price} (MRP ₹${style.compareAtPrice}); ${count}/${style.colors.length * views.length} photos`,
       );
       for (const color of style.colors) {
         const mapped = colorFamilyForShade(color);
@@ -540,7 +546,7 @@ function createCatalogueSeeder(cfg) {
       totals.variantsCreated += result.variantsCreated;
       totals.imagesCreated += result.imagesCreated;
       totals.imagesUpdated += result.imagesUpdated;
-      const extra = result.imageRows - style.colors.length * VIEWS.length;
+      const extra = result.imageRows - style.colors.length * views.length;
       log(
         `  ${style.name}: ${result.created ? "created" : "updated"}, ${result.variantsCreated} new variant(s), ` +
           `${result.imagesCreated} new + ${result.imagesUpdated} updated image row(s)` +

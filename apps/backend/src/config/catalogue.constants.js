@@ -315,8 +315,8 @@ const SHADE_TO_FAMILY = {
   "sky blue": "blue", "indigo": "blue", "denim blue": "blue", "light blue": "blue", "royal blue": "blue",
   "midnight navy": "navy",
   "petrol teal": "teal",
-  "mint": "green", "emerald": "green", "emerald green": "green", "sage": "green", "bottle green": "green",
-  "army green": "olive",
+  "mint": "green", "emerald": "green", "emerald green": "green", "sage": "green", "bottle green": "green", "forest green": "green",
+  "army green": "olive", "olive green": "olive",
   "mustard": "yellow", "lemon": "yellow",
   "rust": "orange", "tangerine": "orange",
   // Confirmed by the merchant on 2026-12-02.
