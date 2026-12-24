@@ -37,7 +37,9 @@ async function sendNotification({ notificationId, userId, mail }) {
   // A retry after the mail server had already taken it.
   if (notification?.emailedAt) return "already sent";
 
-  await sendNotificationEmail({ ...mail, to: user.email, fullName: user.fullName });
+  const { delivered } = await sendNotificationEmail({ ...mail, to: user.email, fullName: user.fullName });
+  // Only printed in the log, so it must not count as sent.
+  if (!delivered) return "no mail account on this server";
   // Deleted from the list in the meantime: nothing to mark. A failure here must
   // not repeat an email that is on its way.
   await prisma.notification

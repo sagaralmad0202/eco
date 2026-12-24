@@ -99,6 +99,17 @@ it("a server without a mail account leaves the shared queue alone", async () => 
   env.MAIL_ENABLED = true;
 });
 
+it("does not call an email sent that was only printed", async () => {
+  jest.spyOn(console, "log").mockImplementation(() => {});
+  env.MAIL_ENABLED = false;
+  await handleEmailJob(job);
+  env.MAIL_ENABLED = true;
+  expect(console.log).toHaveBeenCalled();
+  expect(mockSend).not.toHaveBeenCalled();
+  expect(mockStore.db.notifications[0].emailedAt).toBeNull();
+  console.log.mockRestore();
+});
+
 it("writes names as text, in both versions of the email", () => {
   const { html, text } = buildEmail({
     ...mail,
