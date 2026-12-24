@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import DepartmentMenu from "./DepartmentMenu";
 import SideCart from "../cart/SideCart";
 import NotificationBell from "../notifications/NotificationBell";
 import ProductAutocomplete from "../search/ProductAutocomplete";
@@ -36,7 +37,6 @@ export default function Header({ height = "80px" }) {
   const accountRef = useRef(null);
   const categoriesRail = useAppSelector(selectCategoriesRail);
   const departments = categoriesRail.items ?? [];
-  const [openDepartment, setOpenDepartment] = useState(null);
 
   // Departments and their categories drive the menus.
   useEffect(() => {
@@ -252,11 +252,11 @@ export default function Header({ height = "80px" }) {
         </div>
 
         {/* Center Navigation */}
-        <div className="absolute left-1/2 hidden h-full -translate-x-1/2 items-center lg:flex">
-          <ul className="flex items-center gap-x-0">
+        <div className="pointer-events-none absolute inset-x-0 hidden h-full items-center justify-center lg:flex">
+          <ul className="pointer-events-auto flex items-center gap-x-0">
             <li className="relative menu-item flex h-[80px] items-center">
               <Link
-                className="flex items-center self-center rounded-full px-4 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 dark:text-white dark:hover:bg-neutral-800 lg:text-[15px] xl:px-5"
+                className="flex items-center self-center rounded-full px-4 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 dark:text-white dark:hover:bg-neutral-800 dark:hover:text-white lg:text-[15px] xl:px-5"
                 to="/"
               >
                 Home
@@ -264,79 +264,13 @@ export default function Header({ height = "80px" }) {
             </li>
             <li className="relative menu-item flex h-[80px] items-center">
               <Link
-                className="flex items-center self-center rounded-full px-4 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 dark:text-white dark:hover:bg-neutral-800 lg:text-[15px] xl:px-5"
+                className="flex items-center self-center rounded-full px-4 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 dark:text-white dark:hover:bg-neutral-800 dark:hover:text-white lg:text-[15px] xl:px-5"
                 to="/shop?collection=new-arrivals"
               >
                 New in
               </Link>
             </li>
-            {departments.map((dept) => (
-              <li
-                key={dept.slug}
-                className="menu-item flex h-[80px] items-center"
-                onMouseEnter={() => setOpenDepartment(dept.slug)}
-                onMouseLeave={() => setOpenDepartment(null)}
-                onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpenDepartment(null); }}
-                onKeyDown={(e) => { if (e.key === "Escape") setOpenDepartment(null); }}
-              >
-                <Link
-                  className="flex items-center gap-1 self-center rounded-full px-4 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 dark:text-white dark:hover:bg-neutral-800 lg:text-[15px] xl:px-5"
-                  to={`/shop?category=${dept.slug}`}
-                  aria-haspopup="true"
-                  aria-expanded={openDepartment === dept.slug}
-                  onFocus={() => setOpenDepartment(dept.slug)}
-                  onClick={() => setOpenDepartment(null)}
-                >
-                  {dept.name}
-                  <svg viewBox="0 0 20 20" fill="currentColor" className={`size-4 text-fg-tertiary transition-transform ${openDepartment === dept.slug ? "rotate-180" : ""}`} aria-hidden="true">
-                    <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
-                  </svg>
-                </Link>
-                {openDepartment === dept.slug && dept.children?.length > 0 && (
-                  <div
-                    className="absolute top-full left-1/2 z-40 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl border border-neutral-200 bg-white p-7 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
-                    style={{ width: `${Math.min(dept.children.length, 4) * 13 + 3.5}rem` }}
-                  >
-                    <div
-                      className="grid gap-x-8 gap-y-7"
-                      style={{ gridTemplateColumns: `repeat(${Math.min(dept.children.length, 4)}, minmax(0, 1fr))` }}
-                    >
-                      {dept.children.map((cat) => (
-                        <div key={cat.slug}>
-                          <Link
-                            to={`/shop?category=${cat.slug}`}
-                            onClick={() => setOpenDepartment(null)}
-                            className="text-sm font-semibold text-neutral-900 hover:underline dark:text-white"
-                          >
-                            {cat.name}
-                          </Link>
-                          <ul className="mt-3 space-y-2">
-                            {(cat.children ?? []).map((type) => (
-                              <li key={type.slug}>
-                                <Link
-                                  to={`/shop?category=${type.slug}`}
-                                  onClick={() => setOpenDepartment(null)}
-                                  className="text-sm text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
-                                >
-                                  {type.name}
-                                </Link>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      ))}
-                    </div>
-                    <Link
-                      to={`/shop?category=${dept.slug}`}
-                      onClick={() => setOpenDepartment(null)}
-                      className="mt-6 inline-block text-sm font-medium text-neutral-900 underline underline-offset-4 dark:text-white"
-                    >
-                      Shop all {dept.name.toLowerCase()}
-                    </Link>
-                  </div>
-                )}
-              </li>
-            ))}
+            <DepartmentMenu departments={departments} />
           </ul>
         </div>
 
