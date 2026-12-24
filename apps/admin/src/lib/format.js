@@ -46,14 +46,16 @@ export const dateTime = dateFormat({
 
 const clock = dateFormat({ hour: 'numeric', minute: '2-digit' })
 
+const dayOf = (moment) => new Date(moment).toLocaleDateString('en-CA', { timeZone: TIME_ZONE })
+export const isToday = (value, now = Date.now()) => dayOf(value) === dayOf(now)
+
 /** "Just now", "5 min ago", "3 h ago", "Yesterday, 4:10 pm", then the date. */
 export function ago(value, now = Date.now()) {
   const minutes = Math.floor((now - Date.parse(value)) / 60_000)
   if (minutes < 1) return 'Just now'
   if (minutes < 60) return `${minutes} min ago`
-  const day = (moment) => new Date(moment).toLocaleDateString('en-CA', { timeZone: TIME_ZONE })
-  if (day(value) === day(now)) return `${Math.floor(minutes / 60)} h ago`
-  if (day(value) === day(now - 86_400_000)) return `Yesterday, ${clock(value)}`
+  if (isToday(value, now)) return `${Math.floor(minutes / 60)} h ago`
+  if (isToday(value, now - 86_400_000)) return `Yesterday, ${clock(value)}`
   return dateTime(value)
 }
 

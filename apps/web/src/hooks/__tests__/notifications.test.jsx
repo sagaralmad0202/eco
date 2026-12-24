@@ -108,6 +108,10 @@ const page = (element, at) => (
 const show = (element, at = "/") => render(page(element, at));
 const bell = (name) => screen.findByRole("button", { name });
 const server = () => connectLive.mock.calls[0][0];
+const choose = async (title, action) => {
+  fireEvent.click(await screen.findByRole("button", { name: `Options: ${title}` }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: action }));
+};
 
 it("shows a new one at once: on the bell and as one message", async () => {
   show(
@@ -132,6 +136,24 @@ it("shows a new one at once: on the bell and as one message", async () => {
   await within(panel).findByText("Money returned");
   expect(screen.getAllByText("Money returned")).toHaveLength(1);
   expect(store.getState().notifications.news.id).toBe("5");
+});
+
+it("leaves the shop's own work to the admin", async () => {
+  show(<Live signedIn />);
+  const work = make("4", { app: "admin", title: "New order: ₹5,998" });
+  act(() => server().onMessage({ type: "notification", unread: 9, unreadIn: { shop: 2, admin: 7 }, notification: work }));
+  expect(store.getState().notifications.unread).toBe(2);
+  expect(store.getState().notifications.news).toBeNull();
+  expect(screen.queryByText("New order: ₹5,998")).toBeNull();
+  expect(mock.history.get.every(({ params }) => params.app === "shop")).toBe(true);
+});
+
+it("puts today's apart from earlier ones", async () => {
+  items = [make("1"), make("2", { createdAt: "2026-01-05T08:00:00Z" })];
+  show(<NotificationCenter />);
+  const today = await screen.findByRole("region", { name: "Today" });
+  expect(within(today).queryByText("Order 2 shipped")).toBeNull();
+  within(screen.getByRole("region", { name: "Earlier" })).getByText("Order 2 shipped");
 });
 
 it("does not interrupt somebody who is paying", async () => {
@@ -176,11 +198,11 @@ it("opens the order from the bell and marks it as read", async () => {
 
 it("marks as unread, marks all as read and deletes one", async () => {
   show(<NotificationCenter />);
-  fireEvent.click(await screen.findByRole("button", { name: "Mark as unread: Order 2 shipped" }));
+  await choose("Order 2 shipped", "Mark as unread");
   await waitFor(() => expect(unread()).toBe(3));
   fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
   await waitFor(() => expect(unread()).toBe(0));
-  fireEvent.click(screen.getByRole("button", { name: "Delete: Order 1 shipped" }));
+  await choose("Order 1 shipped", "Delete");
   await waitFor(() => expect(items).toHaveLength(2));
   expect(screen.queryByText("Order 1 shipped")).toBeNull();
 });
@@ -188,9 +210,9 @@ it("marks as unread, marks all as read and deletes one", async () => {
 it("takes a change back when the server refuses it", async () => {
   down = true;
   show(<NotificationCenter />);
-  fireEvent.click(await screen.findByRole("button", { name: "Mark as read: Order 1 shipped" }));
+  await choose("Order 1 shipped", "Mark as read");
   await screen.findByText("Couldn’t change the notification. Try again.");
-  await screen.findByRole("button", { name: "Mark as read: Order 1 shipped" });
+  expect(screen.getByRole("link", { name: "Unread: Order 1 shipped" })).toBeTruthy();
   expect(store.getState().notifications.unread).toBe(2);
 });
 

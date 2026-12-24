@@ -1,7 +1,10 @@
 const { z } = require("zod");
-const { TYPES, CATEGORIES } = require("../../services/notifications/catalogue");
+const { TYPES, CATEGORIES, APPS } = require("../../services/notifications/catalogue");
 
-const listQuerySchema = z.object({
+// Which app is asking. Decides what is shown, never whose it is.
+const appQuerySchema = z.object({ app: z.enum(APPS).optional() });
+
+const listQuerySchema = appQuerySchema.extend({
   page: z.coerce.number().int().min(1).max(10000).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   status: z.enum(["all", "unread", "read"]).default("all"),
@@ -26,4 +29,4 @@ const updatePreferencesSchema = z
   })
   .refine((v) => says(v) || v.categories?.length, "Say what to switch");
 
-module.exports = { listQuerySchema, idParamSchema, updatePreferencesSchema };
+module.exports = { appQuerySchema, listQuerySchema, idParamSchema, updatePreferencesSchema };

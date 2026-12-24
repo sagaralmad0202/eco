@@ -1,3 +1,4 @@
+import { isToday } from "../../utils/timeAgo";
 import NotificationItem from "./NotificationItem";
 
 /** A page of notifications, or what to say while there is nothing to show. */
@@ -33,15 +34,26 @@ export default function NotificationList({ view, compact, empty, onRetry, onOpen
     );
   }
   if (!view.items.length) return empty;
+  const groups = [
+    ["Today", view.items.filter((item) => isToday(item.createdAt))],
+    ["Earlier", view.items.filter((item) => !isToday(item.createdAt))],
+  ].filter(([, items]) => items.length);
+  // Oldest first: the earlier ones come before today's.
+  if (view.query?.sort === "oldest") groups.reverse();
   return (
-    <ul
-      aria-label="Notifications"
-      aria-busy={view.status === "loading"}
-      className={compact ? "p-2" : "divide-y divide-line border-y border-line"}
-    >
-      {view.items.map((item) => (
-        <NotificationItem key={item.id} item={item} compact={compact} onOpen={onOpen} />
+    <div aria-busy={view.status === "loading"} className={compact ? "p-2" : ""}>
+      {groups.map(([name, items]) => (
+        <section key={name} aria-label={name} className={compact ? "" : "mb-6"}>
+          <h3 className={`mb-0! text-[13px]/5 font-medium text-fg-tertiary ${compact ? "px-3 pt-2 pb-1.5" : "pb-2"}`}>
+            {name}
+          </h3>
+          <ul className="space-y-1">
+            {items.map((item) => (
+              <NotificationItem key={item.id} item={item} compact={compact} onOpen={onOpen} />
+            ))}
+          </ul>
+        </section>
       ))}
-    </ul>
+    </div>
   );
 }

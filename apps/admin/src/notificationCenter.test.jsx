@@ -100,6 +100,11 @@ const openBell = async () => {
   return panel
 }
 
+const choose = async (title, action) => {
+  fireEvent.click(await screen.findByRole('button', { name: `Options: ${title}` }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: action, hidden: true }))
+}
+
 it('counts what is unread, and new ones without a reload', async () => {
   show(<NotificationBell todo={{ toPack: 4 }} />)
   await bell('Notifications: 2 unread')
@@ -123,6 +128,24 @@ it('says what happened, with a way to it, while the bell is closed', async () =>
   await waitFor(() => expect(items[0].isRead).toBe(true))
 })
 
+it('leaves the news about their own purchases to the shop', async () => {
+  show(<NotificationBell />)
+  await bell('Notifications: 2 unread')
+  const own = make('4', { app: 'shop', title: 'Order confirmed' })
+  act(() => onNews({ type: 'notification', unread: 9, unreadIn: { shop: 6, admin: 3 }, notification: own }))
+  await bell('Notifications: 3 unread')
+  expect(screen.queryByText('Order confirmed')).toBeNull()
+  expect(server.history.get.every(({ params }) => params.app === 'admin')).toBe(true)
+})
+
+it('puts those of today apart from earlier ones', async () => {
+  items = [make('1'), make('2', { createdAt: '2026-01-05T08:00:00Z' })]
+  show(<NotificationCenter />)
+  const today = await screen.findByRole('region', { name: 'Today' })
+  expect(within(today).queryByText('Order 2')).toBeNull()
+  within(screen.getByRole('region', { name: 'Earlier' })).getByText('Order 2')
+})
+
 it('opens what it is about and marks it as read', async () => {
   show(<NotificationBell />)
   await openBell()
@@ -143,11 +166,11 @@ it('moves through the bell with the arrow keys', async () => {
 
 it('marks as unread, marks all as read and deletes one', async () => {
   show(<NotificationCenter />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Mark as unread: Order 2' }))
+  await choose('Order 2', 'Mark as unread')
   await waitFor(() => expect(unread()).toBe(3))
   fireEvent.click(screen.getByRole('button', { name: 'Mark all as read' }))
   await waitFor(() => expect(unread()).toBe(0))
-  fireEvent.click(screen.getByRole('button', { name: 'Delete: Order 1' }))
+  await choose('Order 1', 'Delete')
   await waitFor(() => expect(screen.queryByText('Order 1')).toBeNull())
   expect(items).toHaveLength(2)
 })
@@ -155,7 +178,7 @@ it('marks as unread, marks all as read and deletes one', async () => {
 it('takes a change back when the server refuses it', async () => {
   server.onDelete(/\/notifications\/\d/).reply(500)
   show(<NotificationCenter />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Delete: Order 1' }))
+  await choose('Order 1', 'Delete')
   await screen.findByText('Could not delete the notification')
   expect(screen.getByText('Order 1')).toBeTruthy()
 })

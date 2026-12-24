@@ -1,13 +1,10 @@
-import { CheckIcon, EnvelopeIcon, TrashIcon } from "@heroicons/react/24/outline";
 import toast from "react-hot-toast";
 import { Link } from "react-router-dom";
 import { useAppDispatch } from "../../redux/hooks";
 import { removeNotification, setRead } from "../../redux/slices/notificationsSlice";
 import { dateTime, timeAgo } from "../../utils/timeAgo";
+import NotificationMenu from "./NotificationMenu";
 import { linkOf, typeOf } from "./types";
-
-const iconButton =
-  "grid size-11 cursor-pointer place-items-center rounded-full text-fg-secondary transition-colors hover:bg-white hover:text-fg dark:hover:bg-neutral-700";
 
 /** One notification. Opening it marks it as read and goes to what it is about. */
 export default function NotificationItem({ item, compact, onOpen }) {
@@ -33,25 +30,25 @@ export default function NotificationItem({ item, compact, onOpen }) {
     <>
       {!item.isRead && <span className="sr-only">Unread: </span>}
       {item.title}
-      {/* The whole row can be pressed, except its buttons. */}
+      {/* The whole row can be pressed, except its menu. */}
       <span className="absolute inset-0" aria-hidden="true" />
     </>
   );
   const main = "cursor-pointer text-left break-words outline-none hover:underline";
-  const flip = item.isRead ? "Mark as unread" : "Mark as read";
-  const FlipIcon = item.isRead ? EnvelopeIcon : CheckIcon;
 
   return (
     <li
-      className={`relative flex gap-3 text-left transition-colors focus-within:bg-surface-muted hover:bg-surface-muted ${
-        compact ? "rounded-2xl px-3 py-3" : "px-1 py-4 sm:px-3"
+      className={`relative flex gap-3 rounded-2xl text-left transition-colors ${compact ? "p-3" : "px-3 py-4 sm:px-4"} ${
+        item.isRead
+          ? "focus-within:bg-surface-muted hover:bg-surface-muted"
+          : "bg-[#eef6ff] focus-within:bg-[#e0eefe] hover:bg-[#e0eefe] dark:bg-sky-400/10 dark:focus-within:bg-sky-400/15 dark:hover:bg-sky-400/15"
       }`}
     >
       <span className={`mt-0.5 grid size-10 shrink-0 place-items-center rounded-full ${colours}`}>
         <Icon className="size-5" aria-hidden="true" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className={`text-sm/5 ${item.isRead ? "text-fg-secondary" : "font-semibold text-fg"}`}>
+        <p className={`flex items-center gap-2 text-sm/5 text-fg ${item.isRead ? "" : "font-semibold"}`}>
           {to ? (
             <Link to={to} data-row onClick={open} className={main}>
               {name}
@@ -61,6 +58,7 @@ export default function NotificationItem({ item, compact, onOpen }) {
               {name}
             </button>
           )}
+          {!item.isRead && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-sky-600 dark:bg-sky-400" />}
         </p>
         <p className={`mt-0.5 text-[13px]/5 break-words text-fg-secondary ${compact ? "line-clamp-2" : ""}`}>
           {item.message}
@@ -69,34 +67,10 @@ export default function NotificationItem({ item, compact, onOpen }) {
           <time dateTime={item.createdAt} title={dateTime(item.createdAt)}>
             {timeAgo(item.createdAt)}
           </time>
-          {item.actor ? ` · ${item.actor.name}` : null}
         </p>
       </div>
-      <div className="relative -my-1 flex shrink-0 items-start">
-        <button
-          type="button"
-          title={flip}
-          aria-label={`${flip}: ${item.title}`}
-          onClick={() => mark(!item.isRead)}
-          className={iconButton}
-        >
-          <FlipIcon className="size-5" aria-hidden="true" />
-        </button>
-        {!compact && (
-          <button
-            type="button"
-            title="Delete"
-            aria-label={`Delete: ${item.title}`}
-            onClick={remove}
-            className={`${iconButton} hover:text-danger`}
-          >
-            <TrashIcon className="size-5" aria-hidden="true" />
-          </button>
-        )}
-        <span
-          aria-hidden="true"
-          className={`mt-[18px] size-2 rounded-full bg-red-600 transition-opacity ${item.isRead ? "opacity-0" : ""}`}
-        />
+      <div className="relative -my-1 -mr-1.5 shrink-0">
+        <NotificationMenu item={item} onMark={() => mark(!item.isRead)} onDelete={remove} />
       </div>
     </li>
   );

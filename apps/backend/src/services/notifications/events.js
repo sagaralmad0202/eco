@@ -53,14 +53,23 @@ function dates({ from, to }) {
   return `${from.slice(0, 7) === to.slice(0, 7) ? day(from) : day(from, month)} to ${day(to, month)}`;
 }
 
-const sentence = (order) => {
+const expectedDates = (order) => {
   // Orders from the services already carry their dates; a database row does not.
   const expected = order.delivery && "from" in order.delivery ? order.delivery : expectedDelivery(order);
-  return expected && !expected.late ? ` Expected ${dates(expected)}.` : "";
+  return expected && !expected.late ? dates(expected) : null;
+};
+const sentence = (order) => (expectedDates(order) ? ` Expected ${expectedDates(order)}.` : "");
+const arriving = (order) => expectedDates(order) && `Arriving ${expectedDates(order)}`;
+
+/** "Linen Shirt and 1 more": people know their order by what is in it, not by its number. */
+const goods = ({ items, orderNumber }) => {
+  if (!items?.length) return `Order ${orderNumber}`;
+  return `${items[0].productName}${items.length > 1 ? ` and ${items.length - 1} more` : ""}`;
 };
 
-const pieces = (items) => items.reduce((n, item) => n + item.quantity, 0);
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+/** The line on the bell: the news first, because a long product name is cut off. */
+const line = (...parts) => parts.filter(Boolean).join(" · ");
+
 
 const STEPS = ["CONFIRMED", "PACKED", "SHIPPED", "DELIVERED"];
 const STEP_NAMES = ["Confirmed", "Packed", "Shipped", "Delivered"];
@@ -86,20 +95,23 @@ function orderMail(order, buttonLabel) {
 
 // ------------------------------ for customers ------------------------------
 
+// status: [event, title, line on the bell, sentence in the email]
 const ORDER_WORDS = {
-  CONFIRMED: ["order.confirmed", "Order confirmed", (o) => `Your payment for order ${o.orderNumber} went through.${sentence(o)}`],
-  PACKED: ["order.packed", "Order packed", (o) => `Order ${o.orderNumber} is packed and will leave soon.${sentence(o)}`],
-  SHIPPED: ["order.shipped", "Order shipped", (o) => `Order ${o.orderNumber} is on its way.${sentence(o)}`],
-  DELIVERED: ["order.delivered", "Order delivered", (o) => `Order ${o.orderNumber} has been delivered. We hope you like it.`],
+  CONFIRMED: ["order.confirmed", "Order confirmed", (o) => line(arriving(o), goods(o)), (o) => `Your payment for order ${o.orderNumber} went through.${sentence(o)}`],
+  PACKED: ["order.packed", "Order packed", (o) => line(arriving(o), goods(o)), (o) => `Order ${o.orderNumber} is packed and will leave soon.${sentence(o)}`],
+  SHIPPED: ["order.shipped", "Order shipped", (o) => line(arriving(o), goods(o)), (o) => `Order ${o.orderNumber} is on its way.${sentence(o)}`],
+  DELIVERED: ["order.delivered", "Order delivered", goods, (o) => `Order ${o.orderNumber} has been delivered. We hope you like it.`],
   CANCELLED: [
     "order.cancelled",
     "Order cancelled",
+    (o) => line(isPaid(o) && `We will check your refund of ${rupees(o.total)}`, goods(o)),
     (o) =>
       `Order ${o.orderNumber} is cancelled.${isPaid(o) ? ` We will check the refund of ${rupees(o.total)} and send it back the way you paid.` : ""}`,
   ],
   RETURNED: [
     "order.returned",
     "Return received",
+    (o) => line("We will check your refund", goods(o)),
     (o) => `We have your return for order ${o.orderNumber}. We will check it and then your refund.`,
   ],
 };
@@ -110,7 +122,7 @@ const statusKey = (order, status) => `${ORDER_WORDS[status][0]}:${order.id}`;
 async function tellCustomer(order) {
   // An order placed without an account, or by one that is gone.
   if (!order.userId || !ORDER_WORDS[order.status]) return;
-  const [event, title, message] = ORDER_WORDS[order.status];
+  const [event, title, message, inFull] = ORDER_WORDS[order.status];
   await notifications.create(
     event,
     { userId: order.userId },
@@ -121,7 +133,10 @@ async function tellCustomer(order) {
       entity: { type: "order", id: order.id },
       metadata: { orderNumber: order.orderNumber, status: order.status },
       dedupeKey: statusKey(order, order.status),
-      mail: orderMail(order, ["CONFIRMED", "PACKED", "SHIPPED"].includes(order.status) ? "Track your order" : "See your order"),
+      mail: {
+        ...orderMail(order, ["CONFIRMED", "PACKED", "SHIPPED"].includes(order.status) ? "Track your order" : "See your order"),
+        paragraphs: [inFull(order)],
+      },
     },
   );
 }
@@ -130,16 +145,19 @@ async function tellCustomer(order) {
 
 const ADMINS = { role: "ADMIN" };
 
-const askForRefund = (order, why) =>
+const askForRefund = (order, short, why) =>
   notifications.create("shop.refund_check", ADMINS, {
     title: `Refund to check: ${rupees(order.total)}`,
-    message: `Order ${order.orderNumber} ${why}, and it is paid. Refund it in Razorpay.`,
+    message: line(`${short}. Refund it in Razorpay`, goods(order)),
     actionUrl: `/orders/${order.id}`,
     entity: { type: "order", id: order.id },
     metadata: { orderNumber: order.orderNumber, amount: String(order.total) },
     actorId: order.userId,
     dedupeKey: `refund:${order.id}`,
-    mail: { buttonLabel: "Open the order" },
+    mail: {
+      buttonLabel: "Open the order",
+      paragraphs: [`Order ${order.orderNumber} ${why}, and it is paid. Refund it in Razorpay.`],
+    },
   });
 
 /** Sizes of this order that are now low or gone. Told once a day each. */
@@ -173,13 +191,17 @@ async function orderPaid(order) {
     tellCustomer(order),
     notifications.create("shop.order_new", ADMINS, {
       title: `New order: ${rupees(order.total)}`,
-      message: `Order ${order.orderNumber} with ${plural(pieces(order.items), "item")} is paid and ready to pack.`,
+      message: line("Ready to pack", goods(order)),
       actionUrl: `/orders/${order.id}`,
       entity: { type: "order", id: order.id },
       metadata: { orderNumber: order.orderNumber, amount: String(order.total) },
       actorId: order.userId,
       dedupeKey: `order.new:${order.id}`,
-      mail: { ...orderMail(order, "Open the order"), steps: undefined },
+      mail: {
+        ...orderMail(order, "Open the order"),
+        steps: undefined,
+        paragraphs: [`Order ${order.orderNumber} is paid and ready to pack.`],
+      },
     }),
     checkStock(order),
   ]);
@@ -204,13 +226,13 @@ async function orderStatusChanged(order, from) {
   }
   await tellCustomer(order);
   if ((to === "CANCELLED" || to === "RETURNED") && isPaid(order)) {
-    await askForRefund(order, to === "CANCELLED" ? "was cancelled" : "came back");
+    await askForRefund(order, ...(to === "CANCELLED" ? ["Cancelled", "was cancelled"] : ["Returned", "came back"]));
   }
 }
 
 async function orderCancelledByCustomer(order) {
   await tellCustomer(order);
-  if (isPaid(order)) await askForRefund(order, "was cancelled by the customer");
+  if (isPaid(order)) await askForRefund(order, "Cancelled by the customer", "was cancelled by the customer");
 }
 
 async function deliveryChanged(order) {
@@ -220,11 +242,14 @@ async function deliveryChanged(order) {
     { userId: order.userId },
     {
       title: "New delivery dates",
-      message: `Order ${order.orderNumber} is now expected ${dates(order.delivery)}.`,
+      message: line(`Now arriving ${dates(order.delivery)}`, goods(order)),
       actionUrl: `/orders/${order.id}`,
       entity: { type: "order", id: order.id },
       metadata: { orderNumber: order.orderNumber, from: order.delivery.from, to: order.delivery.to },
-      mail: orderMail(order, "Track your order"),
+      mail: {
+        ...orderMail(order, "Track your order"),
+        paragraphs: [`Order ${order.orderNumber} is now expected ${dates(order.delivery)}.`],
+      },
     },
   );
 }
@@ -242,12 +267,17 @@ async function paymentFailed(orderId) {
     { userId: order.userId },
     {
       title: "Payment not completed",
-      message: `Your payment of ${rupees(order.total)} did not go through, so your order is not placed yet. Your bag is saved and you can try again.`,
+      message: `${rupees(order.total)} did not go through. Your bag is saved, so you can try again.`,
       actionUrl: "/cart",
       entity: { type: "order", id: order.id },
       metadata: { orderNumber: order.orderNumber },
       dedupeKey: `payment.failed:${order.id}`,
-      mail: { buttonLabel: "Go to your bag" },
+      mail: {
+        buttonLabel: "Go to your bag",
+        paragraphs: [
+          `Your payment of ${rupees(order.total)} did not go through, so your order is not placed yet. Your bag is saved and you can try again.`,
+        ],
+      },
     },
   );
 }
@@ -260,16 +290,21 @@ async function paidButNotConfirmed(order) {
       { userId: order.userId },
       {
         title: "We could not confirm your order",
-        message: `We received ${rupees(order.total)} for order ${order.orderNumber}, but it could no longer be confirmed. We will check your refund and send it back the way you paid.`,
+        message: line(`We will check your refund of ${rupees(order.total)}`, goods(order)),
         actionUrl: `/orders/${order.id}`,
         entity: { type: "order", id: order.id },
         metadata: { orderNumber: order.orderNumber },
         dedupeKey: `payment.refund_due:${order.id}`,
-        mail: { buttonLabel: "See your order" },
+        mail: {
+          buttonLabel: "See your order",
+          paragraphs: [
+            `We received ${rupees(order.total)} for order ${order.orderNumber}, but it could no longer be confirmed. We will check your refund and send it back the way you paid.`,
+          ],
+        },
       },
     );
   }
-  await askForRefund(order, "could not be confirmed");
+  await askForRefund(order, "Paid but not confirmed", "could not be confirmed");
 }
 
 const messageReceived = ({ id, userId }) =>

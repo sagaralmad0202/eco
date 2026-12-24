@@ -10,7 +10,10 @@ import { queries, request } from './query'
 
 export const LIST = '/notifications'
 const COUNT = '/notifications/unread-count'
-const COUNT_KEY = request(COUNT).queryKey
+// An admin who also shops reads about their own orders in the shop, not here.
+export const APP = { app: 'admin' }
+const own = { params: APP }
+const COUNT_KEY = request(COUNT, APP).queryKey
 
 // Without the live connection the count is asked for every minute. With it,
 // now and then, in case a message was lost on the way.
@@ -19,7 +22,7 @@ const CHECK_LIVE_MS = 5 * 60_000
 let live = false
 
 export function useUnread() {
-  const { data } = useQuery({ ...request(COUNT), refetchInterval: () => (live ? CHECK_LIVE_MS : CHECK_MS) }, queries)
+  const { data } = useQuery({ ...request(COUNT, APP), refetchInterval: () => (live ? CHECK_LIVE_MS : CHECK_MS) }, queries)
   return data?.unread ?? 0
 }
 
@@ -56,7 +59,7 @@ export const setRead = (item, isRead) =>
     : change({
         edit: only(item.id, (n) => ({ ...n, isRead })),
         unread: (n) => n + (isRead ? -1 : 1),
-        send: () => api.patch(`${LIST}/${item.id}/${isRead ? 'read' : 'unread'}`),
+        send: () => api.patch(`${LIST}/${item.id}/${isRead ? 'read' : 'unread'}`, undefined, own),
         failed: 'Could not change the notification',
       })
 
@@ -64,7 +67,7 @@ export const markAllRead = () =>
   change({
     edit: (n) => ({ ...n, isRead: true }),
     unread: () => 0,
-    send: () => api.patch(`${LIST}/read-all`),
+    send: () => api.patch(`${LIST}/read-all`, undefined, own),
     failed: 'Could not mark them as read',
   })
 
@@ -72,7 +75,7 @@ export const remove = (item) =>
   change({
     edit: only(item.id, () => null),
     unread: (n) => n - (item.isRead ? 0 : 1),
-    send: () => api.delete(`${LIST}/${item.id}`),
+    send: () => api.delete(`${LIST}/${item.id}`, own),
     failed: 'Could not delete the notification',
   })
 
@@ -80,7 +83,7 @@ export const clearAll = () =>
   change({
     edit: () => null,
     unread: () => 0,
-    send: () => api.delete(LIST),
+    send: () => api.delete(LIST, own),
     failed: 'Could not clear the notifications',
   })
 
@@ -92,9 +95,10 @@ const TONES = { SUCCESS: 'success', WARNING: 'warning', ERROR: 'error' }
 const TOUCHED = ['/admin/todo', '/admin/orders', '/admin/payments', '/admin/stock', '/admin/messages', '/admin/reviews']
 
 export function onNews(message) {
-  setUnread(message.unread)
+  setUnread(message.unreadIn?.admin ?? message.unread)
   loadAgain()
   if (message.type !== 'notification') return // read or deleted in another tab
+  if (message.notification.app === 'shop') return // the shop shows that one
   queries.invalidateQueries({ predicate: ({ queryKey }) => TOUCHED.includes(queryKey[0]) })
   const { notification } = message
   // Only the tab somebody is looking at speaks up.

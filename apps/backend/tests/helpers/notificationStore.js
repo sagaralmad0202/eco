@@ -3,13 +3,20 @@
 // what the service does and not which calls it makes.
 const { randomUUID } = require("crypto");
 
+const RULES = {
+  in: (value, list) => list.includes(value),
+  notIn: (value, list) => !list.includes(value),
+  equals: (value, wanted) => value === wanted,
+  not: (value, other) => value !== other,
+  lt: (value, limit) => value < limit,
+};
 const fits = (value, rule) => {
   if (rule === undefined) return true;
   if (rule === null || typeof rule !== "object" || rule instanceof Date) return value === rule;
-  if ("in" in rule) return rule.in.includes(value);
-  if ("not" in rule) return value !== rule.not;
-  if ("lt" in rule) return value < rule.lt;
-  throw new Error(`The stand-in does not know ${JSON.stringify(rule)}`);
+  return Object.entries(rule).every(([name, wanted]) => {
+    if (!RULES[name]) throw new Error(`The stand-in does not know ${JSON.stringify(rule)}`);
+    return RULES[name](value, wanted);
+  });
 };
 const matches = (row, where = {}) => Object.entries(where).every(([key, rule]) => fits(row[key], rule));
 

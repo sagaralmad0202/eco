@@ -34,8 +34,11 @@ const TYPES = {
 /** A type this page does not know yet still gets a bell. */
 export const typeOf = (type) => TYPES[type] ?? [BellIcon, PLAIN];
 
-/** Where it leads in the shop. News for the admin has no page here. */
-export const linkOf = (item) => (item.app === "admin" ? null : item.actionUrl);
+/** Where it leads in the shop. An admin's link to their password is a page of the admin. */
+export const linkOf = (item) => {
+  if (item.app === "admin") return null;
+  return item.event === "account.password_changed" ? "/account-password" : item.actionUrl;
+};
 
 /** The open bell. There only while it is open. */
 export const PANEL_ID = "notification-panel";

@@ -96,6 +96,11 @@ same as one that does not exist. The full contract is at `/docs` on the running 
 | `GET`, `PATCH /api/notifications/preferences` | |
 | `POST /api/notifications/live-ticket` | A ticket for the live connection |
 
+All of these but `GET /:id` take `?app=shop` or `?app=admin`: the app that is asking.
+It leaves out what belongs to the other one, so an admin who also shops reads about
+their own orders in the shop and about the shop's work in the admin. It never decides
+whose notifications they are; that comes from the session.
+
 ## Live connection
 
 `wss://…/api/notifications/live`. The first message must be
@@ -108,8 +113,8 @@ afterwards is listened to, so nobody can subscribe to somebody else.
 | Server sends | |
 |---|---|
 | `ready` | Signed in |
-| `notification` | `notification` and the new `unread` |
-| `changed` | Read or deleted in another tab, with `unread` |
+| `notification` | `notification`, the new `unread`, and `unreadIn: { shop, admin }` |
+| `changed` | Read or deleted in another tab, with `unread` and `unreadIn` |
 | `ping` | Every 25 seconds |
 
 | Closed with | |

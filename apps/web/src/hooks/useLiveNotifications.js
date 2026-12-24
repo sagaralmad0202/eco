@@ -11,7 +11,7 @@ import {
   unreadChanged,
 } from "../redux/slices/notificationsSlice";
 import { connectLive } from "../services/live";
-import notificationApi, { liveAddress } from "../services/notificationApi";
+import notificationApi, { liveAddress, unreadHere } from "../services/notificationApi";
 
 // Without the live connection the count is asked for every minute. With it, now
 // and then, in case a message was lost on the way.
@@ -57,9 +57,10 @@ export function useLiveNotifications(isSignedIn) {
         live = now;
       },
       onMessage: (message) => {
-        dispatch(unreadChanged(message.unread));
+        dispatch(unreadChanged(unreadHere(message)));
         dispatch(refreshNotifications());
         if (message.type !== "notification") return; // read or deleted in another tab
+        if (message.notification.app === "admin") return; // the admin shows that one
         dispatch(newsArrived(message.notification));
         // Only the tab somebody is looking at speaks up.
         if (document.visibilityState === "hidden" || QUIET_PAGES.includes(path.current)) return;

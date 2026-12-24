@@ -85,7 +85,7 @@ it("keeps the count the same in all tabs", async () => {
   await tell(asha);
   const t = await signedIn(asha);
   await service.markAllRead(asha.id);
-  expect(await t.next()).toEqual({ type: "changed", unread: 0 });
+  expect(await t.next()).toEqual({ type: "changed", unread: 0, unreadIn: { shop: 0, admin: 0 } });
 });
 
 it("lets a tab connect again after a lost connection, with a new ticket", async () => {

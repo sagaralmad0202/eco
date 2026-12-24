@@ -38,6 +38,7 @@ describe("creating", () => {
     expect(live.publish).toHaveBeenCalledWith(customer.id, {
       type: "notification",
       unread: 1,
+      unreadIn: { shop: 1, admin: 0 },
       notification: expect.objectContaining({ title: "Order shipped", isRead: false, app: "shop" }),
     });
     const [queue, job] = enqueue.mock.calls[0];
@@ -102,7 +103,7 @@ describe("reading and changing", () => {
     expect(await service.unreadCount(customer.id)).toBe(3);
     const read = await service.setRead(customer.id, first.id, true);
     expect(read).toMatchObject({ unread: 2, notification: { isRead: true } });
-    expect(live.publish).toHaveBeenLastCalledWith(customer.id, { type: "changed", unread: 2 });
+    expect(live.publish).toHaveBeenLastCalledWith(customer.id, { type: "changed", unread: 2, unreadIn: { shop: 2, admin: 0 } });
     expect(await service.setRead(customer.id, first.id, false)).toMatchObject({ unread: 3, notification: { isRead: false } });
   });
 
@@ -141,6 +142,23 @@ describe("reading and changing", () => {
     expect(db.notifications[0].readAt).toBeNull();
   });
 
+  it("shows an admin who also shops each thing in one app only", async () => {
+    await service.create("order.confirmed", { userId: admin.id }, hello);
+    await service.create("shop.order_new", { role: "ADMIN" }, hello);
+    await service.create("account.password_changed", { userId: admin.id }, hello);
+    const kinds = async (app, more) =>
+      (await service.list(admin.id, { ...all, app, ...more })).items.map((n) => n.category).sort();
+    expect(await kinds("shop")).toEqual(["account", "orders"]);
+    expect(await kinds("admin")).toEqual(["account", "shop-orders"]);
+    expect(await kinds("shop", { category: "orders" })).toEqual(["orders"]);
+    expect(await kinds("shop", { category: "shop-orders" })).toEqual([]);
+    expect(await kinds()).toHaveLength(3);
+    expect(await service.markAllRead(admin.id, "shop")).toEqual({ updated: 2, unread: 0 });
+    expect(await service.unreadCount(admin.id, "admin")).toBe(1);
+    expect(await service.clear(admin.id, "shop")).toEqual({ deleted: 2, unread: 0 });
+    expect(await kinds()).toEqual(["shop-orders"]);
+  });
+
   it("removes notifications after half a year", async () => {
     await add(2);
     db.notifications[0].createdAt = new Date("2026-01-01");
@@ -153,6 +171,11 @@ describe("preferences", () => {
     const ids = async (user) => (await service.getPreferences(user)).categories.map((c) => c.id);
     expect(await ids(customer)).toEqual(["orders", "payments", "account"]);
     expect(await ids(admin)).toEqual(["shop-orders", "shop-payments", "stock", "messages", "reviews", "customers", "account"]);
+    const inShop = async (user, app) => (await service.getPreferences(user, app)).categories.map((c) => c.id);
+    expect(await inShop(admin, "shop")).toEqual(["orders", "payments", "account"]);
+    expect(await inShop(customer, "admin")).toEqual(["orders", "payments", "account"]);
+    await service.updatePreferences(admin, { categories: [{ id: "orders", email: false }] }, "shop");
+    expect((await service.getPreferences(admin, "shop")).categories[0]).toMatchObject({ id: "orders", email: false });
   });
 
   it("without the app, still emails, once, and shows nothing", async () => {
@@ -216,11 +239,14 @@ describe("what happens in the shop", () => {
     await events.settled();
     expect(told(customer)).toEqual(["order.confirmed"]);
     expect(told(admin).sort()).toEqual(["shop.order_new", "shop.stock_low", "shop.stock_out"]);
-    expect(db.notifications.find((n) => n.event === "order.confirmed").message).toContain("28 to 31 January");
+    expect(db.notifications.find((n) => n.event === "order.confirmed").message).toBe(
+      "Arriving 28 to 31 January · Linen Shirt",
+    );
     const forShop = db.notifications.find((n) => n.event === "shop.order_new");
     expect(forShop).toMatchObject({ title: "New order: ₹5,998", actorId: customer.id });
     expect(forShop.message).not.toContain(customer.fullName);
     const mail = enqueue.mock.calls.map(([, job]) => job).find((job) => job.userId === customer.id).mail;
+    expect(mail.paragraphs[0]).toContain("order ECO-1 went through");
     expect(mail.steps).toEqual({ names: ["Confirmed", "Packed", "Shipped", "Delivered"], reached: 0 });
     expect(mail.rows).toEqual([
       ["Linen Shirt, M × 2", "₹5,998"],

@@ -83,7 +83,7 @@ it("marks all as read and clears", async () => {
 });
 
 it("checks what is asked for", async () => {
-  for (const query of ["?page=0", "?limit=51", "?status=new", "?type=LOUD", "?category=nothing", "?sort=title"]) {
+  for (const query of ["?page=0", "?limit=51", "?status=new", "?type=LOUD", "?category=nothing", "?sort=title", "?app=mobile"]) {
     expect((await as(asha).get(query)).status).toBe(422);
   }
   expect((await as(asha).get("/not-an-id")).status).toBe(422);

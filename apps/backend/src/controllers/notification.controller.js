@@ -14,14 +14,14 @@ const handler = (work, message) =>
 
 module.exports = {
   list: handler((req) => notifications.list(req.user.id, req.query)),
-  unreadCount: handler(async (req) => ({ unread: await notifications.unreadCount(req.user.id) })),
+  unreadCount: handler(async (req) => ({ unread: await notifications.unreadCount(req.user.id, req.query.app) })),
   get: handler((req) => notifications.get(req.user.id, req.params.id)),
-  markRead: handler((req) => notifications.setRead(req.user.id, req.params.id, true)),
-  markUnread: handler((req) => notifications.setRead(req.user.id, req.params.id, false)),
-  markAllRead: handler((req) => notifications.markAllRead(req.user.id)),
-  remove: handler((req) => notifications.remove(req.user.id, req.params.id), "Notification deleted"),
-  clear: handler((req) => notifications.clear(req.user.id), "Notifications cleared"),
-  getPreferences: handler((req) => notifications.getPreferences(req.user)),
-  updatePreferences: handler((req) => notifications.updatePreferences(req.user, req.body), "Preferences saved"),
+  markRead: handler((req) => notifications.setRead(req.user.id, req.params.id, true, req.query.app)),
+  markUnread: handler((req) => notifications.setRead(req.user.id, req.params.id, false, req.query.app)),
+  markAllRead: handler((req) => notifications.markAllRead(req.user.id, req.query.app)),
+  remove: handler((req) => notifications.remove(req.user.id, req.params.id, req.query.app), "Notification deleted"),
+  clear: handler((req) => notifications.clear(req.user.id, req.query.app), "Notifications cleared"),
+  getPreferences: handler((req) => notifications.getPreferences(req.user, req.query.app)),
+  updatePreferences: handler((req) => notifications.updatePreferences(req.user, req.body, req.query.app), "Preferences saved"),
   liveTicket: handler((req) => live.issueTicket(req.user.id)),
 };

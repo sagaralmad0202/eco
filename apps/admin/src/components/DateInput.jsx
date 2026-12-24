@@ -1,7 +1,8 @@
 import { CalendarOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons'
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { today } from '../lib/format'
 import { clampDay, dayName, moveDays, moveMonths, MONTHS, WEEKDAYS, weeksOf } from '../lib/calendar'
+import { useAnchored } from '../lib/useAnchored'
 import { Field, IconButton } from './ui'
 
 const STEPS = {
@@ -16,7 +17,7 @@ const STEPS = {
 function Calendar({ field, label, value, min, max, range, onPick, onClear, onClose }) {
   const now = today()
   const [day, setDay] = useState(() => clampDay(value || now, min, max))
-  const box = useRef(null)
+  const box = useAnchored(field)
   const moved = useRef(true) // the keyboard's place moved, so the focus follows
   const year = Number(day.slice(0, 4))
   const years = []
@@ -24,30 +25,10 @@ function Calendar({ field, label, value, min, max, range, onPick, onClear, onClo
   const firstYear = min ? Number(min.slice(0, 4)) : Math.min(year, lastYear - 10)
   for (let y = lastYear; y >= firstYear; y -= 1) years.push(y)
 
-  // Below the field, or above it when there is no room below.
-  useLayoutEffect(() => {
-    const el = box.current
-    const place = () => {
-      const at = field.current.getBoundingClientRect()
-      const below = at.bottom + 4
-      const above = at.top - el.offsetHeight - 4
-      el.style.top = `${below + el.offsetHeight > window.innerHeight - 8 && above >= 8 ? above : below}px`
-      el.style.left = `${Math.max(8, Math.min(at.left, window.innerWidth - el.offsetWidth - 8))}px`
-    }
-    el.showPopover?.()
-    place()
-    window.addEventListener('scroll', place, true)
-    window.addEventListener('resize', place)
-    return () => {
-      window.removeEventListener('scroll', place, true)
-      window.removeEventListener('resize', place)
-    }
-  }, [field])
-
   useEffect(() => {
     if (moved.current) box.current.querySelector('[data-day][tabindex="0"]')?.focus({ preventScroll: true })
     moved.current = false
-  }, [day])
+  }, [day, box])
 
   const go = (next, follow) => {
     moved.current = follow

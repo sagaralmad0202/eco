@@ -1,8 +1,9 @@
+import { isToday } from '../../lib/format'
 import { Empty, LoadError, Skeleton } from '../ui'
 import { NotificationItem } from './NotificationItem'
 
 /** A page of notifications, or what to say while there is nothing to show. */
-export function NotificationList({ state, empty, compact, onOpen }) {
+export function NotificationList({ state, empty, compact, oldestFirst, onOpen }) {
   if (state.error) return <LoadError error={state.error} onRetry={state.reload} />
   if (!state.data) {
     return (
@@ -21,15 +22,26 @@ export function NotificationList({ state, empty, compact, onOpen }) {
     )
   }
   if (!state.data.items.length) return empty ?? <Empty title="No notifications" />
+  const groups = [
+    ['Today', state.data.items.filter((item) => isToday(item.createdAt))],
+    ['Earlier', state.data.items.filter((item) => !isToday(item.createdAt))],
+  ].filter(([, items]) => items.length)
+  if (oldestFirst) groups.reverse()
   return (
-    <ul
-      aria-label="Notifications"
+    <div
       aria-busy={state.loading}
-      className={`transition-opacity ${state.loading ? 'opacity-60' : ''} ${compact ? 'p-2' : 'divide-y divide-line'}`}
+      className={`transition-opacity ${state.loading ? 'opacity-60' : ''} ${compact ? 'p-2' : 'p-2 sm:p-3'}`}
     >
-      {state.data.items.map((item) => (
-        <NotificationItem key={item.id} item={item} compact={compact} onOpen={onOpen} />
+      {groups.map(([name, items]) => (
+        <section key={name} aria-label={name}>
+          <h3 className="px-3 pt-2 pb-1.5 text-[13px] font-medium text-fg-tertiary">{name}</h3>
+          <ul className="space-y-1">
+            {items.map((item) => (
+              <NotificationItem key={item.id} item={item} compact={compact} onOpen={onOpen} />
+            ))}
+          </ul>
+        </section>
       ))}
-    </ul>
+    </div>
   )
 }

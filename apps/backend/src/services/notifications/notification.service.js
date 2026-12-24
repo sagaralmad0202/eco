@@ -7,7 +7,7 @@ const { enqueue } = require("../../lib/jobQueue");
 const ApiError = require("../../utils/ApiError");
 const pagination = require("../../utils/pagination");
 const publicMediaUrl = require("../../utils/publicMediaUrl");
-const { CATEGORIES, EVENTS, categoriesFor } = require("./catalogue");
+const { CATEGORIES, EVENTS, APPS, categoriesFor, hiddenIn } = require("./catalogue");
 const { emailFor } = require("./email");
 
 // The one place that writes, reads and sends notifications. Every function
@@ -55,7 +55,7 @@ function wanted(rows, categoryId) {
   };
 }
 
-async function getPreferences(user) {
+async function getPreferences(user, app) {
   const rows = await prisma.notificationPreference.findMany({ where: { userId: user.id } });
   const find = (id) => rows.find((r) => r.category === id);
   return {
@@ -63,7 +63,7 @@ async function getPreferences(user) {
     email: find(MASTER)?.email ?? true,
     // Without a verified address no email is sent, whatever is switched on.
     emailVerified: Boolean(user.emailVerifiedAt),
-    categories: categoriesFor(user.role).map(({ id, label, hint, locked = false, email = true }) => ({
+    categories: categoriesFor(user.role, app).map(({ id, label, hint, locked = false, email = true }) => ({
       id,
       label,
       hint,
@@ -74,8 +74,8 @@ async function getPreferences(user) {
   };
 }
 
-async function updatePreferences(user, { inApp, email, categories = [] }) {
-  const current = await getPreferences(user);
+async function updatePreferences(user, { inApp, email, categories = [] }, app) {
+  const current = await getPreferences(user, app);
   const changes = [];
   if (inApp !== undefined || email !== undefined) {
     changes.push({ category: MASTER, inApp: inApp ?? current.inApp, email: email ?? current.email });
@@ -96,7 +96,7 @@ async function updatePreferences(user, { inApp, email, categories = [] }) {
       }),
     ),
   );
-  return getPreferences(user);
+  return getPreferences(user, app);
 }
 
 // -------------------------------- creating --------------------------------
@@ -176,7 +176,7 @@ async function create(event, to, content) {
         live.publish(row.userId, {
           type: "notification",
           notification: serialise(row),
-          unread: await unreadCount(row.userId),
+          ...(await unreadEverywhere(row.userId)),
         });
       }
       if (plan.email) {
@@ -208,16 +208,32 @@ async function forget(userId, dedupeKeys) {
 
 // --------------------------------- reading ---------------------------------
 
-const unreadCount = (userId) => prisma.notification.count({ where: { userId, inApp: true, readAt: null } });
+/**
+ * What one person sees in one app. An admin who also shops would otherwise read
+ * about each of their own orders twice. Without `app`: everything.
+ */
+const seen = (userId, app) => ({
+  userId,
+  inApp: true,
+  ...(app && { category: { notIn: hiddenIn(app) } }),
+});
 
-async function list(userId, { page, limit, status, type, category, sort }) {
+const unreadCount = (userId, app) => prisma.notification.count({ where: { ...seen(userId, app), readAt: null } });
+
+/** For the live connection, which serves the tabs of both apps. */
+async function unreadEverywhere(userId) {
+  const [unread, ...each] = await Promise.all([undefined, ...APPS].map((app) => unreadCount(userId, app)));
+  return { unread, unreadIn: Object.fromEntries(APPS.map((app, i) => [app, each[i]])) };
+}
+
+async function list(userId, { app, page, limit, status, type, category, sort }) {
+  const own = seen(userId, app);
   const where = {
-    userId,
-    inApp: true,
+    ...own,
     ...(status === "unread" && { readAt: null }),
     ...(status === "read" && { readAt: { not: null } }),
     ...(type && { type }),
-    ...(category && { category }),
+    ...(category && { category: { ...own.category, equals: category } }),
   };
   const direction = sort === "oldest" ? "asc" : "desc";
   const [items, total, unread] = await Promise.all([
@@ -229,7 +245,7 @@ async function list(userId, { page, limit, status, type, category, sort }) {
       take: limit,
     }),
     prisma.notification.count({ where }),
-    unreadCount(userId),
+    unreadCount(userId, app),
   ]);
   return { items: items.map(serialise), unread, pagination: pagination(page, limit, total) };
 }
@@ -243,39 +259,39 @@ async function get(userId, id) {
 // --------------------------------- changing ---------------------------------
 
 /** After every change: the new count, also for the person's other open tabs. */
-async function changed(userId) {
-  const unread = await unreadCount(userId);
-  live.publish(userId, { type: "changed", unread });
-  return { unread };
+async function changed(userId, app) {
+  const news = await unreadEverywhere(userId);
+  live.publish(userId, { type: "changed", ...news });
+  return { unread: app ? news.unreadIn[app] : news.unread };
 }
 
-async function setRead(userId, id, read) {
+async function setRead(userId, id, read, app) {
   // Reading it twice keeps the first time.
   const { count } = await prisma.notification.updateMany({
     where: { id, userId, inApp: true, readAt: read ? null : { not: null } },
     data: { readAt: read ? new Date() : null },
   });
   const notification = await get(userId, id);
-  return { notification, ...(count ? await changed(userId) : { unread: await unreadCount(userId) }) };
+  return { notification, ...(count ? await changed(userId, app) : { unread: await unreadCount(userId, app) }) };
 }
 
-async function markAllRead(userId) {
+async function markAllRead(userId, app) {
   const { count } = await prisma.notification.updateMany({
-    where: { userId, inApp: true, readAt: null },
+    where: { ...seen(userId, app), readAt: null },
     data: { readAt: new Date() },
   });
-  return { updated: count, ...(await changed(userId)) };
+  return { updated: count, ...(await changed(userId, app)) };
 }
 
-async function remove(userId, id) {
+async function remove(userId, id, app) {
   const { count } = await prisma.notification.deleteMany({ where: { id, userId, inApp: true } });
   if (!count) throw ApiError.notFound("Notification not found");
-  return changed(userId);
+  return changed(userId, app);
 }
 
-async function clear(userId) {
-  const { count } = await prisma.notification.deleteMany({ where: { userId, inApp: true } });
-  return { deleted: count, ...(await changed(userId)) };
+async function clear(userId, app) {
+  const { count } = await prisma.notification.deleteMany({ where: seen(userId, app) });
+  return { deleted: count, ...(await changed(userId, app)) };
 }
 
 /** Housekeeping: old notifications say nothing any more. */

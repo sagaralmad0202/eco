@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import api from '../../lib/api'
+import { APP } from '../../lib/notifications'
 import { notify } from '../../lib/notify'
 import { useApi } from '../../lib/useApi'
 import { Card, LoadError, Skeleton, Switch } from '../ui'
@@ -8,7 +9,7 @@ const PATH = '/notifications/preferences'
 
 /** What to be told about, in the admin and by email. Saved as soon as it is switched. */
 export function NotificationPreferences() {
-  const state = useApi(PATH, undefined, { form: true })
+  const state = useApi(PATH, APP, { form: true })
   const [busy, setBusy] = useState(false)
   const saved = state.data
 
@@ -16,7 +17,7 @@ export function NotificationPreferences() {
     setBusy(true)
     state.setData(shown)
     try {
-      state.setData(await api.patch(PATH, changes))
+      state.setData(await api.patch(PATH, changes, { params: APP }))
     } catch (error) {
       state.setData(saved)
       notify.error('Could not save the notification settings', error.message)

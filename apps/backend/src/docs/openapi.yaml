@@ -552,6 +552,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: "#/components/parameters/NotificationApp"
         - in: query
           name: page
           schema:
@@ -624,6 +625,8 @@ paths:
         - Notifications
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/NotificationApp"
       responses:
         "200":
           description: The number deleted, and unread (0)
@@ -636,6 +639,8 @@ paths:
         - Notifications
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/NotificationApp"
       responses:
         "200":
           description: The number, as data.unread
@@ -648,6 +653,8 @@ paths:
         - Notifications
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/NotificationApp"
       responses:
         "200":
           description: The number changed, and unread (0)
@@ -660,6 +667,8 @@ paths:
         - Notifications
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/NotificationApp"
       responses:
         "200":
           description: The two main switches, and one line per category
@@ -672,6 +681,8 @@ paths:
         - Notifications
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/NotificationApp"
       requestBody:
         required: true
         content:
@@ -740,6 +751,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: "#/components/parameters/NotificationApp"
         - in: path
           name: id
           required: true
@@ -761,6 +773,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: "#/components/parameters/NotificationApp"
         - in: path
           name: id
           required: true
@@ -782,6 +795,7 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - $ref: "#/components/parameters/NotificationApp"
         - in: path
           name: id
           required: true
@@ -796,6 +810,16 @@ paths:
         "404":
           description: No such notification of yours
 components:
+  parameters:
+    NotificationApp:
+      in: query
+      name: app
+      description: >-
+        The app that is asking. It leaves out what belongs to the other one, so an
+        admin who also shops sees each thing once. Without it, everything is included.
+      schema:
+        type: string
+        enum: [shop, admin]
   schemas:
     Notification:
       type: object

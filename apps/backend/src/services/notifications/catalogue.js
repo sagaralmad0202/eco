@@ -15,33 +15,30 @@ const TYPES = {
   REMINDER: "REMINDER", // something not done yet
 };
 
-// What a person can switch on and off. `role` says whose list it is in, and
-// `app` which app its links belong to (null: both have the page).
+// What a person can switch on and off. `app` says where it is shown and which
+// app its links belong to (null: both).
 // `locked` ones are always sent: a changed password must never go unnoticed.
 const CATEGORIES = {
   orders: {
-    role: "CUSTOMER",
     app: "shop",
     label: "Orders and delivery",
     hint: "Confirmed, packed, shipped and delivered, and new delivery dates",
   },
   payments: {
-    role: "CUSTOMER",
     app: "shop",
     label: "Payments and refunds",
     hint: "Payments that did not go through, and refunds",
   },
-  "shop-orders": { role: "ADMIN", app: "admin", label: "New orders", hint: "Paid orders that are ready to pack" },
+  "shop-orders": { app: "admin", label: "New orders", hint: "Paid orders that are ready to pack" },
   "shop-payments": {
-    role: "ADMIN",
     app: "admin",
     label: "Refunds to check",
     hint: "Cancelled or returned orders the customer has paid for",
   },
-  stock: { role: "ADMIN", app: "admin", label: "Stock", hint: "Sizes that are running low or have sold out" },
-  messages: { role: "ADMIN", app: "admin", label: "Messages", hint: "What people send through the contact page" },
-  reviews: { role: "ADMIN", app: "admin", label: "Reviews", hint: "New product reviews" },
-  customers: { role: "ADMIN", app: "admin", label: "New customers", hint: "People who created an account", email: false },
+  stock: { app: "admin", label: "Stock", hint: "Sizes that are running low or have sold out" },
+  messages: { app: "admin", label: "Messages", hint: "What people send through the contact page" },
+  reviews: { app: "admin", label: "Reviews", hint: "New product reviews" },
+  customers: { app: "admin", label: "New customers", hint: "People who created an account", email: false },
   account: {
     app: null,
     locked: true,
@@ -71,10 +68,21 @@ const EVENTS = {
   "shop.customer_new": { type: TYPES.USER, category: "customers" },
 };
 
-/** The switches a person with this role sees, in order. */
-const categoriesFor = (role) =>
-  Object.entries(CATEGORIES)
-    .filter(([, category]) => !category.role || category.role === role)
-    .map(([id, category]) => ({ id, ...category }));
+const APPS = ["shop", "admin"];
 
-module.exports = { TYPES, CATEGORIES, EVENTS, categoriesFor };
+/**
+ * The switches a person sees, in order: those of the app they are in. An admin
+ * who also shops has both kinds. Only admins ever see the admin's.
+ */
+const categoriesFor = (role, app = role === "ADMIN" ? "admin" : "shop") => {
+  const list = role === "ADMIN" ? app : "shop";
+  return Object.entries(CATEGORIES)
+    .filter(([, category]) => !category.app || category.app === list)
+    .map(([id, category]) => ({ id, ...category }));
+};
+
+/** Categories that have no place in this app: a new order in the shop, say. */
+const hiddenIn = (app) =>
+  Object.keys(CATEGORIES).filter((id) => app && CATEGORIES[id].app && CATEGORIES[id].app !== app);
+
+module.exports = { TYPES, CATEGORIES, EVENTS, APPS, categoriesFor, hiddenIn };

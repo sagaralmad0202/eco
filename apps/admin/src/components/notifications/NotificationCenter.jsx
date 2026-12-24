@@ -1,7 +1,7 @@
 import { CheckOutlined, ClearOutlined, SettingOutlined } from '@ant-design/icons'
 import { useState } from 'react'
 import { count } from '../../lib/format'
-import { clearAll, LIST, markAllRead, useUnread } from '../../lib/notifications'
+import { APP, clearAll, LIST, markAllRead, useUnread } from '../../lib/notifications'
 import { notify } from '../../lib/notify'
 import { useApi } from '../../lib/useApi'
 import { useFilters } from '../../lib/useFilters'
@@ -12,7 +12,7 @@ import { TYPES } from './types'
 /** Every notification, with filters, a page at a time. */
 export function NotificationCenter() {
   const [filters, setFilters] = useFilters()
-  const state = useApi(LIST, filters)
+  const state = useApi(LIST, { ...filters, ...APP })
   const unread = useUnread()
   const [clearing, setClearing] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -88,6 +88,7 @@ export function NotificationCenter() {
         </div>
         <NotificationList
           state={state}
+          oldestFirst={filters.sort === 'oldest'}
           empty={
             filtered || pagination?.total ? (
               <Empty title="Nothing here">

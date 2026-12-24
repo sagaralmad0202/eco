@@ -14,6 +14,8 @@ export const dateTime = show({
   minute: "2-digit",
 });
 
+export const isToday = (value, now = Date.now()) => dayOf(value) === dayOf(now);
+
 /** "Just now", "5 min ago", "3 h ago", "Yesterday, 4:10 pm", then the date. */
 export function timeAgo(value, now = Date.now()) {
   const minutes = Math.floor((now - Date.parse(value)) / 60_000);

@@ -7,6 +7,13 @@ export function liveAddress() {
   return url.href;
 }
 
+// An admin who also shops reads about the shop's work in the admin, not here.
+const app = "shop";
+const own = { params: { app } };
+
+/** How many are unread here, from a live message. */
+export const unreadHere = (message) => message.unreadIn?.[app] ?? message.unread;
+
 const data = (request) => request.then((response) => response.data.data);
 
 /**
@@ -15,14 +22,14 @@ const data = (request) => request.then((response) => response.data.data);
  */
 export const notificationApi = {
   /** @param {{page?: number, limit?: number, status?: string, type?: string, sort?: string}} params */
-  list: (params) => data(api.get("/notifications", { params })),
-  unreadCount: () => data(api.get("/notifications/unread-count")),
-  setRead: (id, isRead) => data(api.patch(`/notifications/${id}/${isRead ? "read" : "unread"}`)),
-  markAllRead: () => data(api.patch("/notifications/read-all")),
-  remove: (id) => data(api.delete(`/notifications/${id}`)),
-  clear: () => data(api.delete("/notifications")),
-  getPreferences: () => data(api.get("/notifications/preferences")),
-  updatePreferences: (changes) => data(api.patch("/notifications/preferences", changes)),
+  list: (params) => data(api.get("/notifications", { params: { ...params, app } })),
+  unreadCount: () => data(api.get("/notifications/unread-count", own)),
+  setRead: (id, isRead) => data(api.patch(`/notifications/${id}/${isRead ? "read" : "unread"}`, undefined, own)),
+  markAllRead: () => data(api.patch("/notifications/read-all", undefined, own)),
+  remove: (id) => data(api.delete(`/notifications/${id}`, own)),
+  clear: () => data(api.delete("/notifications", own)),
+  getPreferences: () => data(api.get("/notifications/preferences", own)),
+  updatePreferences: (changes) => data(api.patch("/notifications/preferences", changes, own)),
   /** Works once, for half a minute. */
   liveTicket: () => data(api.post("/notifications/live-ticket")),
 };
