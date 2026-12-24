@@ -1,24 +1,14 @@
-import {
-  ArrowLeftOutlined,
-  ArrowRightOutlined,
-  DeleteOutlined,
-  PictureOutlined,
-  PlusCircleFilled,
-  PlusOutlined,
-} from '@ant-design/icons'
+import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { notify } from '../lib/notify'
 import { CategoryOptions } from '../components/CategoryOptions'
 import { ConfirmDelete } from '../components/ConfirmDelete'
+import { ProductPhotos } from '../components/ProductPhotos'
 import { Button, Card, Dialog, IconButton, Loaded, PageHeader, SelectField, Switch, TextField } from '../components/ui'
 import api from '../lib/api'
-import { SIZE_SYSTEMS, describeErrors, emptyVariant, newPhoto, rowsForColour, toBody, toForm } from '../lib/productForm'
-import { photo } from '../lib/photo'
+import { SIZE_SYSTEMS, describeErrors, emptyVariant, rowsForColour, toBody, toForm } from '../lib/productForm'
 import { useApi } from '../lib/useApi'
-
-const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
-const MAX_PHOTOS = 20
 
 const SizeOptions = () =>
   SIZE_SYSTEMS.map(([value, label]) => (
@@ -126,135 +116,6 @@ function Variants({ variants, onChange, isNew }) {
         ))}
       </ul>
     </div>
-  )
-}
-
-function Photos({ images, colours, onAdd, onChange }) {
-  const [uploading, setUploading] = useState(0)
-  const [chosen, setChosen] = useState(null)
-  const upload = async (event) => {
-    const files = [...event.target.files]
-    event.target.value = ''
-    const good = files.filter((f) => PHOTO_TYPES.includes(f.type) && f.size <= 10 * 1024 * 1024)
-    const problems = []
-    if (good.length < files.length) problems.push('Photos must be JPEG, PNG or WebP, up to 10 MB.')
-    const batch = good.slice(0, MAX_PHOTOS - images.length)
-    if (batch.length < good.length) problems.push(`A product can have ${MAX_PHOTOS} photos.`)
-    setUploading(batch.length)
-    for (const file of batch) {
-      const body = new FormData()
-      body.append('image', file)
-      try {
-        const { url } = await api.post('/upload/image', body, {
-          timeout: 60_000,
-        })
-        onAdd(newPhoto(url))
-      } catch (error) {
-        problems.push(`${file.name}: ${error.message}`)
-      }
-      setUploading((n) => n - 1)
-    }
-    setUploading(0)
-    if (problems.length) notify.warning('Some photos were not added', problems.join(' '))
-  }
-  const move = (i, by) => {
-    const next = [...images]
-    ;[next[i], next[i + by]] = [next[i + by], next[i]]
-    onChange(next)
-  }
-  // The large one: the photo that was clicked, else the main photo.
-  const at = Math.max(
-    images.findIndex((x) => x.key === chosen),
-    0,
-  )
-  const shown = images[at]
-  const add = (large) => (
-    <label
-      className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line-control p-2 text-center text-[13px] text-fg-secondary focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus hover:bg-surface-muted ${large ? 'h-72' : 'aspect-square'}`}
-    >
-      {large ? (
-        <PictureOutlined className="size-8" aria-hidden />
-      ) : (
-        <PlusCircleFilled className="size-5 text-action" aria-hidden />
-      )}
-      {uploading ? `Uploading ${uploading}…` : 'Add photos'}
-      <input
-        type="file"
-        multiple
-        accept={PHOTO_TYPES.join()}
-        className="sr-only"
-        disabled={uploading > 0}
-        onChange={upload}
-      />
-    </label>
-  )
-  return (
-    <>
-      {shown ? (
-        <>
-          <div className="relative h-72 overflow-hidden rounded-lg border border-line bg-canvas">
-            <img src={photo(shown.url, 700)} alt={`Photo ${at + 1}`} className="size-full object-contain" />
-            {at === 0 && (
-              <span className="absolute top-2 left-2 rounded-md bg-surface px-2 py-0.5 text-xs font-medium shadow-card">
-                Main photo
-              </span>
-            )}
-            <div className="absolute right-2 bottom-2 flex rounded-md bg-surface shadow-card">
-              <IconButton
-                icon={ArrowLeftOutlined}
-                label={`Move photo ${at + 1} earlier`}
-                disabled={at === 0}
-                onClick={() => move(at, -1)}
-              />
-              <IconButton
-                icon={ArrowRightOutlined}
-                label={`Move photo ${at + 1} later`}
-                disabled={at === images.length - 1}
-                onClick={() => move(at, 1)}
-              />
-              <IconButton
-                danger
-                icon={DeleteOutlined}
-                label={`Remove photo ${at + 1}`}
-                onClick={() => onChange(images.filter((x) => x.key !== shown.key))}
-              />
-            </div>
-          </div>
-          <SelectField
-            className="mt-3"
-            label={`Colour in photo ${at + 1}`}
-            value={shown.colorName}
-            onChange={(e) => onChange(images.map((x) => (x.key === shown.key ? { ...x, colorName: e.target.value } : x)))}
-          >
-            <option value="">Any colour</option>
-            {[...new Set([...colours, shown.colorName])].filter(Boolean).map((colour) => (
-              <option key={colour}>{colour}</option>
-            ))}
-          </SelectField>
-          <ul className="mt-4 grid grid-cols-5 gap-2">
-            {images.map((image, i) => (
-              <li key={image.key}>
-                <button
-                  type="button"
-                  aria-label={`Show photo ${i + 1}`}
-                  aria-pressed={i === at}
-                  onClick={() => setChosen(image.key)}
-                  className={`block aspect-square w-full overflow-hidden rounded-lg border-2 bg-canvas transition-colors ${i === at ? 'border-action' : 'border-line hover:border-line-control'}`}
-                >
-                  <img src={photo(image.url, 160)} alt="" className="size-full object-cover" />
-                </button>
-              </li>
-            ))}
-            {images.length < MAX_PHOTOS && <li>{add(false)}</li>}
-          </ul>
-        </>
-      ) : (
-        add(true)
-      )}
-      <p className="mt-3 text-xs text-fg-tertiary">
-        JPEG, PNG or WebP, up to 10 MB. The first photo is the one on listing pages.
-      </p>
-    </>
   )
 }
 
@@ -405,7 +266,7 @@ function Editor({ product, categories, reload }) {
           </div>
           <div className="grid min-w-0 content-start gap-5">
             <Card title="Product photos">
-              <Photos
+              <ProductPhotos
                 images={form.images}
                 colours={colours}
                 onAdd={(photo) => set((current) => ({ images: [...current.images, photo] }))}
