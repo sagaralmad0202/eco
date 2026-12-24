@@ -51,6 +51,8 @@ it('shows what was saved, on screen and on lists left before', async () => {
 it('starts a form only from a fresh answer', async () => {
   await prepare('/stock')
   queries.invalidateQueries({ refetchType: 'none' })
+  // Answers are told apart by their time, so the two must not share a millisecond.
+  await new Promise((done) => setTimeout(done, 5))
   stock = 2
   show({ form: true })
   expect(screen.queryByText('4 left')).toBeNull()

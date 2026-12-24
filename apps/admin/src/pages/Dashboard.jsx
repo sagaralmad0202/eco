@@ -358,7 +358,7 @@ const Before = ({ days, children }) => (
   </>
 )
 
-function Overview({ data, saved, onSaved, arranging }) {
+function Overview({ data, saved, onSaved }) {
   const [metric, setMetric] = useState('revenue')
   const { kpis, unit, todo, buyers, statuses } = data
   const now = new Map(data.series.map((s) => [s.period, s]))
@@ -646,8 +646,12 @@ function Overview({ data, saved, onSaved, arranging }) {
     <ArrangeableCards
       cards={cards}
       order={arrange(saved, ids)}
-      arranging={arranging}
-      onOrder={(change) => onSaved((current) => (typeof change === 'function' ? change(arrange(current, ids)) : change))}
+      onOrder={(change) =>
+        onSaved((current) => {
+          const next = typeof change === 'function' ? change(arrange(current, ids)) : change
+          return next.join() === ids.join() ? null : next // back to the usual order
+        })
+      }
     />
   )
 }
@@ -715,7 +719,6 @@ export default function Dashboard() {
   const [filters, setFilters] = useFilters()
   const range = periodOf(filters)
   const [saved, setSaved] = useState(readOrder)
-  const [arranging, setArranging] = useState(false)
   useEffect(() => saveOrder(saved), [saved])
   const answer = useApi('/admin/dashboard', dashboardParams(filters))
   // A server from before this dashboard answers with other fields.
@@ -725,17 +728,11 @@ export default function Dashboard() {
       <PageHeader
         title="Dashboard"
         actions={
-          state.data && (
-            <>
-              {arranging && saved && (
-                <Button variant="quiet" onClick={() => setSaved(null)}>
-                  Usual order
-                </Button>
-              )}
-              <Button variant={arranging ? 'primary' : 'secondary'} onClick={() => setArranging(!arranging)}>
-                {arranging ? 'Done' : 'Arrange cards'}
-              </Button>
-            </>
+          state.data &&
+          saved && (
+            <Button variant="quiet" onClick={() => setSaved(null)}>
+              Usual card order
+            </Button>
           )
         }
       >
@@ -750,12 +747,7 @@ export default function Dashboard() {
       <Loaded state={state}>
         {(data) => (
           <div aria-busy={state.loading} className={`transition-opacity ${state.loading ? 'opacity-60' : ''}`}>
-            {arranging && (
-              <p className="mb-4 rounded-input bg-surface-muted px-4 py-3 text-fg-secondary">
-                Drag a card to its new place. On a touch screen, drag the dotted handle. The order is saved in this browser.
-              </p>
-            )}
-            <Overview data={data} saved={saved} onSaved={setSaved} arranging={arranging} />
+            <Overview data={data} saved={saved} onSaved={setSaved} />
           </div>
         )}
       </Loaded>

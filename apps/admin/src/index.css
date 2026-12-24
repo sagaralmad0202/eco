@@ -211,6 +211,82 @@
   .field[aria-invalid='true'] {
     border-color: var(--color-danger);
   }
+  /* Dropdowns open below their field in the admin's own style. They stay real
+     selects, so the keyboard and screen readers work as always. Browsers without
+     this feature, and phones, show their own list. */
+  @supports (appearance: base-select) {
+    @media (pointer: fine) {
+      select.field {
+        &,
+        &::picker(select) {
+          appearance: base-select;
+        }
+        /* One line: the words of a long name that do not fit wrap out of sight. */
+        @apply flex items-start gap-2 overflow-clip text-left leading-[38px];
+        &:not(:disabled) {
+          cursor: pointer;
+        }
+        &:open {
+          border-color: var(--color-focus);
+        }
+        &::picker-icon {
+          content: '';
+          @apply mr-0.5 ml-auto size-2 shrink-0 self-center border-r-2 border-b-2 border-current text-fg-secondary;
+          transform: translateY(-2px) rotate(45deg);
+          transition: transform 160ms var(--ease-standard);
+        }
+        &:open::picker-icon {
+          transform: translateY(2px) rotate(225deg);
+        }
+        &::picker(select) {
+          @apply my-1 overflow-y-auto overscroll-contain rounded-input border border-line bg-surface-raised p-1 text-sm/5 font-normal text-fg shadow-dialog;
+          /* Below the field; above it only when there is no room below. */
+          position-try-order: normal;
+          max-height: min(20rem, calc(50vh - 3rem));
+          min-width: anchor-size(width);
+          max-width: min(24rem, calc(100vw - 1rem));
+          opacity: 0;
+          transform: translateY(-4px);
+          transition:
+            opacity 120ms var(--ease-standard),
+            transform 120ms var(--ease-standard),
+            overlay 120ms allow-discrete,
+            display 120ms allow-discrete;
+        }
+        &:open::picker(select) {
+          opacity: 1;
+          transform: none;
+          @starting-style {
+            opacity: 0;
+            transform: translateY(-4px);
+          }
+        }
+        option {
+          @apply flex min-h-9 items-center gap-3 rounded-md px-3 py-1.5 whitespace-normal;
+          cursor: pointer;
+        }
+        option:is(:hover, :focus) {
+          outline: none;
+          @apply bg-surface-muted;
+        }
+        option:focus-visible {
+          box-shadow: inset 0 0 0 1px var(--color-focus);
+        }
+        option:checked {
+          @apply bg-mint font-medium;
+        }
+        option:disabled {
+          @apply cursor-default text-fg-tertiary;
+        }
+        option::checkmark {
+          content: '';
+          order: 1;
+          @apply mr-0.5 ml-auto h-3 w-1.5 shrink-0 border-r-2 border-b-2 border-fg-accent;
+          transform: translateY(-1px) rotate(45deg);
+        }
+      }
+    }
+  }
   /* Cards come in one after the other: 40 ms apart, 160 ms at most. */
   .stagger > * {
     animation: var(--animate-rise);
