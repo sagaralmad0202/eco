@@ -1,0 +1,115 @@
+// The queue between "something happened" and the mail server. pg-boss is a
+// stand-in that behaves like version 10: a job for a queue that was never
+// created is dropped without an error, and work arrives as a list.
+const mockQueues = new Map();
+jest.mock("pg-boss", () =>
+  jest.fn(() => ({
+    on: jest.fn(),
+    start: jest.fn(),
+    stop: jest.fn(),
+    createQueue: jest.fn(async (name) => {
+      if (!mockQueues.has(name)) mockQueues.set(name, { jobs: [], handler: null });
+    }),
+    send: jest.fn(async (name, data) => {
+      const queue = mockQueues.get(name);
+      if (!queue) return null;
+      const job = { id: `job-${queue.jobs.length + 1}`, name, data };
+      queue.jobs.push(job);
+      return job.id;
+    }),
+    work: jest.fn(async (name, _options, handler) => {
+      if (!mockQueues.has(name)) throw new Error(`Queue ${name} does not exist`);
+      mockQueues.get(name).handler = handler;
+    }),
+  })),
+);
+const mockStore = require("./helpers/notificationStore")();
+jest.mock("../src/lib/prisma", () => mockStore.prisma);
+const mockSend = jest.fn().mockResolvedValue({ messageId: "1" });
+jest.mock("nodemailer", () => ({ createTransport: () => ({ sendMail: mockSend, verify: jest.fn() }) }));
+jest.mock("../src/config/env", () => ({
+  ...jest.requireActual("../src/config/env"),
+  MAIL_ENABLED: true,
+  MAIL_FROM: "eco <shop@example.com>",
+  SMTP_HOST: "mail.example.com",
+}));
+
+const env = require("../src/config/env");
+const queue = require("../src/lib/jobQueue");
+const { registerEmailWorker, handleEmailJob } = require("../src/workers/emailWorker");
+const { buildEmail } = require("../src/lib/emailTemplate");
+
+const mail = { heading: "Order shipped", subject: "Order shipped", paragraphs: ["On its way."] };
+let user;
+let job;
+beforeEach(async () => {
+  jest.clearAllMocks();
+  mockStore.reset();
+  user = mockStore.addUser({ email: "asha@example.com", fullName: "Asha <b>Rao</b>" });
+  const [row] = await mockStore.prisma.notification.createManyAndReturn({ data: [{ userId: user.id, title: "x" }] });
+  job = { id: "1", data: { type: "notification", notificationId: row.id, userId: user.id, mail } };
+});
+
+it("creates the queue before the first job, so no email is dropped", async () => {
+  await queue.startQueue();
+  expect(await queue.enqueue("send-email", job.data)).toBe("job-1");
+});
+
+it("hands the worker one job at a time", async () => {
+  await registerEmailWorker(queue);
+  const { jobs, handler } = mockQueues.get("send-email");
+  await handler(jobs);
+  expect(mockSend).toHaveBeenCalledTimes(0); // the job above was for a person who is gone
+  await handler([job]);
+  expect(mockSend).toHaveBeenCalledTimes(1);
+});
+
+it("sends to today's address, once, and remembers it", async () => {
+  user.email = "new@example.com";
+  await handleEmailJob(job);
+  await handleEmailJob(job);
+  expect(mockSend).toHaveBeenCalledTimes(1);
+  expect(mockSend.mock.calls[0][0]).toMatchObject({ to: "new@example.com", subject: "Order shipped" });
+  expect(mockStore.db.notifications[0].emailedAt).toBeInstanceOf(Date);
+});
+
+it("does not write to an account that is switched off or not confirmed", async () => {
+  user.isActive = false;
+  await handleEmailJob(job);
+  Object.assign(user, { isActive: true, emailVerifiedAt: null });
+  await handleEmailJob(job);
+  expect(mockSend).not.toHaveBeenCalled();
+});
+
+it("fails the job when the mail server is away, so it is tried again", async () => {
+  mockSend.mockRejectedValueOnce(new Error("connection refused"));
+  await expect(handleEmailJob(job)).rejects.toThrow("connection refused");
+  expect(mockStore.db.notifications[0].emailedAt).toBeNull();
+  await handleEmailJob(job);
+  expect(mockSend).toHaveBeenCalledTimes(2);
+});
+
+it("a server without a mail account leaves the shared queue alone", async () => {
+  env.MAIL_ENABLED = false;
+  const registerWorker = jest.fn();
+  const runLocally = jest.fn();
+  await registerEmailWorker({ registerWorker, runLocally });
+  expect(registerWorker).not.toHaveBeenCalled();
+  expect(runLocally).toHaveBeenCalledWith("send-email", handleEmailJob);
+  env.MAIL_ENABLED = true;
+});
+
+it("writes names as text, in both versions of the email", () => {
+  const { html, text } = buildEmail({
+    ...mail,
+    fullName: user.fullName,
+    steps: { names: ["Confirmed", "Packed"], reached: 0 },
+    rows: [["Total", "₹5,998"]],
+    button: { label: "Track your order", url: "https://eco.example/orders/1?a=1&b=2" },
+  });
+  expect(html).not.toContain("<b>Rao");
+  expect(html).toContain("Asha &lt;b&gt;Rao");
+  expect(html).toContain('href="https://eco.example/orders/1?a=1&amp;b=2"');
+  expect(text).toContain("[x] Confirmed\n[ ] Packed");
+  expect(text).toContain("https://eco.example/orders/1?a=1&b=2");
+});

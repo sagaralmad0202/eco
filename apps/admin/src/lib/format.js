@@ -44,6 +44,19 @@ export const dateTime = dateFormat({
   minute: '2-digit',
 })
 
+const clock = dateFormat({ hour: 'numeric', minute: '2-digit' })
+
+/** "Just now", "5 min ago", "3 h ago", "Yesterday, 4:10 pm", then the date. */
+export function ago(value, now = Date.now()) {
+  const minutes = Math.floor((now - Date.parse(value)) / 60_000)
+  if (minutes < 1) return 'Just now'
+  if (minutes < 60) return `${minutes} min ago`
+  const day = (moment) => new Date(moment).toLocaleDateString('en-CA', { timeZone: TIME_ZONE })
+  if (day(value) === day(now)) return `${Math.floor(minutes / 60)} h ago`
+  if (day(value) === day(now - 86_400_000)) return `Yesterday, ${clock(value)}`
+  return dateTime(value)
+}
+
 /** Today in India as "YYYY-MM-DD". */
 export const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(new Date())
 export const addDays = (day, days) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)

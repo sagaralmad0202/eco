@@ -7,6 +7,7 @@ const { CHECKOUT_TRANSACTION_OPTIONS } = require("../../lib/transactionOptions")
 const { startOfStoreDay, storeDate, addDays } = require("../../utils/storeTime");
 const { ON_THE_WAY } = require("../../utils/delivery");
 const { orderInclude, serialiseOrder } = require("../order.service");
+const events = require("../notifications/events");
 
 // The moves an admin can make, the usual next one first. A paid order can go
 // forward, or back to correct a mistake. Missing on purpose:
@@ -127,7 +128,9 @@ async function changeStatus(adminId, id, { from, to }) {
   }, CHECKOUT_TRANSACTION_OPTIONS);
 
   logger.info({ audit: "order.status", adminId, orderId: id, before: from, after: to }, "Admin changed an order");
-  return getOrder(id);
+  const changed = await getOrder(id);
+  events.orderStatusChanged(changed, from);
+  return changed;
 }
 
 /** Sets the dates the customer is told. Without dates, the usual ones count again. */
@@ -145,7 +148,10 @@ async function setDelivery(adminId, id, dates) {
     await prisma.orderDelivery.deleteMany({ where: { orderId: id } });
   }
   logger.info({ audit: "order.delivery", adminId, orderId: id, after: dates ?? "usual" }, "Admin changed the expected delivery");
-  return getOrder(id);
+  const changed = await getOrder(id);
+  const before = serialiseOrder(order).delivery;
+  if (before.from !== changed.delivery?.from || before.to !== changed.delivery?.to) events.deliveryChanged(changed);
+  return changed;
 }
 
 module.exports = { NEXT_STATUSES, listOrders, getOrder, changeStatus, setDelivery };

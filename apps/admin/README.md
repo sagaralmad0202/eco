@@ -43,7 +43,8 @@ The screens show and change whatever database the backend is connected to. If th
 - Messages after an action go through `src/lib/notify.js`. Icons are from `@ant-design/icons`.
 - Mira is the assistant behind the button in the top bar, or Cmd/Ctrl + K (`src/components/Assistant.jsx`, speech in `src/lib/voice.js`). The browser turns speech into text and reads answers aloud; Firefox can only type. The server asks Google Gemini, which may use the tools in `apps/backend/src/services/admin/assistant/tools.js`. A tool only looks things up or prepares a change: it is saved through the ordinary admin API after Confirm. Customers' names, phones, emails and addresses are left out of what the tools send to Google; what the admin says or types is sent as it is.
 - Mira needs `GEMINI_API_KEY` in `apps/backend/.env`. It answers from a made-up shop until `ASSISTANT_REAL_DATA=true`. Turn that on only after billing is on for the key: on the free tier Google may use what it is sent. The free tier also allows only a few questions a minute.
-- The bell in the top bar lists what waits for the admin. The arrow beside the logo folds the menu to icons (saved in the browser).
+- The bell in the top bar shows what waits for the admin and the latest notifications, live. All of them are at `/notifications`; what to be told about is set on Account & settings. The parts are in `src/components/notifications`, the data in `src/lib/notifications.js`. How it all works: [`NOTIFICATIONS.md`](../backend/docs/NOTIFICATIONS.md). (`Notifications.jsx` and `lib/notify.js` are the short messages in the corner.)
+- The arrow beside the logo folds the menu to icons (saved in the browser).
 - The monthly sales target is saved in the browser, not on the server.
 
 ## Put it online

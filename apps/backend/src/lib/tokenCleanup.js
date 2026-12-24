@@ -1,4 +1,5 @@
-// Deletes token rows that can no longer be used.
+// Deletes token rows that can no longer be used, and notifications of half a
+// year ago.
 //
 // Every login writes a refresh token row and nothing ever removed them, so
 // the table grows for the life of the product — a busy month of logins is
@@ -10,6 +11,7 @@
 
 const prisma = require("./prisma");
 const logger = require("./logger");
+const { pruneOld } = require("../services/notifications/notification.service");
 
 const GRACE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const INTERVAL_MS = 6 * 60 * 60 * 1000; // every 6 hours
@@ -49,8 +51,8 @@ function startTokenCleanup() {
   // A failure here must never take the process down: this is housekeeping,
   // not request handling.
   const run = () =>
-    pruneExpiredTokens().catch((err) =>
-      logger.error({ err }, "Token cleanup failed"),
+    Promise.all([pruneExpiredTokens(), pruneOld()]).catch((err) =>
+      logger.error({ err }, "Cleanup failed"),
     );
 
   const timer = setInterval(run, INTERVAL_MS);

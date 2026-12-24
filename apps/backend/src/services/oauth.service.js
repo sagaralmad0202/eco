@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const prisma = require("../lib/prisma");
 const ApiError = require("../utils/ApiError");
+const events = require("./notifications/events");
 const { signupConsents } = require("../config/privacy.constants");
 const env = require("../config/env");
 const { expiryDateFrom, hashToken } = require("../utils/jwt");
@@ -196,6 +197,7 @@ async function createOAuthUser({ provider, profile, normalizedEmail }) {
     },
     include: { user: true },
   });
+  events.customerJoined({ id: account.user.id });
   return account.user;
 }
 

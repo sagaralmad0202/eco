@@ -1,6 +1,7 @@
 const prisma = require("../../lib/prisma");
 const adminReads = require("../../lib/adminReads");
 const logger = require("../../lib/logger");
+const live = require("../../lib/live");
 const { del, cacheKeys } = require("../../lib/cache");
 const ApiError = require("../../utils/ApiError");
 const pagination = require("../../utils/pagination");
@@ -166,6 +167,7 @@ async function updateCustomer(adminId, id, changes) {
     if (err.code === "P2002") throw ApiError.conflict("Another account already uses this phone number");
     throw err;
   }
+  if (changes.isActive === false) live.disconnectUser(id);
   del(cacheKeys.userProfile(id)).catch(() => {});
   logger.info({ audit: "customer.update", adminId, customerId: id, fields: Object.keys(changes) }, "Admin edited a customer");
   return getCustomer(id);

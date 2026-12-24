@@ -80,6 +80,9 @@ const envSchema = z.object({
   CLIENT_ORIGIN: blankToUndefined(
     z.string().min(1).default("http://localhost:3000"),
   ),
+  // Where the admin site runs. Only for the buttons in emails to admins;
+  // without it those emails have no button.
+  ADMIN_ORIGIN: blankToUndefined(z.string().url().optional()),
   PUBLIC_API_ORIGIN: blankToUndefined(
     z.string().url().default("http://localhost:5000"),
   ),
@@ -137,7 +140,7 @@ const envSchema = z.object({
   SMTP_USER: blankToUndefined(z.string().optional()),
   SMTP_PASS: blankToUndefined(z.string().optional()),
   MAIL_FROM: blankToUndefined(
-    z.string().default("Ciseco Support <no-reply@ciseco.local>"),
+    z.string().default("eco <no-reply@eco.local>"),
   ),
 
   PASSWORD_RESET_EXPIRES_IN: blankToUndefined(duration.default("30m")),

@@ -1,0 +1,27 @@
+const env = require("../../config/env");
+const { CATEGORIES } = require("./catalogue");
+
+const firstOrigin = (list) => (list || "").split(",")[0].trim().replace(/\/$/, "");
+// An email needs full addresses. Without ADMIN_ORIGIN an admin's email simply
+// has no button.
+const ORIGINS = { shop: () => firstOrigin(env.CLIENT_ORIGIN), admin: () => firstOrigin(env.ADMIN_ORIGIN) };
+
+/** What the email for a notification says, ready for lib/emailTemplate.js. */
+function emailFor(notification, role, { heading, paragraphs, steps, rows, buttonLabel = "Open eco" } = {}) {
+  const category = CATEGORIES[notification.category];
+  const path = notification.actionUrl;
+  const origin = ORIGINS[category.app ?? (role === "ADMIN" ? "admin" : "shop")]();
+  return {
+    subject: notification.title,
+    heading: heading ?? notification.title,
+    paragraphs: paragraphs ?? [notification.message],
+    steps,
+    rows,
+    button: path && origin ? { label: buttonLabel, url: `${origin}${path}` } : undefined,
+    notes: category.locked
+      ? []
+      : ["You can choose which emails you get on your account page, under Notifications."],
+  };
+}
+
+module.exports = { emailFor };

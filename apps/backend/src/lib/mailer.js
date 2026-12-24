@@ -11,6 +11,7 @@
 
 const nodemailer = require("nodemailer");
 const env = require("../config/env");
+const { buildEmail } = require("./emailTemplate");
 
 // One transport for the process, not one per email. Nodemailer pools TCP
 // connections; building a transport per send would open a new SMTP handshake
@@ -60,133 +61,50 @@ async function sendMail({ to, subject, text, html }) {
   return { delivered: true };
 }
 
-// Plain text alongside HTML is not optional courtesy: some corporate clients
-// strip HTML entirely, and a mail with no text part scores worse in spam
-// filters — a reset mail that lands in spam is a reset mail that failed.
-function buildPasswordResetEmail({ fullName, resetUrl, expiresInLabel }) {
-  const greeting = fullName ? `Hi ${fullName},` : "Hi,";
-
-  const text =
-    `${greeting}\n\n` +
-    `We received a request to reset your Ciseco password.\n\n` +
-    `Open this link to choose a new one:\n${resetUrl}\n\n` +
-    `The link expires in ${expiresInLabel} and can only be used once.\n\n` +
-    `If you did not request this, you can ignore this email — your ` +
-    `password will not change.\n`;
-
-  const html = `
-  <div style="font-family:system-ui,-apple-system,'Segoe UI',sans-serif;max-width:520px;margin:0 auto;padding:32px 24px;color:#1f2937">
-    <h1 style="font-size:20px;margin:0 0 20px">Reset your password</h1>
-    <p style="margin:0 0 16px;line-height:1.6">${escapeHtml(greeting)}</p>
-    <p style="margin:0 0 24px;line-height:1.6">
-      We received a request to reset your Ciseco password. Click the button
-      below to choose a new one.
-    </p>
-    <p style="margin:0 0 24px">
-      <a href="${escapeHtml(resetUrl)}"
-         style="display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:600">
-        Choose a new password
-      </a>
-    </p>
-    <p style="margin:0 0 24px;line-height:1.6;color:#6b7280;font-size:14px">
-      This link expires in ${escapeHtml(expiresInLabel)} and can only be used once.
-      If you did not request a reset, you can ignore this email — your password
-      will not change.
-    </p>
-    <p style="margin:0;line-height:1.6;color:#9ca3af;font-size:12px;word-break:break-all">
-      Button not working? Paste this into your browser:<br>${escapeHtml(resetUrl)}
-    </p>
-  </div>`;
-
-  return { text, html };
-}
-
-// fullName comes from user input and is interpolated into HTML. Without
-// escaping, a display name containing a <script> tag would execute in the
-// recipient's mail client.
-function escapeHtml(value) {
-  return String(value)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-async function sendPasswordResetEmail({
-  to,
-  fullName,
-  resetUrl,
-  expiresInLabel,
-}) {
-  const { text, html } = buildPasswordResetEmail({
-    fullName,
-    resetUrl,
-    expiresInLabel,
-  });
-
+async function sendPasswordResetEmail({ to, fullName, resetUrl, expiresInLabel }) {
   return sendMail({
     to,
-    subject: "Reset your Ciseco password",
-    text,
-    html,
+    subject: "Reset your eco password",
+    ...buildEmail({
+      heading: "Reset your password",
+      fullName,
+      paragraphs: [
+        "We received a request to reset your eco password. Use the button below to choose a new one.",
+      ],
+      button: { label: "Choose a new password", url: resetUrl },
+      notes: [
+        `This link expires in ${expiresInLabel} and can only be used once.`,
+        "If you did not ask for this, you can ignore this email. Your password will not change.",
+      ],
+    }),
   });
 }
 
-function buildVerificationEmail({ fullName, verifyUrl, expiresInLabel }) {
-  const greeting = fullName ? `Hi ${fullName},` : "Hi,";
-
-  const text =
-    `${greeting}\n\n` +
-    `Welcome to Ciseco! Please verify your email address to complete your registration.\n\n` +
-    `Open this link to verify:\n${verifyUrl}\n\n` +
-    `The link expires in ${expiresInLabel} and can only be used once.\n\n` +
-    `If you did not create this account, you can ignore this email.\n`;
-
-  const html = `
-  <div style="font-family:system-ui,-apple-system,'Segoe UI',sans-serif;max-width:520px;margin:0 auto;padding:32px 24px;color:#1f2937">
-    <h1 style="font-size:20px;margin:0 0 20px">Verify your email</h1>
-    <p style="margin:0 0 16px;line-height:1.6">${escapeHtml(greeting)}</p>
-    <p style="margin:0 0 24px;line-height:1.6">
-      Welcome to Ciseco! Please verify your email address by clicking the button
-      below.
-    </p>
-    <p style="margin:0 0 24px">
-      <a href="${escapeHtml(verifyUrl)}"
-         style="display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:600">
-        Verify email address
-      </a>
-    </p>
-    <p style="margin:0 0 24px;line-height:1.6;color:#6b7280;font-size:14px">
-      This link expires in ${escapeHtml(expiresInLabel)} and can only be used once.
-      If you did not create this account, you can ignore this email.
-    </p>
-    <p style="margin:0;line-height:1.6;color:#9ca3af;font-size:12px;word-break:break-all">
-      Button not working? Paste this into your browser:<br>${escapeHtml(verifyUrl)}
-    </p>
-  </div>`;
-
-  return { text, html };
-}
-
-async function sendVerificationEmail({
-  to,
-  fullName,
-  verifyUrl,
-  expiresInLabel,
-}) {
-  const { text, html } = buildVerificationEmail({
-    fullName,
-    verifyUrl,
-    expiresInLabel,
-  });
-
+async function sendVerificationEmail({ to, fullName, verifyUrl, expiresInLabel }) {
   return sendMail({
     to,
-    subject: "Verify your Ciseco email address",
-    text,
-    html,
+    subject: "Verify your eco email address",
+    ...buildEmail({
+      heading: "Verify your email",
+      fullName,
+      paragraphs: ["Confirm that this is your email address, and you can start ordering."],
+      button: { label: "Verify email address", url: verifyUrl },
+      notes: [
+        `This link expires in ${expiresInLabel} and can only be used once.`,
+        "If you did not create an eco account, you can ignore this email.",
+      ],
+    }),
   });
 }
 
-module.exports = { sendMail, sendPasswordResetEmail, sendVerificationEmail };
+/** `mail` is what buildEmail takes; its heading is also the subject unless one is given. */
+async function sendNotificationEmail({ to, subject, ...mail }) {
+  return sendMail({ to, subject: subject ?? mail.heading, ...buildEmail(mail) });
+}
+
+module.exports = {
+  sendMail,
+  sendPasswordResetEmail,
+  sendVerificationEmail,
+  sendNotificationEmail,
+};

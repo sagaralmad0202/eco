@@ -18,6 +18,7 @@ const contactRoutes = require("./contact.routes");
 const redisMonitorRoutes = require("./redisMonitor.routes");
 const paymentOperationsRoutes = require("./paymentOperations.routes");
 const adminRoutes = require("./admin.routes");
+const notificationRoutes = require("./notification.routes");
 
 const router = express.Router();
 
@@ -39,6 +40,7 @@ router.use("/payments", paymentWebhookRoutes);
 router.use("/payments", paymentRoutes);
 router.use("/reviews", reviewRouter);
 router.use("/contact", contactRoutes);
+router.use("/notifications", notificationRoutes);
 
 router.use("/admin/redis", redisMonitorRoutes);
 router.use("/admin/payments", paymentOperationsRoutes);

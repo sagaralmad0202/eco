@@ -21,6 +21,7 @@ const CustomerDetails = lazy(PAGES.CustomerDetails)
 const Reviews = lazy(PAGES.Reviews)
 const Coupons = lazy(PAGES.Coupons)
 const SalesReport = lazy(PAGES.SalesReport)
+const NotificationsPage = lazy(PAGES.NotificationsPage)
 const Account = lazy(PAGES.Account)
 
 const Loading = () => (
@@ -74,6 +75,7 @@ export default function App() {
               <Route path="reviews" element={<Reviews />} />
               <Route path="coupons" element={<Coupons />} />
               <Route path="reports" element={<SalesReport />} />
+              <Route path="notifications" element={<NotificationsPage />} />
               <Route path="account" element={<Account />} />
               <Route path="account/security" element={<Account />} />
               <Route path="*" element={<NotFound />} />

@@ -4,6 +4,7 @@ const prisma = require("../lib/prisma");
 const env = require("../config/env");
 const ApiError = require("../utils/ApiError");
 const logger = require("../lib/logger");
+const events = require("./notifications/events");
 const {
   assertGatewayPayment,
   finalizeCapturedPayment,
@@ -190,7 +191,7 @@ async function processPaymentEvent(eventType, entity) {
 
   if (eventType === "payment.failed") {
     if (entity.status !== "failed") return { ignored: true };
-    await prisma.payment.updateMany({
+    const failed = await prisma.payment.updateMany({
       where: { id: payment.id, status: "PENDING" },
       data: {
         status: "FAILED",
@@ -198,6 +199,7 @@ async function processPaymentEvent(eventType, entity) {
         rawPayload: paymentSnapshot(entity),
       },
     });
+    if (failed.count === 1) events.paymentFailed(payment.orderId);
     return { ignored: false };
   }
 

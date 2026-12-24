@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import SideCart from "../cart/SideCart";
+import NotificationBell from "../notifications/NotificationBell";
 import ProductAutocomplete from "../search/ProductAutocomplete";
 import { useCart } from "../../hooks/useCart";
 import { useAppDispatch, useAppSelector } from "../../redux/hooks";
@@ -212,7 +213,7 @@ export default function Header({ height = "80px" }) {
 
         {/* Logo area */}
         <div className="ms-1 me-auto flex h-full items-center sm:ms-4 lg:ms-0 lg:flex-1">
-          <Link to="/" aria-label="Eco home" className="flex shrink-0 max-[24rem]:[&_svg]:w-[5.25rem] text-neutral-950 dark:text-neutral-50">
+          <Link to="/" aria-label="Eco home" className="flex shrink-0 max-[24rem]:[&_svg]:w-[5.25rem] max-[21.5rem]:[&_svg]:w-16 text-neutral-950 dark:text-neutral-50">
             <svg
               width="112"
               height="44"
@@ -372,6 +373,15 @@ export default function Header({ height = "80px" }) {
               />
             </svg>
           </button>
+
+          {currentUser && (
+            <NotificationBell
+              onOpen={() => {
+                setIsSearchOpen(false);
+                setIsMobileMenuOpen(false);
+              }}
+            />
+          )}
 
           <div ref={accountRef} className="relative flex items-center">
             <button

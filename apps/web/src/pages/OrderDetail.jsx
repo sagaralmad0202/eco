@@ -7,11 +7,12 @@ import Footer from "../components/layout/Footer";
 import orderApi from "../services/orderApi";
 import { useAppSelector } from "../redux/hooks";
 import { selectUser } from "../redux/slices/authSlice";
+import { selectNews } from "../redux/slices/notificationsSlice";
 import { downloadInvoicePdf } from "../utils/invoicePdf";
 
 import p2Asset from "../assets/p2.webp";
 
-const tabs = ["Settings", "Wishlists", "Orders history", "Change password", "Billing"];
+const tabs = ["Settings", "Wishlists", "Orders history", "Change password", "Billing", "Notifications"];
 
 const tabRoutes = {
   Settings: "/account",
@@ -19,6 +20,7 @@ const tabRoutes = {
   "Orders history": "/orders",
   "Change password": "/account-password",
   Billing: "/account-billing",
+  Notifications: "/account-notifications",
 };
 
 const formatPhone = (phone) => {
@@ -152,6 +154,20 @@ export default function OrderDetail() {
       isMounted = false;
     };
   }, [orderId]);
+
+  // The shop just said something about this order: show it here too, quietly.
+  const news = useAppSelector(selectNews);
+  useEffect(() => {
+    if (!orderId || news?.entity?.id !== orderId) return undefined;
+    let isMounted = true;
+    orderApi
+      .get(orderId)
+      .then((res) => isMounted && setOrder(res.data || res))
+      .catch(() => {}); // what is on screen stays
+    return () => {
+      isMounted = false;
+    };
+  }, [news, orderId]);
 
   const handleDownloadInvoice = () => {
     if (!order || downloading) return;

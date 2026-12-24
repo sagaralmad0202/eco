@@ -8,7 +8,7 @@
  */
 export const PROTECTED_PATH_PREFIXES = [
   "/checkout",
-  "/account", // also /account-wishlists, /account-password, /account-billing
+  "/account", // also /account-wishlists, /account-password, /account-billing, /account-notifications
   "/wishlist",
   "/orders",
   "/order-successful",

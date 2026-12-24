@@ -59,6 +59,7 @@ import {
 } from "./redux/slices/authSlice";
 import { fetchCart, resetCartState } from "./redux/slices/cartSlice";
 import { fetchWishlist, resetWishlistState } from "./redux/slices/wishlistSlice";
+import { useLiveNotifications } from "./hooks/useLiveNotifications";
 
 function HomePage() {
   const dispatch = useAppDispatch();
@@ -135,6 +136,8 @@ export default function App() {
     // The callback establishes its own session through the one-time code exchange.
     if (!isOAuthCallback && !isAuthInitialized) dispatch(initializeAuth());
   }, [dispatch, isOAuthCallback, isAuthInitialized]);
+
+  useLiveNotifications(isAuthInitialized && isAuthenticated);
 
   // Synchronize cart & wishlist when session initializes or changes
   useEffect(() => {
@@ -228,6 +231,7 @@ export default function App() {
           <Route path="/orders" element={<ProtectedRoute><Account initialTab="Orders history" /></ProtectedRoute>} />
           <Route path="/account-password" element={<ProtectedRoute><Account initialTab="Change password" /></ProtectedRoute>} />
           <Route path="/account-billing" element={<ProtectedRoute><Account initialTab="Billing" /></ProtectedRoute>} />
+          <Route path="/account-notifications" element={<ProtectedRoute><Account initialTab="Notifications" /></ProtectedRoute>} />
           <Route path="/order-successful" element={<ProtectedRoute><OrderSuccessful /></ProtectedRoute>} />
           <Route path="/orders/:orderId" element={<ProtectedRoute><OrderDetail /></ProtectedRoute>} />
           <Route path="/admin/redis-monitor" element={<ProtectedRoute><RedisMonitor /></ProtectedRoute>} />

@@ -2,7 +2,6 @@ import {
   AppstoreFilled,
   AppstoreOutlined,
   BarChartOutlined,
-  BellOutlined,
   CloseOutlined,
   CreditCardFilled,
   CreditCardOutlined,
@@ -19,7 +18,6 @@ import {
   MoonOutlined,
   PlusCircleFilled,
   PlusCircleOutlined,
-  RightOutlined,
   SearchOutlined,
   SettingFilled,
   SettingOutlined,
@@ -44,10 +42,10 @@ import { useMarker } from '../lib/motion'
 import { prepare, prepareMenu } from '../lib/pages'
 import { setDark, useDark } from '../lib/theme'
 import { TitleSlot } from '../lib/titleSlot'
-import { todoItems } from '../lib/todo'
 import { useApi } from '../lib/useApi'
 import Assistant from './Assistant'
 import ErrorBoundary from './ErrorBoundary'
+import { NotificationBell } from './notifications/NotificationBell'
 import { Avatar, IconButton } from './ui'
 
 // [address, name, icon, icon when chosen, what its badge counts, how a screen reader says it]
@@ -232,57 +230,6 @@ function Sidebar({ todo, slim, onSlim, onNavigate }) {
   )
 }
 
-/** The bell: what waits for somebody, from every page. */
-function Waiting({ todo }) {
-  const list = useRef(null)
-  const items = todo ? todoItems(todo) : []
-  return (
-    <>
-      <button
-        type="button"
-        popoverTarget="waiting"
-        title="Waiting for you"
-        aria-label={items.length ? `Waiting for you: ${items.length} kinds of work` : 'Waiting for you: nothing'}
-        className="relative grid size-10 shrink-0 place-items-center rounded-full text-fg-secondary transition hover:bg-surface-muted hover:text-fg"
-      >
-        <BellOutlined className="size-5.5" aria-hidden />
-        {items.length > 0 && (
-          <span aria-hidden className="absolute top-2 right-2 size-2.5 rounded-full border-2 border-surface bg-dot-danger" />
-        )}
-      </button>
-      <div
-        ref={list}
-        id="waiting"
-        popover="auto"
-        className="fixed inset-auto top-16 right-4 m-0 w-72 rounded-lg border border-line bg-surface-raised p-2 text-fg shadow-dialog xl:top-20"
-      >
-        <p className="px-3 pt-2 pb-1.5 font-bold">Waiting for you</p>
-        {items.length ? (
-          <ul>
-            {items.map(({ n, label, to, icon: Icon }) => (
-              <li key={to}>
-                <Link
-                  to={to}
-                  onClick={() => list.current.hidePopover?.()}
-                  className="flex h-11 items-center gap-2.5 rounded-md px-3 transition-colors hover:bg-surface-muted"
-                >
-                  <Icon className="size-5 text-fg-accent" aria-hidden />
-                  <span>
-                    <strong>{count(n)}</strong> {label}
-                  </span>
-                  <RightOutlined className="ml-auto size-3.5 text-fg-tertiary" aria-hidden />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="px-3 pb-3 text-fg-secondary">Nothing right now.</p>
-        )}
-      </div>
-    </>
-  )
-}
-
 function OrderSearch({ className }) {
   const navigate = useNavigate()
   return (
@@ -346,7 +293,7 @@ function Page({ pathname, children }) {
 
 export default function Layout() {
   const { user } = useAuth()
-  const { pathname } = useLocation()
+  const { pathname, hash } = useLocation()
   const [slim, setSlim] = useState(() => {
     try {
       return localStorage.getItem(SLIM_KEY) === 'yes'
@@ -362,9 +309,10 @@ export default function Layout() {
 
   useEffect(() => prepareMenu(), [])
 
+  // An address can name a part of the page, like /account#notifications.
   useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [pathname])
+    if (!hash) window.scrollTo(0, 0)
+  }, [pathname, hash])
 
   useEffect(() => {
     if (open) drawer.current.showModal()
@@ -418,7 +366,7 @@ export default function Layout() {
         <div ref={setTitleSlot} className="min-w-0 flex-1" />
         <OrderSearch className="hidden w-full max-w-90 md:block" />
         <Assistant />
-        <Waiting todo={todo} />
+        <NotificationBell todo={todo} />
         <ThemeSwitch className="hidden sm:flex" />
         <Link to="/account" className="shrink-0 rounded-full" aria-label="Your account" title={user.fullName}>
           <Avatar user={user} />

@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { useToaster } from 'react-hot-toast'
-import { CheckCircleFilled, CloseCircleFilled, CloseOutlined, ExclamationCircleFilled } from '@ant-design/icons'
+import { Link } from 'react-router-dom'
+import { BellFilled, CheckCircleFilled, CloseCircleFilled, CloseOutlined, ExclamationCircleFilled } from '@ant-design/icons'
+import { setRead } from '../lib/notifications'
 import { dismiss } from '../lib/notify'
 import { IconButton } from './ui'
 
@@ -8,6 +10,7 @@ const TONES = {
   success: [CheckCircleFilled, 'text-success', 'bg-success'],
   warning: [ExclamationCircleFilled, 'text-warning', 'bg-warning'],
   error: [CloseCircleFilled, 'text-danger', 'bg-danger'],
+  info: [BellFilled, 'text-info', 'bg-info'],
 }
 
 /** Shows what `notify` sends: top right, or across the top on a phone. */
@@ -48,6 +51,18 @@ export function Notifications() {
           <div className="min-w-0 flex-1">
             <p className="font-semibold break-words">{notice.message}</p>
             {notice.text && <p className="mt-0.5 text-[13px]/5 break-words text-fg-secondary">{notice.text}</p>}
+            {notice.news?.actionUrl && notice.news.app !== 'shop' && (
+              <Link
+                to={notice.news.actionUrl}
+                onClick={() => {
+                  setRead(notice.news, true)
+                  dismiss()
+                }}
+                className="mt-1.5 inline-block font-medium text-link hover:underline"
+              >
+                Open
+              </Link>
+            )}
           </div>
           <IconButton icon={CloseOutlined} label="Close notification" onClick={dismiss} className="-my-1.5" />
           <span

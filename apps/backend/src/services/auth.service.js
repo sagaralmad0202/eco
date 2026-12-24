@@ -5,6 +5,8 @@ const ApiError = require("../utils/ApiError");
 const { signupConsents } = require("../config/privacy.constants");
 const env = require("../config/env");
 const { enqueue } = require("../lib/jobQueue");
+const live = require("../lib/live");
+const events = require("./notifications/events");
 const {
   signAccessToken,
   signRefreshToken,
@@ -248,6 +250,7 @@ async function logoutAllDevices(userId) {
     where: { userId, revokedAt: null },
     data: { revokedAt: new Date() },
   });
+  live.disconnectUser(userId);
 }
 
 // ------------------------- PASSWORD RESET -------------------------
@@ -372,6 +375,8 @@ async function resetPassword({ token, password }) {
       data: { usedAt: new Date() },
     }),
   ]);
+  live.disconnectUser(record.userId);
+  events.passwordChanged(record.userId);
 }
 
 // For users who know their password and are already logged in.
@@ -393,6 +398,9 @@ async function changePassword({ userId, currentPassword, newPassword }) {
       data: { revokedAt: new Date() },
     }),
   ]);
+
+  live.disconnectUser(userId);
+  events.passwordChanged(userId);
 
   // Every session was just revoked, including this one. Issue a fresh pair so
   // the device that made the change stays logged in and only the *other*
@@ -433,6 +441,7 @@ async function verifyEmail({ token }) {
       data: { usedAt: new Date() },
     }),
   ]);
+  events.customerJoined({ id: record.userId });
 }
 
 async function resendVerification({ userId }) {

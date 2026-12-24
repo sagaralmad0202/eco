@@ -17,6 +17,8 @@ const mockPrisma = {
   wishlist: { deleteMany: jest.fn() },
   contactMessage: { deleteMany: jest.fn() },
   idempotencyKey: { deleteMany: jest.fn() },
+  notification: { deleteMany: jest.fn() },
+  notificationPreference: { deleteMany: jest.fn() },
   $transaction: jest.fn(),
 };
 
@@ -237,8 +239,8 @@ describe("deleteAccount", () => {
     await privacyService.deleteAccount(USER_ID, { password: PASSWORD });
 
     expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(mockPrisma.$transaction.mock.calls[0][0]).toHaveLength(14);
-    for (const model of ["refreshToken", "oAuthAccount", "address", "cart", "wishlist", "review", "idempotencyKey"]) {
+    expect(mockPrisma.$transaction.mock.calls[0][0]).toHaveLength(16);
+    for (const model of ["refreshToken", "oAuthAccount", "address", "cart", "wishlist", "review", "idempotencyKey", "notification", "notificationPreference"]) {
       expect(mockPrisma[model].deleteMany).toHaveBeenCalledWith({ where: { userId: USER_ID } });
     }
     expect(mockPrisma.contactMessage.deleteMany).toHaveBeenCalledWith({

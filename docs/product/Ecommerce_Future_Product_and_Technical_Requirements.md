@@ -585,6 +585,7 @@ The assistant helps users discover products and understand store policies. It MU
 - Notify customers of significant order-state changes.
 - Notification records require read/unread state and a link to the relevant order.
 - Email integration MAY follow, but event creation MUST be separated from provider delivery.
+- Status: built for the shop and the admin, with emails and preferences (`apps/backend/docs/NOTIFICATIONS.md`). Not yet in the mobile app.
 
 ### SUP-001 Contact/support — P1
 

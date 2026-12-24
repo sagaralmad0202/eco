@@ -141,6 +141,9 @@ model User {
   oauthExchangeCodes      OAuthExchangeCode[]
   contactMessages         ContactMessage[]
   consents                Consent[]
+  notifications           Notification[]           @relation("NotificationRecipient")
+  causedNotifications     Notification[]           @relation("NotificationActor")
+  notificationPreferences NotificationPreference[]
 
   @@map("users")
 }
@@ -550,7 +553,7 @@ model Order {
   updatedAt  DateTime  @updatedAt
 
   // SetNull, not Cascade: deleting a user must never delete financial records.
-  user     User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user     User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
   items    OrderItem[]
   payments Payment[]
   rating   OrderRating?
@@ -775,4 +778,67 @@ model IdempotencyKey {
   @@unique([userId, key])
   @@index([expiresAt])
   @@map("idempotency_keys")
+}
+
+// One message for one person: what the bell shows and what the email says.
+// The words are fixed when it is written, so it still reads right after the
+// order or product it is about has changed.
+model Notification {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid // who it is for
+
+  // Text, not enums: a new kind is one entry in
+  // src/services/notifications/catalogue.js and needs no migration.
+  event    String // "order.shipped"
+  type     String // INFO, SUCCESS, WARNING, ERROR, SYSTEM, TASK, USER, APPROVAL, REMINDER
+  category String // what a preference switches on and off, like "orders"
+
+  title     String
+  message   String
+  actionUrl String? // a path inside the recipient's own app, never another site
+  metadata  Json?
+
+  // What it is about, and who caused it. No foreign key on the first: it can
+  // be an order, a product size, a message or a review.
+  entityType String?
+  entityId   String?
+  actorId    String? @db.Uuid
+
+  // The same thing happening twice (Razorpay repeats its calls) is written once.
+  dedupeKey String?
+  // False when the person switched this category off in the app. The row stays,
+  // so the email is still sent only once.
+  inApp     Boolean @default(true)
+
+  readAt    DateTime? // null = unread
+  emailedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user  User  @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor User? @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, dedupeKey])
+  // The list, newest first, and the unread count and tab.
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, readAt, createdAt(sort: Desc)])
+  // Clearing out old ones, and letting go of a deleted account.
+  @@index([createdAt])
+  @@index([actorId])
+  @@map("notifications")
+}
+
+// Only what somebody changed. Without a row the catalogue's default counts.
+// The category "all" is the main switch for the app and for email.
+model NotificationPreference {
+  userId    String   @db.Uuid
+  category  String
+  inApp     Boolean
+  email     Boolean
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, category])
+  @@map("notification_preferences")
 }

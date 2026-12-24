@@ -7,7 +7,9 @@ const { closeRedis, initializeRedis } = require("./lib/redis");
 const { startTokenCleanup } = require("./lib/tokenCleanup");
 const { startReservationSweeper } = require("./lib/reservationSweep");
 const { startIdempotencyCleanup } = require("./lib/idempotencyCleanup");
-const { startQueue, stopQueue, registerWorker } = require("./lib/jobQueue");
+const { startQueue, stopQueue, registerWorker, runLocally } = require("./lib/jobQueue");
+const live = require("./lib/live");
+const { settled } = require("./services/notifications/events");
 const { registerEmailWorker } = require("./workers/emailWorker");
 const { startDevTunnel } = require("./lib/devTunnel");
 
@@ -58,6 +60,8 @@ async function start() {
     );
   });
 
+  live.start(server);
+
   // Dev only (NGROK_* set): public HTTPS address for phone Google sign-in.
   // Not awaited — the API is already serving while the tunnel connects.
   const devTunnel = startDevTunnel();
@@ -74,7 +78,7 @@ async function start() {
   // pg-boss creates its own tables on first run — no migration needed.
   try {
     await startQueue();
-    await registerEmailWorker(registerWorker);
+    await registerEmailWorker({ registerWorker, runLocally });
     logger.info("Background job queue started");
   } catch (err) {
     // Non-fatal: the server can still run; emails fall back to sync delivery
@@ -111,8 +115,13 @@ async function start() {
     }, 10000);
     forceExit.unref();
 
+    // A live connection never ends by itself, and server.close waits for it.
+    live.stop();
+
     server.close(async () => {
       try {
+        // Notifications of the last requests are still being written.
+        await settled();
         await Promise.allSettled([
           stopQueue(),
           prisma.$disconnect(),

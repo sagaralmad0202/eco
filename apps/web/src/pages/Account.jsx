@@ -24,6 +24,8 @@ import accountApi from "../services/accountApi";
 import addressApi from "../services/addressApi";
 import AddAddressModal from "../components/account/AddAddressModal";
 import RailNotice from "../components/common/RailNotice";
+import NotificationCenter from "../components/notifications/NotificationCenter";
+import NotificationPreferences from "../components/notifications/NotificationPreferences";
 
 const tabs = [
   "Settings",
@@ -31,6 +33,7 @@ const tabs = [
   "Orders history",
   "Change password",
   "Billing",
+  "Notifications",
 ];
 
 const tabRoutes = {
@@ -39,6 +42,7 @@ const tabRoutes = {
   "Orders history": "/orders",
   "Change password": "/account-password",
   Billing: "/account-billing",
+  Notifications: "/account-notifications",
 };
 
 const fieldTextStyle = {
@@ -1480,11 +1484,24 @@ export default function Account({ initialTab = "Settings" }) {
     if (path === "/orders") return "Orders history";
     if (path === "/account-password") return "Change password";
     if (path === "/account-billing") return "Billing";
+    if (path === "/account-notifications") return "Notifications";
     if (path === "/account") return "Settings";
     return initialTab;
   };
 
   const activeTab = getTabFromPath(location.pathname);
+
+  // On a phone the tabs scroll sideways: bring the open one into view.
+  const tabsRef = useRef(null);
+  useEffect(() => {
+    const show = () => {
+      const box = tabsRef.current;
+      const tab = box?.querySelector("[aria-current]");
+      if (tab) box.scrollLeft = tab.offsetLeft - box.offsetLeft - (box.clientWidth - tab.offsetWidth) / 2;
+    };
+    show();
+    document.fonts?.ready.then(show); // the words get wider with the shop's own font
+  }, [activeTab]);
 
   // Header summary line — shows real data when available, falls back gracefully.
   const headerName = profile?.fullName || "";
@@ -1511,7 +1528,7 @@ export default function Account({ initialTab = "Settings" }) {
           </section>
 
           <nav aria-label="Account sections" className="mt-8 border-b border-line">
-            <div className="hidden-scrollbar -mb-px flex gap-x-6 overflow-x-auto md:gap-x-10">
+            <div ref={tabsRef} className="hidden-scrollbar -mb-px flex gap-x-6 overflow-x-auto md:gap-x-10">
               {tabs.map((tab) => {
                 const active = activeTab === tab;
                 return (
@@ -1572,6 +1589,13 @@ export default function Account({ initialTab = "Settings" }) {
           {activeTab === "Change password" ? <ChangePasswordPanel /> : null}
 
           {activeTab === "Billing" ? <BillingPanel /> : null}
+
+          {activeTab === "Notifications" ? (
+            <>
+              <NotificationCenter />
+              <NotificationPreferences />
+            </>
+          ) : null}
         </div>
       </main>
 

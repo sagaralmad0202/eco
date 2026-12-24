@@ -43,6 +43,7 @@ Studio photos are staged in `local/media/<Collection>/` (git-ignored) and upload
 - [System design](docs/architecture/SYSTEM_DESIGN.md) and [production readiness](docs/architecture/PRODUCTION_READINESS.md)
 - [Product requirements](docs/product/requirement.md)
 - [Design guidelines](DESIGN.md), with mobile specifics in [`apps/mobile/DESIGN.md`](apps/mobile/DESIGN.md) and [`apps/mobile/DESIGN_SYSTEM.md`](apps/mobile/DESIGN_SYSTEM.md)
+- [Notifications](apps/backend/docs/NOTIFICATIONS.md): live, in the notification centre and by email
 - API and setup guides in [`apps/backend/docs`](apps/backend/docs)
 
 ## Deployment

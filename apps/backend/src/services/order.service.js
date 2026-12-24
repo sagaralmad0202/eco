@@ -4,6 +4,7 @@ const prisma = require("../lib/prisma");
 const {
   CHECKOUT_TRANSACTION_OPTIONS,
 } = require("../lib/transactionOptions");
+const events = require("./notifications/events");
 const ApiError = require("../utils/ApiError");
 const {
   ZERO,
@@ -434,7 +435,7 @@ async function rateOrder(userId, id, rating) {
 }
 
 async function cancelOrder(userId, id) {
-  return prisma.$transaction(async (tx) => {
+  const cancelled = await prisma.$transaction(async (tx) => {
     const order = await tx.order.findFirst({
       where: { id, userId },
       include: { items: true },
@@ -492,6 +493,8 @@ async function cancelOrder(userId, id) {
     // until the future Razorpay refund workflow changes it to REFUNDED.
     return serialiseOrder(cancelled);
   });
+  events.orderCancelledByCustomer(cancelled);
+  return cancelled;
 }
 
 /**

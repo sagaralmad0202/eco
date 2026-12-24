@@ -37,6 +37,14 @@ function getAllowedOrigins() {
   return new Set(list);
 }
 
+/** Whether a page at this address may talk to the API: also asked by lib/live.js. */
+function isAllowedOrigin(origin) {
+  return (
+    getAllowedOrigins().has(origin) ||
+    (env.NODE_ENV === "development" && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin))
+  );
+}
+
 /**
  * Defense-in-depth CSRF protection for cookie-authenticated applications.
  *
@@ -66,13 +74,8 @@ function csrfProtection(req, res, next) {
   const originHeader = req.headers?.origin;
   const refererHeader = req.headers?.referer;
   const requestOrigin = originHeader || (refererHeader ? parseOrigin(refererHeader) : null);
-  const allowedOrigins = getAllowedOrigins();
 
-  if (
-    requestOrigin &&
-    !allowedOrigins.has(requestOrigin) &&
-    !(env.NODE_ENV === "development" && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(requestOrigin))
-  ) {
+  if (requestOrigin && !isAllowedOrigin(requestOrigin)) {
     return next(ApiError.forbidden("CSRF protection: request origin not allowed"));
   }
 
@@ -87,3 +90,4 @@ function csrfProtection(req, res, next) {
 
 module.exports = csrfProtection;
 module.exports.csrfProtection = csrfProtection;
+module.exports.isAllowedOrigin = isAllowedOrigin;

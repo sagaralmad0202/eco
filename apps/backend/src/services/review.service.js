@@ -1,5 +1,6 @@
 const { Prisma } = require("@prisma/client");
 const prisma = require("../lib/prisma");
+const events = require("./notifications/events");
 const ApiError = require("../utils/ApiError");
 const { wrap, del, delPattern, cacheKeys, CACHE_TTL } = require("../lib/cache");
 
@@ -220,6 +221,7 @@ async function createReview(userId, slugOrId, data) {
 
     // Invalidate affected caches after authoritative DB write
     invalidateReviewCaches(productId).catch(() => {});
+    events.reviewWritten({ id: review.id, rating: review.rating, userId, product });
 
     return review;
   } catch (err) {

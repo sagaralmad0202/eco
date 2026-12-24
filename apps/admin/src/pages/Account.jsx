@@ -1,7 +1,9 @@
 import { CameraOutlined, CheckCircleFilled, LoadingOutlined, MinusCircleFilled } from '@ant-design/icons'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { notify } from '../lib/notify'
 import { DateField } from '../components/DateInput'
+import { NotificationPreferences } from '../components/notifications/NotificationPreferences'
 import { Avatar, Button, Card, Loaded, PageHeader, SelectField, TextField } from '../components/ui'
 import api, { setAccessToken } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -220,6 +222,13 @@ function Security() {
 
 export default function Account() {
   const state = useApi('/users/me/profile', undefined, { form: true })
+  const { hash } = useLocation()
+  const box = useRef(null)
+  // The profile above grows when it is loaded, so not before that.
+  const ready = Boolean(state.data)
+  useEffect(() => {
+    if (ready && hash === '#notifications') box.current.scrollIntoView({ block: 'start' })
+  }, [ready, hash])
   return (
     <>
       <PageHeader title="Account & settings" />
@@ -227,7 +236,12 @@ export default function Account() {
         <div className="min-w-0">
           <Loaded state={state}>{({ user }) => <Profile profile={user} onSaved={state.setData} />}</Loaded>
         </div>
-        <Security />
+        <div className="grid min-w-0 gap-5">
+          <Security />
+          <div id="notifications" ref={box} className="scroll-mt-28">
+            <NotificationPreferences />
+          </div>
+        </div>
       </div>
     </>
   )

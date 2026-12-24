@@ -543,8 +543,294 @@ paths:
           description: Password is incorrect
         "409":
           description: An order is still in progress
+  /notifications:
+    get:
+      summary: Your notifications
+      description: A page of the signed-in user's notifications, with the number unread.
+      tags:
+        - Notifications
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [all, unread, read]
+            default: all
+        - in: query
+          name: type
+          schema:
+            type: string
+            enum: [INFO, SUCCESS, WARNING, ERROR, SYSTEM, TASK, USER, APPROVAL, REMINDER]
+        - in: query
+          name: category
+          schema:
+            type: string
+        - in: query
+          name: sort
+          schema:
+            type: string
+            enum: [newest, oldest]
+            default: newest
+      responses:
+        "200":
+          description: The page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Notification"
+                      unread:
+                        type: integer
+                      pagination:
+                        type: object
+                        properties:
+                          page: { type: integer }
+                          limit: { type: integer }
+                          total: { type: integer }
+                          totalPages: { type: integer }
+                          hasNext: { type: boolean }
+                          hasPrev: { type: boolean }
+        "401":
+          description: Not signed in
+        "422":
+          description: A filter that does not exist
+    delete:
+      summary: Delete all your notifications
+      tags:
+        - Notifications
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The number deleted, and unread (0)
+        "401":
+          description: Not signed in
+  /notifications/unread-count:
+    get:
+      summary: How many you have not read
+      tags:
+        - Notifications
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The number, as data.unread
+        "401":
+          description: Not signed in
+  /notifications/read-all:
+    patch:
+      summary: Mark all as read
+      tags:
+        - Notifications
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The number changed, and unread (0)
+        "401":
+          description: Not signed in
+  /notifications/preferences:
+    get:
+      summary: What you are told about
+      tags:
+        - Notifications
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The two main switches, and one line per category
+        "401":
+          description: Not signed in
+    patch:
+      summary: Change what you are told about
+      description: Send only what changes. Account and security news cannot be switched off.
+      tags:
+        - Notifications
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                inApp:
+                  type: boolean
+                email:
+                  type: boolean
+                categories:
+                  type: array
+                  items:
+                    type: object
+                    required: [id]
+                    properties:
+                      id: { type: string, example: orders }
+                      inApp: { type: boolean }
+                      email: { type: boolean }
+      responses:
+        "200":
+          description: All preferences after the change
+        "401":
+          description: Not signed in
+        "422":
+          description: Unknown category, or nothing to change
+  /notifications/live-ticket:
+    post:
+      summary: A ticket for the live connection
+      description: Works once, for 30 seconds. Connect to data.url (or /api/notifications/live on this server when it is null) and send the ticket as the first message. See docs/NOTIFICATIONS.md.
+      tags:
+        - Notifications
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: data.ticket and data.url
+        "401":
+          description: Not signed in
+  /notifications/{id}:
+    get:
+      summary: One notification
+      tags:
+        - Notifications
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The notification
+        "401":
+          description: Not signed in
+        "404":
+          description: No such notification of yours
+    delete:
+      summary: Delete one
+      tags:
+        - Notifications
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The number still unread
+        "401":
+          description: Not signed in
+        "404":
+          description: No such notification of yours
+  /notifications/{id}/read:
+    patch:
+      summary: Mark as read
+      tags:
+        - Notifications
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The notification, and the number unread
+        "401":
+          description: Not signed in
+        "404":
+          description: No such notification of yours
+  /notifications/{id}/unread:
+    patch:
+      summary: Mark as unread
+      tags:
+        - Notifications
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The notification, and the number unread
+        "401":
+          description: Not signed in
+        "404":
+          description: No such notification of yours
 components:
   schemas:
+    Notification:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        event: { type: string, example: order.shipped }
+        type:
+          type: string
+          enum: [INFO, SUCCESS, WARNING, ERROR, SYSTEM, TASK, USER, APPROVAL, REMINDER]
+        category: { type: string, example: orders }
+        app:
+          type: string
+          nullable: true
+          enum: [shop, admin, null]
+          description: Which app actionUrl is a page of. Null when both have it.
+        title: { type: string, example: Order shipped }
+        message: { type: string }
+        actionUrl: { type: string, nullable: true }
+        metadata: { type: object, nullable: true }
+        entity:
+          type: object
+          nullable: true
+          properties:
+            type: { type: string, example: order }
+            id: { type: string }
+        actor:
+          type: object
+          nullable: true
+          description: Who caused it.
+          properties:
+            name: { type: string }
+            avatarUrl: { type: string, nullable: true }
+        isRead: { type: boolean }
+        readAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
     CatalogueCategory:
       type: object
       required: [id, name, slug, productCount, children]

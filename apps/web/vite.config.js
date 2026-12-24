@@ -15,7 +15,7 @@ function apiProxy(apiBaseUrl) {
   const url = new URL(apiBaseUrl)
   const path = url.pathname.replace(/\/$/, '')
   if (!path) return undefined // never proxy "/": that is the app itself
-  return { [path]: { target: url.origin, changeOrigin: true } }
+  return { [path]: { target: url.origin, changeOrigin: true, ws: true } }
 }
 
 // https://vite.dev/config/

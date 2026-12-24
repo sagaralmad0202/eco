@@ -4,6 +4,7 @@ import wishlistReducer from "./slices/wishlistSlice";
 import uiReducer from "./slices/uiSlice";
 import authReducer, { tokensUpdated, logout } from "./slices/authSlice";
 import productsReducer from "./slices/productsSlice";
+import notificationsReducer from "./slices/notificationsSlice";
 import { onAuthChange } from "../services/api";
 
 export const store = configureStore({
@@ -13,6 +14,7 @@ export const store = configureStore({
     ui: uiReducer,
     auth: authReducer,
     products: productsReducer,
+    notifications: notificationsReducer,
   },
   devTools: process.env.NODE_ENV !== "production",
 });

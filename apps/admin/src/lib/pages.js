@@ -16,6 +16,7 @@ export const PAGES = {
   Reviews: () => import('../pages/Reviews'),
   Coupons: () => import('../pages/Coupons'),
   SalesReport: () => import('../pages/SalesReport'),
+  NotificationsPage: () => import('../pages/NotificationsPage'),
   Account: () => import('../pages/Account'),
 }
 
@@ -44,6 +45,7 @@ const ROUTES = [
   [/^\/customers\/([^/]+)$/, PAGES.CustomerDetails, (_, id) => [[`/admin/customers/${id}`]]],
   [/^\/reviews$/, PAGES.Reviews, (filters) => [['/admin/reviews', filters]]],
   [/^\/coupons$/, PAGES.Coupons, (filters) => [['/admin/coupons', filters]]],
+  [/^\/notifications$/, PAGES.NotificationsPage, (filters) => [['/notifications', filters]]],
   [/^\/account/, PAGES.Account, () => []],
 ]
 

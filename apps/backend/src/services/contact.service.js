@@ -1,4 +1,5 @@
 const prisma = require("../lib/prisma");
+const events = require("./notifications/events");
 
 /**
  * Persists a contact form submission.
@@ -18,6 +19,7 @@ async function createContactMessage(data) {
     select: { id: true, createdAt: true },
   });
 
+  events.messageReceived({ id: record.id, userId: data.userId });
   return record;
 }
 

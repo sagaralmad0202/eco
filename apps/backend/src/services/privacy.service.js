@@ -5,6 +5,7 @@ const bcrypt = require("bcryptjs");
 
 const prisma = require("../lib/prisma");
 const logger = require("../lib/logger");
+const live = require("../lib/live");
 const { deleteObject } = require("../lib/storage");
 const ApiError = require("../utils/ApiError");
 const { del, delPattern, cacheKeys } = require("../lib/cache");
@@ -223,12 +224,29 @@ async function exportUserData(userId) {
         orderBy: { createdAt: "desc" },
         select: { fullName: true, email: true, message: true, status: true, createdAt: true },
       },
+      notifications: {
+        orderBy: { createdAt: "desc" },
+        select: { title: true, message: true, readAt: true, emailedAt: true, createdAt: true },
+      },
+      notificationPreferences: { select: { category: true, inApp: true, email: true } },
     },
   });
 
   if (!user) throw ApiError.notFound("Account not found");
 
-  const { oauthAccounts, consents, addresses, orders, reviews, wishlist, cart, contactMessages, ...profile } = user;
+  const {
+    oauthAccounts,
+    consents,
+    addresses,
+    orders,
+    reviews,
+    wishlist,
+    cart,
+    contactMessages,
+    notifications,
+    notificationPreferences,
+    ...profile
+  } = user;
 
   return {
     about:
@@ -254,6 +272,8 @@ async function exportUserData(userId) {
         }))
       : [],
     contactMessages,
+    notifications,
+    notificationPreferences,
   };
 }
 
@@ -293,7 +313,7 @@ async function invalidateCaches(userId, reviewedProducts) {
  * Erases a customer's account at their request (DPDP Act right to erasure).
  *
  * Removed: profile details, sign-in links, sessions, addresses, cart,
- * wishlist, reviews, contact messages, profile photo.
+ * wishlist, reviews, contact messages, notifications, profile photo.
  * Kept, detached from any identity: past orders and payments, because tax and
  * payment-dispute records must be kept. The phone number on those orders is
  * cleared; name and delivery address stay as the invoice record.
@@ -365,6 +385,8 @@ async function deleteAccount(userId, { password, adminId } = {}) {
       where: { OR: [{ userId }, { email: user.email }] },
     }),
     prisma.idempotencyKey.deleteMany({ where: { userId } }),
+    prisma.notification.deleteMany({ where: { userId } }),
+    prisma.notificationPreference.deleteMany({ where: { userId } }),
     prisma.consent.updateMany({
       where: { userId, withdrawnAt: null },
       data: { withdrawnAt: now },
@@ -390,6 +412,7 @@ async function deleteAccount(userId, { password, adminId } = {}) {
     }),
   ]);
 
+  live.disconnectUser(userId);
   await Promise.allSettled([
     removeAvatarFile(user.avatarUrl),
     invalidateCaches(userId, reviewedProducts),

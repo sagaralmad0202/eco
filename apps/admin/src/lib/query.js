@@ -35,7 +35,8 @@ const kind = (path) => path.replace(/^\/admin/, '').split('/')[1]
 // checked when it is opened.
 window.addEventListener(SAVED, ({ detail: path }) => {
   // A question to the assistant is sent like a change, but saves nothing.
-  if (/^\/(auth|upload)\/|^\/admin\/assistant$/.test(path)) return
+  // Notifications look after their own (lib/notifications.js).
+  if (/^\/(auth|upload)\/|^\/notifications|^\/admin\/assistant$/.test(path)) return
   const cache = queries.getQueryCache()
   const hidden = cache
     .findAll({ type: 'inactive', predicate: ({ queryKey }) => kind(queryKey[0]) === kind(path) })

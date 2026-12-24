@@ -5,6 +5,7 @@ const {
   CHECKOUT_TRANSACTION_OPTIONS,
 } = require("../lib/transactionOptions");
 const env = require("../config/env");
+const events = require("./notifications/events");
 const ApiError = require("../utils/ApiError");
 const { toMinorUnits, toMoneyString } = require("../utils/money");
 const { orderInclude, serialiseOrder } = require("./order.service");
@@ -326,7 +327,7 @@ async function recordCapturedButUnfulfillable({
   signature,
   payload,
 }) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const payment = await tx.payment.findUnique({ where: { id: paymentId } });
     if (!payment) throw ApiError.notFound("Payment attempt not found");
 
@@ -357,6 +358,8 @@ async function recordCapturedButUnfulfillable({
       order: serialiseOrder(order),
     };
   }, CHECKOUT_TRANSACTION_OPTIONS);
+  events.paidButNotConfirmed(result.order);
+  return result;
 }
 
 async function finalizeCapturedPayment({
@@ -365,8 +368,11 @@ async function finalizeCapturedPayment({
   signature,
   payload,
 }) {
+  // Razorpay reports a payment more than once. Only the call that confirmed the
+  // order tells people about it, and only after that is really saved.
+  let confirmedNow = false;
   try {
-    return await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const payment = await tx.payment.findUnique({
         where: { id: paymentId },
         include: {
@@ -439,6 +445,7 @@ async function finalizeCapturedPayment({
         include: completeOrderInclude,
       });
 
+      confirmedNow = true;
       return {
         confirmed: true,
         stockFailure: false,
@@ -446,6 +453,8 @@ async function finalizeCapturedPayment({
         order: serialiseOrder(order),
       };
     }, CHECKOUT_TRANSACTION_OPTIONS);
+    if (confirmedNow) events.orderPaid(result.order);
+    return result;
   } catch (error) {
     if (!(error instanceof StockUnavailableError)) throw error;
 
@@ -565,6 +574,7 @@ async function verifyRazorpayPayment(userId, data) {
         rawPayload: gatewayPayment,
       },
     });
+    events.paymentFailed(payment.orderId);
     throw ApiError.badRequest("Razorpay payment failed");
   }
 
