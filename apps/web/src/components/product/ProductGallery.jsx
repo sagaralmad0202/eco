@@ -6,19 +6,19 @@ import Viewer3D from "./Viewer3D";
 import { productImageSources } from "../../utils/productImageSources";
 import CrossfadeImage from "./CrossfadeImage";
 
-// Build fresh URLs for catalogue detail photos. The media server caches their old URLs as immutable.
-const fabricPhotos = import.meta.glob(
-  "../../../../backend/public/products/women-tops-shirts/*-detail-model*.jpg",
-  { eager: true, import: "default", query: "?url" },
-);
-const fabricPhotosByFilename = new Map(
-  Object.entries(fabricPhotos).map(([path, url]) => [path.split("/").pop(), url]),
+// Close-ups of the fabric: WebP copies of the photos of the same name in
+// apps/backend/public/products/women-tops-shirts. They get fresh URLs from the
+// build, because the media server's old URLs are cached as immutable.
+const fabricPhotos = import.meta.glob("../../assets/fabric/*.webp", { eager: true, import: "default", query: "?url" });
+const withoutExtension = (filename) => filename?.replace(/\.\w+$/, "");
+const fabricPhotosByName = new Map(
+  Object.entries(fabricPhotos).map(([path, url]) => [withoutExtension(path.split("/").pop()), url]),
 );
 
 function fabricPhotoUrl(url) {
   // Images may be served from the local media route (/media/...) or object storage (/images/...).
   const filename = url?.match(/\/(?:media|images)\/products\/women-tops-shirts\/([^/?#]+)(?=[?#]|$)/)?.[1];
-  return fabricPhotosByFilename.get(filename);
+  return fabricPhotosByName.get(withoutExtension(filename));
 }
 
 const fileOf = (url) => String(url ?? "").split(/[?#]/, 1)[0].split("/").pop();

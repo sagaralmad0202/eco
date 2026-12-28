@@ -16,7 +16,7 @@ export const store = configureStore({
     products: productsReducer,
     notifications: notificationsReducer,
   },
-  devTools: process.env.NODE_ENV !== "production",
+  devTools: import.meta.env.DEV,
 });
 
 // Synchronize token refreshes and logouts between Axios interceptor and Redux

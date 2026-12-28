@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Bone from "../skeletons/Bone";
 import FilterChip from "./FilterChip";
 import {
   DISCOUNT_STEPS,
@@ -350,7 +351,10 @@ function AppliedDropdown({ icon, label, count, isOpen, onToggle, onClose, onCanc
 }
 
 /** Desktop filters use the same staged dropdown pattern as the home catalogue. */
-export function ShopFilterBar({ facets, selection, onChange, categoryItems = [] }) {
+/** The size of the "Categories" button, until there are categories. */
+const CategoriesSkeleton = () => <Bone className="h-11 w-[162px] rounded-full" />;
+
+export function ShopFilterBar({ facets, selection, onChange, categoryItems = [], categoriesComing }) {
   const [open, setOpen] = useState(null);
   const [draft, setDraft] = useState(() => cloneSelection(selection));
   const close = () => setOpen(null);
@@ -436,6 +440,7 @@ export function ShopFilterBar({ facets, selection, onChange, categoryItems = [] 
 
   return (
     <div className="flex flex-wrap items-center gap-3">
+      {categoriesComing && <CategoriesSkeleton />}
       {panels.map((panel) => (
         <AppliedDropdown
           key={panel.id}
@@ -456,10 +461,10 @@ export function ShopFilterBar({ facets, selection, onChange, categoryItems = [] 
 }
 
 /** Mobile category filter follows the same draft, Cancel, Apply behavior. */
-export function ShopCategoryDropdown({ categoryItems = [], selection, onChange }) {
+export function ShopCategoryDropdown({ categoryItems = [], categoriesComing, selection, onChange }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(() => cloneSelection(selection));
-  if (!categoryItems.length) return null;
+  if (!categoryItems.length) return categoriesComing ? <CategoriesSkeleton /> : null;
   const openDropdown = () => {
     setDraft(cloneSelection(selection));
     setOpen(true);
@@ -492,11 +497,14 @@ export function ShopCategoryDropdown({ categoryItems = [], selection, onChange }
 }
 
 /** Mobile: product-filter changes remain a draft until Show products is pressed. */
-export function ShopFilterDrawer({ open, onClose, facets, selection, onChange, categoryItems = [] }) {
+export function ShopFilterDrawer({ open, ...props }) {
+  // Mounted only while open, so every opening starts from the filters in use.
+  return open ? <FilterDrawer {...props} /> : null;
+}
+
+function FilterDrawer({ onClose, facets, selection, onChange, categoryItems = [] }) {
   const [draft, setDraft] = useState(() => cloneSelection(selection));
   useEffect(() => {
-    if (!open) return undefined;
-    setDraft(cloneSelection(selection));
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (e) => e.key === "Escape" && onClose();
@@ -505,9 +513,8 @@ export function ShopFilterDrawer({ open, onClose, facets, selection, onChange, c
       document.body.style.overflow = previous;
       document.removeEventListener("keydown", onKey);
     };
-  }, [open, onClose, selection]);
+  }, [onClose]);
 
-  if (!open) return null;
   const total = facets?.total;
   const discounts = discountItems(facets, draft);
   const attributes = attributeFacets(facets, draft);

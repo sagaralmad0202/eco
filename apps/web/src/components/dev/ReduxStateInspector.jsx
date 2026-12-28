@@ -3,7 +3,6 @@ import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { fetchCart, clearCartOnServer } from "../../redux/slices/cartSlice";
 import { fetchWishlist } from "../../redux/slices/wishlistSlice";
 import { toggleTheme } from "../../redux/slices/uiSlice";
-import { logout, loginSuccess } from "../../redux/slices/authSlice";
 
 export default function ReduxStateInspector() {
   const [isOpen, setIsOpen] = useState(false);

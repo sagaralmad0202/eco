@@ -22,7 +22,6 @@ export default function LiveActivityTab({
 }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedType, setSelectedType] = useState("ALL");
-  const [autoScroll, setAutoScroll] = useState(true);
 
   const eventTypes = [
     { label: "All Events", value: "ALL" },

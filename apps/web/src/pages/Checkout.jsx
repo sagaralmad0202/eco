@@ -9,6 +9,7 @@ import TaxesShippingModal from "../components/cart/TaxesShippingModal";
 import { useCart } from "../hooks/useCart";
 import { useAppSelector } from "../redux/hooks";
 import { selectUser } from "../redux/slices/authSlice";
+import { updateCartItem } from "../redux/slices/cartSlice";
 import addressApi from "../services/addressApi";
 import orderApi from "../services/orderApi";
 import { loadRazorpayCheckout } from "../services/razorpayCheckout";
@@ -23,7 +24,10 @@ import {
 import { clearCheckoutSession } from "../services/checkoutSession";
 import { useAsyncAction } from "../hooks/useAsyncAction";
 import { useSlowFlag } from "../hooks/useSlowFlag";
+import Thumb from "../components/common/Thumb";
+import QuantitySelect from "../components/cart/QuantitySelect";
 import PriceTag from "../components/product/PriceTag";
+import { CheckoutContentSkeleton } from "../components/skeletons/CheckoutSkeleton";
 
 const PENDING_ORDER_KEY = "razorpay_pending_order";
 
@@ -114,6 +118,17 @@ function createCartFingerprint(items) {
     .join("|");
 }
 
+/** The saved addresses, or null when they can't be loaded: typing one still works. */
+async function loadAddresses() {
+  try {
+    const response = await addressApi.list();
+    return Array.isArray(response.data) ? response.data : [];
+  } catch (error) {
+    console.warn("Failed to load addresses:", error);
+    return null;
+  }
+}
+
 export default function Checkout() {
   const navigate = useNavigate();
   const user = useAppSelector(selectUser);
@@ -132,9 +147,12 @@ export default function Checkout() {
     offer,
     issues,
     refreshCart,
+    flushPendingUpdates,
+    isComing: isCartComing,
   } = useCart();
   const [addressId, setAddressId] = useState(null);
   const [savedAddresses, setSavedAddresses] = useState([]);
+  const [areAddressesComing, setAreAddressesComing] = useState(true);
   const [isAddAddressModalOpen, setIsAddAddressModalOpen] = useState(false);
   const [couponCode, setCouponCode] = useState("");
   const [paymentPhase, setPaymentPhase] = useState("idle");
@@ -206,18 +224,6 @@ export default function Checkout() {
     [user?.email],
   );
 
-  const fetchAddresses = useCallback(async () => {
-    try {
-      const response = await addressApi.list();
-      const list = Array.isArray(response.data) ? response.data : [];
-      setSavedAddresses(list);
-      return list;
-    } catch (error) {
-      console.warn("Failed to load addresses:", error);
-      return [];
-    }
-  }, []);
-
   const handleAddressCreated = (newAddress) => {
     if (!newAddress) return;
     setSavedAddresses((prev) => [
@@ -225,16 +231,18 @@ export default function Checkout() {
       ...prev.filter((a) => a.id !== newAddress.id),
     ]);
     applyAddress(newAddress);
-    fetchAddresses();
+    loadAddresses().then((list) => list && setSavedAddresses(list));
   };
 
   useEffect(() => {
     let active = true;
 
-    fetchAddresses()
+    loadAddresses()
       .then((list) => {
         if (!active) return;
-        const address = list[0];
+        setAreAddressesComing(false);
+        if (list) setSavedAddresses(list);
+        const address = list?.[0];
         if (!address) {
           const [firstName = "", ...lastName] = String(
             user?.fullName ?? "",
@@ -258,7 +266,7 @@ export default function Checkout() {
     return () => {
       active = false;
     };
-  }, [fetchAddresses, applyAddress, user?.email, user?.fullName, user?.phone]);
+  }, [applyAddress, user?.email, user?.fullName, user?.phone]);
 
   const updateShippingField = (field, value) => {
     if (field !== "email" && field !== "addressType") setAddressId(null);
@@ -433,6 +441,14 @@ export default function Checkout() {
       } else {
         step = "order";
         setPaymentPhase("creating_order");
+        // The order is made from the bag on the server, so a quantity changed
+        // just now has to be there first. If it was refused, the line shows its
+        // old quantity again and a message says why.
+        const updates = await flushPendingUpdates();
+        if (updates.some(updateCartItem.rejected.match)) {
+          setPaymentPhase("idle");
+          return;
+        }
         const resolvedAddressId = await ensureAddress();
         // Same cart + address + coupon = same Idempotency-Key, so a re-click
         // after a timeout returns the first order instead of a second one.
@@ -681,7 +697,11 @@ export default function Checkout() {
           </nav>
         </div>
 
-        {/* Two-column layout */}
+        {/* Two-column layout. The bag and the addresses are asked for at the same
+            time; a form shown before they are here would be pushed down later. */}
+        {isCartComing || areAddressesComing ? (
+          <CheckoutContentSkeleton />
+        ) : (
         <div className="flex flex-col lg:flex-row">
           {/* Left: Form */}
           <div className="flex-1">
@@ -1824,15 +1844,13 @@ export default function Checkout() {
                   >
                     {/* Product Image */}
                     <div className="relative h-36 w-24 shrink-0 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800 @md/summary:w-32">
-                      <img
-                        src={item.image}
-                        alt={item.name}
-                        className="h-full w-full object-cover object-top"
-                      />
+                      <Thumb src={item.image} alt={item.name} />
                       <Link
                         to={`/products/${item.slug}`}
                         className="absolute inset-0"
-                      ></Link>
+                        aria-hidden="true"
+                        tabIndex={-1}
+                      />
                     </div>
 
                     {/* Product Details & Actions */}
@@ -1891,21 +1909,7 @@ export default function Checkout() {
 
                             {/* Mobile: Quantity dropdown + Price badge */}
                             <div className="mt-3 flex w-full items-center justify-between @md/summary:hidden">
-                              <select
-                                name="qty"
-                                id="qty"
-                                value={item.quantity}
-                                onChange={(e) => {
-                                  setQuantity(item.id, parseInt(e.target.value, 10));
-                                }}
-                                className="form-select rounded-md bg-white px-2 py-1 text-xs outline-1 outline-offset-1 outline-line-control focus:outline-2 focus:-outline-offset-2 focus:outline-indigo-600 dark:bg-neutral-800"
-                              >
-                                {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
-                                  <option key={n} value={n}>
-                                    {n}
-                                  </option>
-                                ))}
-                              </select>
+                              <QuantitySelect item={item} onChange={setQuantity} />
                               <PriceTag size="xs" align="end" price={item.price} originalPrice={item.compareAtPrice} />
                             </div>
                           </div>
@@ -1930,6 +1934,7 @@ export default function Checkout() {
                                 type="button"
                                 disabled={item.quantity <= 1}
                                 onClick={() => updateQuantity(item.id, -1)}
+                                aria-label={`Decrease the quantity of ${item.name}`}
                               >
                                 <svg
                                   xmlns="http://www.w3.org/2000/svg"
@@ -1952,6 +1957,7 @@ export default function Checkout() {
                                 className="flex size-8 items-center justify-center rounded-full border border-neutral-400 bg-white hover:border-neutral-700 focus:outline-none disabled:cursor-default disabled:opacity-50 disabled:hover:border-neutral-400 dark:border-neutral-500 dark:bg-neutral-900 dark:hover:border-neutral-400 dark:disabled:hover:border-neutral-500"
                                 type="button"
                                 onClick={() => updateQuantity(item.id, 1)}
+                                aria-label={`Increase the quantity of ${item.name}`}
                               >
                                 <svg
                                   xmlns="http://www.w3.org/2000/svg"
@@ -2295,6 +2301,7 @@ export default function Checkout() {
             </div>
           </div>
         </div>
+        )}
       </main>
 
       <AddAddressModal

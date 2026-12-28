@@ -10,6 +10,11 @@ import { wishlistRowToCardProduct } from "../../utils/productAdapter";
 // rather than as an error message, so the UI can open the sign-in prompt
 // instead of showing a red banner to someone who has done nothing wrong.
 
+// `items` and `productIds` always hold what the server last said. A change the
+// server has not answered yet is only noted in `pending`, and the selectors show
+// it at once: a refused change disappears with its note, whatever else has been
+// changed in the meantime.
+
 // Only the product ids are held in a Set-like array for the fast "is this
 // hearted" lookup every card does on render. The full rows are kept alongside
 // for the saved-items grid.
@@ -80,9 +85,8 @@ const initialState = {
   items: [],
   productIds: [],
   status: "idle",
-  // Which product is mid-flight, so one card can show a spinner without every
-  // heart on the page freezing.
-  pendingProductId: null,
+  // productId → "add" | "remove", while the server has not answered.
+  pending: {},
   // True when the last attempt failed only because nobody is signed in.
   requiresAuth: false,
   error: null,
@@ -110,62 +114,55 @@ export const wishlistSlice = createSlice({
         applyItems(state, action.payload);
       })
       .addCase(fetchWishlist.rejected, (state, action) => {
-        // A signed-out visitor genuinely has an empty wishlist, so treat the
-        // 401 as a successful load of nothing rather than leaving the grid in
-        // a permanent loading state.
-        state.status = "succeeded";
-        state.items = [];
-        state.productIds = [];
         state.requiresAuth = Boolean(action.payload?.requiresAuth);
-        state.error = action.payload?.requiresAuth
-          ? null
-          : action.payload?.message ?? "Could not load your wishlist.";
+        if (state.requiresAuth) {
+          // A signed-out visitor genuinely has an empty wishlist: a successful
+          // load of nothing.
+          state.status = "succeeded";
+          state.items = [];
+          state.productIds = [];
+          state.error = null;
+          return;
+        }
+        // "Could not load" must never look like "nothing saved".
+        state.status = "failed";
+        state.error = action.payload?.message ?? "Could not load your wishlist.";
       });
 
-    builder
-      .addCase(toggleWishlistItem.pending, (state, action) => {
-        state.pendingProductId = action.meta.arg;
-        state.error = null;
-      })
-      .addCase(toggleWishlistItem.fulfilled, (state, action) => {
-        state.pendingProductId = null;
-        state.status = "succeeded";
-        applyItems(state, action.payload.items);
-      })
-      .addCase(toggleWishlistItem.rejected, (state, action) => {
-        state.pendingProductId = null;
-        state.requiresAuth = Boolean(action.payload?.requiresAuth);
-        state.error = action.payload?.requiresAuth
-          ? null
-          : action.payload?.message ?? "Could not update your wishlist.";
-      });
-
-    builder
-      .addCase(removeWishlistItem.pending, (state, action) => {
-        state.pendingProductId = action.meta.arg;
-        state.error = null;
-      })
-      .addCase(removeWishlistItem.fulfilled, (state, action) => {
-        state.pendingProductId = null;
-        applyItems(state, action.payload.items);
-      })
-      .addCase(removeWishlistItem.rejected, (state, action) => {
-        state.pendingProductId = null;
-        state.requiresAuth = Boolean(action.payload?.requiresAuth);
-        state.error = action.payload?.requiresAuth
-          ? null
-          : action.payload?.message ?? "Could not update your wishlist.";
-      });
+    for (const thunk of [toggleWishlistItem, removeWishlistItem]) {
+      builder
+        .addCase(thunk.pending, (state, { meta }) => {
+          const saved = state.productIds.includes(meta.arg);
+          state.pending[meta.arg] = saved || thunk === removeWishlistItem ? "remove" : "add";
+          state.error = null;
+        })
+        .addCase(thunk.fulfilled, (state, { meta, payload }) => {
+          delete state.pending[meta.arg];
+          state.status = "succeeded";
+          applyItems(state, payload.items);
+        })
+        .addCase(thunk.rejected, (state, { meta, payload }) => {
+          delete state.pending[meta.arg];
+          state.requiresAuth = Boolean(payload?.requiresAuth);
+          state.error = payload?.requiresAuth
+            ? null
+            : payload?.message ?? "Could not update your wishlist.";
+        });
+    }
   },
 });
 
 export const { dismissWishlistError, resetWishlistState } =
   wishlistSlice.actions;
 
-export const selectWishlistItems = (state) => state.wishlist.items;
+/** Saved products as the shopper should see them: one just taken out is gone. */
+export const selectWishlistItems = createSelector(
+  [(state) => state.wishlist.items, (state) => state.wishlist.pending],
+  (items, pending) => items.filter((item) => pending[item.productId] !== "remove"),
+);
 export const selectWishlistProductIds = (state) => state.wishlist.productIds;
 export const selectWishlistStatus = (state) => state.wishlist.status;
-export const selectWishlistPendingId = (state) => state.wishlist.pendingProductId;
+export const selectIsWishlistPending = (productId) => (state) => Boolean(state.wishlist.pending[productId]);
 export const selectWishlistRequiresAuth = (state) => state.wishlist.requiresAuth;
 export const selectWishlistError = (state) => state.wishlist.error;
 
@@ -174,7 +171,10 @@ export const selectWishlistCount = createSelector(
   (items) => items.length
 );
 
-export const selectIsInWishlist = (productId) => (state) =>
-  Boolean(productId) && state.wishlist.productIds.includes(productId);
+export const selectIsInWishlist = (productId) => (state) => {
+  if (!productId) return false;
+  const change = state.wishlist.pending[productId];
+  return change ? change === "add" : state.wishlist.productIds.includes(productId);
+};
 
 export default wishlistSlice.reducer;

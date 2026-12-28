@@ -55,6 +55,11 @@ const ProductCard = ({ data, gridMode = false, onQuickView, imagePriority = fals
       e.stopPropagation();
     }
     if (isAdding) return;
+    // A saved product comes without its sizes: they are chosen in the quick view.
+    if (!data.variants?.length && onQuickView) {
+      onQuickView(data);
+      return;
+    }
     setIsAdding(true);
     try {
       // Quick add prefers size M and otherwise takes the cheapest variant in
@@ -252,7 +257,8 @@ const ProductCard = ({ data, gridMode = false, onQuickView, imagePriority = fals
       </div>
       <div className="flex flex-col flex-1 mt-[16px] text-start">
         {colorOptions.length > 0 ? (
-          <div className="flex items-center gap-[6px] mb-[10px]">
+          // Each dot is 15px, the place to touch it 24px.
+          <div className="-mx-[4.5px] -mt-[4.5px] mb-[5.5px] flex items-center">
             {colorOptions.slice(0, 5).map((opt) => {
               const isActive = opt.name === activeColor;
               return (
@@ -266,12 +272,16 @@ const ProductCard = ({ data, gridMode = false, onQuickView, imagePriority = fals
                     e.stopPropagation();
                     setSelectedColor(opt.name);
                   }}
-                  className={`w-[15px] h-[15px] rounded-full cursor-pointer transition-all ${isActive
-                    ? "ring-1 ring-neutral-900 ring-offset-1 dark:ring-neutral-200 dark:ring-offset-neutral-900"
-                    : "border border-black/15 dark:border-white/15 hover:scale-110"
-                    }`}
-                  style={swatchStyle(swatchColor(opt))}
-                />
+                  className="group/dot grid size-6 cursor-pointer place-items-center rounded-full"
+                >
+                  <span
+                    className={`size-[15px] rounded-full transition-all ${isActive
+                      ? "ring-1 ring-neutral-900 ring-offset-1 dark:ring-neutral-200 dark:ring-offset-neutral-900"
+                      : "border border-black/15 dark:border-white/15 group-hover/dot:scale-110"
+                      }`}
+                    style={swatchStyle(swatchColor(opt))}
+                  />
+                </button>
               );
             })}
           </div>

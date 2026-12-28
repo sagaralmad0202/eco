@@ -53,7 +53,15 @@ export default function OverviewTab({ overview, isLiveConnected, onRefresh, isLo
               </span>
             </div>
             <p className="text-xs text-neutral-400 mt-1 font-mono">
-              Host: <span className="text-neutral-200">{connection?.redisHost || "127.0.0.1:6379"}</span> • Engine: <span className="text-neutral-200">Redis v{server?.version || "7.x"}</span> • Uptime: <span className="text-neutral-200">{Math.floor((server?.uptimeSeconds || 0) / 3600)}h {Math.floor(((server?.uptimeSeconds || 0) % 3600) / 60)}m</span>
+              {isReady ? (
+                <>
+                  Host: <span className="text-neutral-200">{connection.redisHost}</span> • Engine: <span className="text-neutral-200">Redis v{server?.version}</span> • Uptime: <span className="text-neutral-200">{Math.floor((server?.uptimeSeconds || 0) / 3600)}h {Math.floor(((server?.uptimeSeconds || 0) % 3600) / 60)}m</span>
+                </>
+              ) : cache?.store === "off" ? (
+                "Caching is switched off."
+              ) : (
+                "Until Redis answers, results are kept in this server's memory for up to a minute."
+              )}
             </p>
           </div>
         </div>

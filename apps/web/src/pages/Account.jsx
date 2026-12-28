@@ -1,27 +1,33 @@
 import { useEffect, useState, useRef, useCallback, useId } from "react";
 import { deliveryMessage } from "../utils/delivery";
 import toast from "react-hot-toast";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import Header from "../components/layout/Header";
 import Footer from "../components/layout/Footer";
 import defaultAvatar from "../assets/avatar1.webp";
-import useWishlistToggle from "../hooks/useWishlistToggle";
+import { useApiRequest } from "../hooks/useApiRequest";
+import { useAsyncAction } from "../hooks/useAsyncAction";
 import { useCart } from "../hooks/useCart";
-import PriceTag, { HotDealBadge } from "../components/product/PriceTag";
+import Thumb from "../components/common/Thumb";
+import PriceTag from "../components/product/PriceTag";
+import ProductCard from "../components/product/ProductCard";
+import QuickViewPanel from "../components/product/QuickViewPanel";
 import { useAppSelector, useAppDispatch } from "../redux/hooks";
 import {
   selectWishlistItems,
   selectWishlistStatus,
-  selectWishlistPendingId,
   fetchWishlist,
 } from "../redux/slices/wishlistSlice";
 import WishlistSkeleton from "../components/skeletons/WishlistSkeleton";
-import ProductCardSkeleton from "../components/skeletons/ProductCardSkeleton";
+import { OrdersSkeleton } from "../components/skeletons/AccountSkeletons";
 import { updateProfile as updateAuthProfile } from "../redux/slices/authSlice";
 import orderApi from "../services/orderApi";
 import productsApi from "../services/productsApi";
 import accountApi from "../services/accountApi";
 import addressApi from "../services/addressApi";
+import authApi from "../services/authApi";
+import { fieldErrorMap } from "../services/http/errors";
+import { notifyError } from "../services/http/notify";
 import AddAddressModal from "../components/account/AddAddressModal";
 import RailNotice from "../components/common/RailNotice";
 import NotificationCenter from "../components/notifications/NotificationCenter";
@@ -320,20 +326,71 @@ function TextInput({ label, icon, hint, error, fieldClassName = "", style, readO
   );
 }
 
-function PlaceholderPanel({ title, description }) {
-  return (
-    <div className="rounded-2xl border border-neutral-200 p-8 text-left dark:border-neutral-700">
-      <h2 className="text-2xl font-semibold text-neutral-950 dark:text-neutral-50">
-        {title}
-      </h2>
-      <p className="mt-3 max-w-2xl text-sm leading-6 text-neutral-500 dark:text-neutral-400">
-        {description}
-      </p>
-    </div>
+
+const EMPTY_PASSWORDS = { current: "", next: "", confirm: "" };
+
+/** The backend's own rules (validators/auth.validators.js), checked before asking it. */
+function passwordProblems({ current, next, confirm }) {
+  const strong = next.length >= 8 && /[a-zA-Z]/.test(next) && /[0-9]/.test(next);
+  return Object.fromEntries(
+    Object.entries({
+      current: current ? null : "Enter your current password.",
+      next: !strong
+        ? "Use at least 8 characters with a letter and a number."
+        : next === current
+          ? "Choose a password different from your current one."
+          : null,
+      confirm: confirm === next ? null : "Those passwords do not match.",
+    }).filter(([, problem]) => problem),
   );
 }
 
 function ChangePasswordPanel() {
+  const formRef = useRef(null);
+  const [form, setForm] = useState(EMPTY_PASSWORDS);
+  const [errors, setErrors] = useState({});
+  const { run: changePassword, pending } = useAsyncAction(authApi.changePassword);
+
+  const show = (problems) => {
+    setErrors(problems);
+    const first = Object.keys(EMPTY_PASSWORDS).find((name) => problems[name]);
+    if (first) formRef.current?.elements[first]?.focus();
+    return Boolean(first);
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (show(passwordProblems(form))) return;
+    const { ok, error } = await changePassword({ currentPassword: form.current, newPassword: form.next });
+    if (ok) {
+      setForm(EMPTY_PASSWORDS);
+      toast.success("Password changed. Your other devices are signed out.");
+      return;
+    }
+    const fields = fieldErrorMap(error);
+    if (error.status === 401) show({ current: "Your current password is incorrect." });
+    else if (fields.currentPassword || fields.newPassword) show({ current: fields.currentPassword, next: fields.newPassword });
+    else notifyError(error);
+  };
+
+  const field = (name, label, autoComplete, hint) => (
+    <TextInput
+      label={label}
+      type="password"
+      name={name}
+      autoComplete={autoComplete}
+      hint={hint}
+      value={form[name]}
+      error={errors[name]}
+      disabled={pending}
+      onChange={(event) => {
+        const { value } = event.target;
+        setForm((now) => ({ ...now, [name]: value }));
+        setErrors((now) => ({ ...now, [name]: undefined }));
+      }}
+    />
+  );
+
   return (
     <div className="flex flex-col gap-y-10 text-left sm:gap-y-12">
       <div>
@@ -345,75 +402,61 @@ function ChangePasswordPanel() {
         </p>
       </div>
 
-      <div className="w-full max-w-xl space-y-8">
-        <TextInput
-          label="Current password"
-          type="password"
-          name="current-password"
-          autoComplete="current-password"
-        />
-        <TextInput
-          label="New password"
-          type="password"
-          name="new-password"
-          autoComplete="new-password"
-        />
-        <TextInput
-          label="Confirm password"
-          type="password"
-          name="confirm-password"
-          autoComplete="new-password"
-        />
+      <form ref={formRef} onSubmit={handleSubmit} noValidate className="w-full max-w-xl space-y-8">
+        {field("current", "Current password", "current-password")}
+        {field("next", "New password", "new-password", "At least 8 characters with a letter and a number.")}
+        {field("confirm", "Confirm password", "new-password")}
 
         <button
-          type="button"
-          className="relative isolate inline-flex h-[46px] items-center justify-center gap-x-2 rounded-full border border-transparent bg-neutral-900 px-[23px] text-sm/6 font-medium text-white transition hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 cursor-pointer"
+          type="submit"
+          disabled={pending}
+          aria-busy={pending || undefined}
+          className="relative isolate inline-flex h-[46px] items-center justify-center gap-x-2 rounded-full border border-transparent bg-neutral-900 px-[23px] text-sm/6 font-medium text-white transition hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 cursor-pointer disabled:cursor-wait disabled:opacity-70"
         >
           <span
             className="absolute left-1/2 top-1/2 size-[max(100%,2.75rem)] -translate-x-1/2 -translate-y-1/2"
             aria-hidden="true"
           />
-          Update password
+          {pending ? "Updating…" : "Update password"}
         </button>
-      </div>
+        <p className="text-sm text-neutral-500 dark:text-neutral-400">
+          Don’t know it, or joined with Google?{" "}
+          <Link to="/forgot-password" className="font-medium text-fg underline underline-offset-4">
+            Email me a link
+          </Link>
+        </p>
+      </form>
     </div>
   );
 }
 
+const loadAddresses = async () => (await addressApi.list()).data ?? [];
+
 function BillingPanel() {
-  const [addresses, setAddresses] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { data: addresses, loading, error, retry, mutate } = useApiRequest("addresses", loadAddresses);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [deletingId, setDeletingId] = useState(null);
 
-  const fetchAddresses = useCallback(async () => {
+  // The server knows best (it may have picked another default address). When it
+  // can't be reached, what is on screen stays.
+  const refresh = () => loadAddresses().then(mutate, () => {});
+
+  // Gone at once; back in its place if the server refuses.
+  const handleDelete = async (address) => {
+    const place = addresses.indexOf(address);
+    mutate((list) => list.filter(({ id }) => id !== address.id));
     try {
-      setLoading(true);
-      const res = await addressApi.list();
-      setAddresses(Array.isArray(res.data) ? res.data : []);
-    } catch (err) {
-      console.warn("Failed to load addresses in account:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchAddresses();
-  }, [fetchAddresses]);
-
-  const handleDelete = async (id) => {
-    if (deletingId) return;
-    setDeletingId(id);
-    try {
-      await addressApi.remove(id);
+      await addressApi.remove(address.id);
       toast.success("Address deleted successfully");
-      fetchAddresses();
+      refresh();
     } catch (err) {
+      mutate((list) => list.toSpliced(place, 0, address));
       toast.error(err.message || "Failed to delete address");
-    } finally {
-      setDeletingId(null);
     }
+  };
+
+  const handleAdded = (address) => {
+    mutate((list) => [address, ...(list ?? []).filter(({ id }) => id !== address.id)]);
+    refresh();
   };
 
   return (
@@ -443,10 +486,13 @@ function BillingPanel() {
         {/* Address Cards */}
         <div className="mt-8">
           {loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="h-36 rounded-2xl bg-neutral-100 dark:bg-neutral-800 animate-pulse" />
-              <div className="h-36 rounded-2xl bg-neutral-100 dark:bg-neutral-800 animate-pulse" />
+            <div role="status" className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <span className="sr-only">Loading your addresses</span>
+              <div className="h-[193px] rounded-2xl bg-neutral-100 dark:bg-neutral-800 animate-pulse" />
+              <div className="hidden h-[193px] rounded-2xl bg-neutral-100 sm:block dark:bg-neutral-800 animate-pulse" />
             </div>
+          ) : error ? (
+            <RailNotice status="failed" error={error.userMessage} onRetry={retry} />
           ) : addresses.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-700 p-8 text-center">
               <p className="text-neutral-500 dark:text-neutral-400 text-sm">
@@ -493,11 +539,11 @@ function BillingPanel() {
                   <div className="mt-5 pt-3 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-end">
                     <button
                       type="button"
-                      onClick={() => handleDelete(addr.id)}
-                      disabled={deletingId === addr.id}
-                      className="text-xs font-medium text-red-600 dark:text-red-400 hover:underline cursor-pointer disabled:opacity-50"
+                      onClick={() => handleDelete(addr)}
+                      aria-label={`Delete the address of ${addr.fullName}, ${addr.line1}`}
+                      className="text-xs font-medium text-red-600 dark:text-red-400 hover:underline cursor-pointer"
                     >
-                      {deletingId === addr.id ? "Deleting…" : "Delete"}
+                      Delete
                     </button>
                   </div>
                 </div>
@@ -510,7 +556,7 @@ function BillingPanel() {
       <AddAddressModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        onSuccess={() => fetchAddresses()}
+        onSuccess={handleAdded}
       />
     </div>
   );
@@ -556,343 +602,23 @@ function GenderDropdown({ value, onChange, error }) {
   );
 }
 
-function StarIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-      className="h-5 w-5 pb-px text-amber-400"
-    >
-      <path
-        fillRule="evenodd"
-        d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.006 5.404.433c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.965 2.033-1.96 1.425L12 18.354l-4.626 2.825c-.996.608-2.232-.29-1.961-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.433 2.082-5.005Z"
-        clipRule="evenodd"
-      />
-    </svg>
-  );
-}
-
-function ArrowRightIcon() {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-      data-slot="icon"
-      className="h-4 w-4"
-    >
-      <path
-        fillRule="evenodd"
-        d="M12.97 3.97a.75.75 0 0 1 1.06 0l7.5 7.5a.75.75 0 0 1 0 1.06l-7.5 7.5a.75.75 0 1 1-1.06-1.06l6.22-6.22H3a.75.75 0 0 1 0-1.5h16.19l-6.22-6.22a.75.75 0 0 1 0-1.06Z"
-        clipRule="evenodd"
-      />
-    </svg>
-  );
-}
-
-function WishlistProductCard({ product }) {
-  const [cartQty, setCartQty] = useState(0);
-  const { isLiked, isPending, toggle } = useWishlistToggle(product);
-
-  const handleToggle = (e) => {
-    if (e) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-    void toggle();
-  };
-
-  const notifyAddToCart = () => {
-    const newQty = cartQty + 1;
-    setCartQty(newQty);
-    const numericPrice = parseFloat(product.price) || 0;
-    const totalPrice = (numericPrice * newQty).toFixed(2);
-    toast.custom(
-      (t) => (
-        <div
-          className={`${
-            t.visible
-              ? "animate-[slideInRight_0.3s_ease-out_forwards]"
-              : "animate-[slideOutRight_0.3s_ease-in_forwards]"
-          } pointer-events-auto w-full max-w-md rounded-2xl bg-white p-4 text-left text-neutral-900 shadow-lg ring-1 ring-black/5 dark:bg-neutral-800 dark:text-neutral-200 dark:ring-white/10`}
-          style={{ fontFamily: '"Poppins", "Poppins Fallback", sans-serif' }}
-        >
-          <p className="mt-1 block text-base leading-none font-semibold">
-            Added to cart!
-          </p>
-          <div className="mt-6 flex">
-            <div className="relative h-24 w-20 shrink-0 overflow-hidden rounded-xl bg-neutral-100">
-              <img
-                src={product.image}
-                alt={product.name}
-                className="h-full w-full object-contain object-center"
-              />
-            </div>
-            <div className="ml-4 flex flex-1 flex-col">
-              <div className="flex justify-between">
-                <div className="text-left">
-                  <h3 className="text-base font-medium">{product.name}</h3>
-                  <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-                    {product.variant || product.desc}
-                  </p>
-                </div>
-                <PriceTag size="xs" align="end" className="mt-0.5 shrink-0" price={totalPrice} />
-              </div>
-              <div className="flex flex-1 items-end justify-between text-sm">
-                <p className="text-gray-500 dark:text-neutral-400">
-                  Qty {newQty}
-                </p>
-                <a
-                  href="/cart"
-                  className="font-medium"
-                  style={{ color: "#0284c7" }}
-                >
-                  View cart
-                </a>
-              </div>
-            </div>
-          </div>
-        </div>
-      ),
-      { duration: 5000, position: "top-right", id: String(product.id) },
-    );
-  };
-
-  return (
-    <div className="product-card relative flex flex-col bg-transparent w-full">
-      {/* Outer link — no z-index, same as ProductCard */}
-      <a
-        className="absolute inset-0"
-        href={`/products/${product.handle}`}
-        aria-label={product.name}
-      />
-
-      {/* Image container — z-index:1 via inline style, same technique as ProductCard */}
-      <div
-        className="group relative mx-auto w-full shrink-0 overflow-hidden rounded-3xl bg-neutral-50 dark:bg-neutral-800"
-        style={{ zIndex: 1 }}
-      >
-        <a
-          href={`/products/${product.handle}`}
-          className="block aspect-[11/12] w-full"
-        >
-          <img
-            src={product.image}
-            alt={product.name}
-            className="object-cover object-top w-full h-full"
-          />
-        </a>
-
-        {/* "New in" badge — top left */}
-        {product.hotDeal ? (
-          <HotDealBadge className="nc-shadow-lg absolute top-[12px] start-[12px]" />
-        ) : product.badge !== false && product.badge !== null && (
-          <div className="nc-shadow-lg rounded-full flex items-center justify-center absolute top-[12px] start-[12px] px-[10px] py-[6px] text-[12px] bg-white dark:bg-neutral-900 text-neutral-700 dark:text-white">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 24 24"
-              strokeWidth="1.5"
-              stroke="currentColor"
-              aria-hidden="true"
-              className="w-[14px] h-[14px]"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09l2.846.813-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456zM16.894 20.567L16.5 21.75l-.394-1.183a2.25 2.25 0 00-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 001.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 001.423 1.423l1.183.394-1.183.394a2.25 2.25 0 00-1.423 1.423z"
-              />
-            </svg>
-            <span className="ms-[4px] leading-none">{product.badge}</span>
-          </div>
-        )}
-
-        {/* Heart toggle — top right, z-10 within z:1 container */}
-        <button
-          type="button"
-          onClick={handleToggle}
-          disabled={isPending}
-          aria-label={isLiked ? "Remove from wishlist" : "Add to wishlist"}
-          aria-pressed={isLiked}
-          className="flex w-[36px] h-[36px] items-center justify-center rounded-full bg-white text-neutral-700 nc-shadow-lg dark:bg-neutral-900 dark:text-neutral-200 absolute top-[12px] end-[12px] z-10 cursor-pointer hover:scale-110 active:scale-95 transition-transform"
-        >
-          <svg
-            className={`w-[20px] h-[20px] ${isLiked ? "text-red-500" : ""}`}
-            viewBox="0 0 24 24"
-            fill={isLiked ? "currentColor" : "none"}
-            stroke="currentColor"
-            strokeWidth="1.5"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z"
-            />
-          </svg>
-        </button>
-
-        {/* Hover action buttons — slide up on group-hover, same as ProductCard */}
-        <div className="invisible absolute inset-x-1 bottom-0 flex justify-center gap-1.5 opacity-0 transition-all group-hover:visible group-hover:bottom-4 group-hover:opacity-100">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.preventDefault();
-              notifyAddToCart();
-            }}
-            className="flex cursor-pointer items-center justify-center gap-2 rounded-full bg-neutral-900 px-4 py-2 text-xs/normal text-white shadow-lg hover:bg-neutral-800 transition-colors"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 24 24"
-              strokeWidth="1.5"
-              stroke="currentColor"
-              aria-hidden="true"
-              data-slot="icon"
-              className="-ml-1 size-3.5"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M15.75 10.5V6a3.75 3.75 0 1 0-7.5 0v4.5m11.356-1.993l1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 0 1-1.12-1.243l1.264-12A1.125 1.125 0 0 1 5.513 7.5h12.974c.576 0 1.059.435 1.119 1.007ZM8.625 10.5a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm7.5 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"
-              />
-            </svg>
-            <span>Add to bag</span>
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.preventDefault();
-            }}
-            className="flex cursor-pointer items-center justify-center gap-2 rounded-full bg-white px-4 py-2 text-xs/normal text-neutral-950 shadow-lg hover:bg-neutral-50 transition-colors"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 24 24"
-              strokeWidth="1.5"
-              stroke="currentColor"
-              aria-hidden="true"
-              data-slot="icon"
-              className="-ml-1 size-3.5"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15"
-              />
-            </svg>
-            <span>Quick view</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Product info */}
-      <div className="space-y-[16px] px-[10px] pt-[20px] pb-[10px]">
-        <div className="flex gap-[8px]">
-          {product.colors.map((color, idx) => (
-            <div
-              key={idx}
-              className="relative w-[16px] h-[16px] cursor-pointer overflow-hidden rounded-full"
-            >
-              <div
-                className="absolute inset-0 z-0 rounded-full bg-cover ring-1 ring-neutral-900/20 dark:ring-white/20"
-                style={{ backgroundColor: color }}
-              />
-            </div>
-          ))}
-        </div>
-
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "flex-start",
-            textAlign: "left",
-          }}
-        >
-          <h2
-            className="nc-ProductCard__title font-semibold transition-colors"
-            style={{
-              color: "var(--text-main)",
-              fontSize: "16px",
-              lineHeight: "24px",
-              fontFamily: "Poppins, sans-serif",
-              margin: 0,
-              padding: 0,
-            }}
-          >
-            {product.name}
-          </h2>
-          <p
-            style={{
-              color: "var(--text-secondary)",
-              fontSize: "14px",
-              lineHeight: "20px",
-              fontFamily: "Poppins, sans-serif",
-              margin: "4px 0 0 0",
-              padding: 0,
-            }}
-          >
-            {product.variant || product.desc}
-          </p>
-        </div>
-
-        <div
-          className="flex flex-wrap items-end justify-between gap-x-2 gap-y-1"
-          style={{ marginTop: "16px" }}
-        >
-          <PriceTag price={product.price} originalPrice={product.compareAtPrice} />
-          {Number(product.reviews) > 0 ? (
-            <div
-              className="flex items-center text-neutral-500 dark:text-neutral-400 text-[14px] leading-none whitespace-nowrap"
-              style={{ fontFamily: "Poppins, sans-serif" }}
-            >
-              <svg
-                className="w-[16px] h-[16px] text-yellow-400"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" />
-              </svg>
-              <span className="ms-[4px]">
-                {product.rating} ({product.reviews} {product.reviews === 1 ? "review" : "reviews"})
-              </span>
-            </div>
-          ) : null}
-        </div>
-      </div>
-    </div>
-  );
-}
+const loadOrders = (page) => orderApi.history({ page, limit: 10 });
 
 function OrdersHistoryPanel() {
   const navigate = useNavigate();
   const { addToCart } = useCart();
-  const [orders, setOrders] = useState([]);
-  const [historyStatus, setHistoryStatus] = useState("loading");
-  const [historyError, setHistoryError] = useState(null);
+  const { data, loading, error, retry, mutate } = useApiRequest("orders", () => loadOrders(1));
+  const orders = data?.items;
+  const { run: loadOlder, pending: loadingOlder } = useAsyncAction(loadOrders);
+  const showOlder = async () => {
+    const { ok, data: older, error: problem } = await loadOlder(data.pagination.page + 1);
+    if (problem) notifyError(problem);
+    if (!ok) return;
+    // An order placed meanwhile moves the pages by one: never show one twice.
+    const known = new Set(orders.map(({ id }) => id));
+    mutate({ ...older, items: [...orders, ...older.items.filter(({ id }) => !known.has(id))] });
+  };
   const [buyingOrderId, setBuyingOrderId] = useState(null);
-
-  const fetchOrders = useCallback(() => {
-    setHistoryStatus("loading");
-    orderApi
-      .history()
-      .then((response) => {
-        setOrders(Array.isArray(response.items) ? response.items : []);
-        setHistoryStatus("succeeded");
-      })
-      .catch((error) => {
-        setHistoryError(error.message ?? "Could not load order history.");
-        setHistoryStatus("failed");
-      });
-  }, []);
-
-  useEffect(() => {
-    fetchOrders();
-  }, [fetchOrders]);
 
   const handleBuyAgain = async (order) => {
     if (buyingOrderId) return;
@@ -952,27 +678,22 @@ function OrdersHistoryPanel() {
       </div>
 
       <div className="space-y-10 sm:space-y-12">
-        {historyStatus === "loading" ? (
-          <p className="text-neutral-500 dark:text-neutral-400">
-            Loading order history…
-          </p>
+        {loading ? <OrdersSkeleton /> : null}
+
+        {error ? (
+          <RailNotice status="failed" error={error.userMessage} onRetry={retry} />
         ) : null}
 
-        {historyStatus === "failed" ? (
-          <RailNotice
-            status="failed"
-            error="We’re having trouble loading this content."
-            onRetry={fetchOrders}
+        {orders?.length === 0 ? (
+          <EmptyState
+            icon="M15.75 10.5V6a3.75 3.75 0 1 0-7.5 0v4.5m11.356-1.993 1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 0 1-1.12-1.243l1.264-12A1.125 1.125 0 0 1 5.513 7.5h12.974c.576 0 1.059.435 1.119 1.007Z"
+            title="No orders yet"
+            body="When you buy something, you can follow it here."
+            action="Go to the shop"
           />
         ) : null}
 
-        {historyStatus === "succeeded" && orders.length === 0 ? (
-          <p className="text-neutral-500 dark:text-neutral-400">
-            You have not placed any orders yet.
-          </p>
-        ) : null}
-
-        {orders.map((order) => (
+        {orders?.map((order) => (
           <div
             key={order.id}
             className="z-0 overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900"
@@ -1021,11 +742,7 @@ function OrdersHistoryPanel() {
                 >
                   {/* Product thumbnail */}
                   <div className="relative h-24 w-16 sm:w-20 shrink-0 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800">
-                    <img
-                      src={item.imageUrl}
-                      alt={item.productName}
-                      className="h-full w-full object-cover object-top"
-                    />
+                    <Thumb src={item.imageUrl} alt={item.productName} />
                   </div>
 
                   {/* Product details */}
@@ -1065,25 +782,55 @@ function OrdersHistoryPanel() {
             </div>
           </div>
         ))}
+
+        {data?.pagination?.hasNext && (
+          <div className="text-center">
+            <button
+              type="button"
+              onClick={showOlder}
+              disabled={loadingOlder}
+              aria-busy={loadingOlder || undefined}
+              className="h-11 cursor-pointer rounded-full border border-line-control px-6 text-sm font-medium text-fg transition-colors hover:bg-surface-muted disabled:cursor-wait disabled:opacity-60"
+            >
+              {loadingOlder ? "Loading…" : "Show older orders"}
+            </button>
+          </div>
+        )}
       </div>
+    </div>
+  );
+}
+
+function EmptyState({ icon, title, body, action }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-16 text-center">
+      <div className="flex h-16 w-16 items-center justify-center rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-400">
+        <svg className="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d={icon} />
+        </svg>
+      </div>
+      <h3 className="mt-4 text-lg font-medium text-neutral-900 dark:text-neutral-100">{title}</h3>
+      <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{body}</p>
+      <Link
+        to="/shop"
+        className="mt-6 inline-flex h-11 items-center justify-center rounded-full bg-neutral-900 px-6 text-sm font-medium text-white transition hover:bg-neutral-800 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
+      >
+        {action}
+      </Link>
     </div>
   );
 }
 
 function WishlistPanel() {
   const dispatch = useAppDispatch();
-  const wishlistProducts = useAppSelector(selectWishlistItems);
-  const wishlistStatus = useAppSelector(selectWishlistStatus);
-  const pendingProductId = useAppSelector(selectWishlistPendingId);
+  const products = useAppSelector(selectWishlistItems);
+  const status = useAppSelector(selectWishlistStatus);
+  const [quickView, setQuickView] = useState({ product: null, open: false });
+  const closeQuickView = useCallback(() => setQuickView((now) => ({ ...now, open: false })), []);
 
   useEffect(() => {
-    if (wishlistStatus === "idle") {
-      dispatch(fetchWishlist());
-    }
-  }, [dispatch, wishlistStatus]);
-
-  const isLoading = wishlistStatus === "loading" || wishlistStatus === "idle";
-  const isPendingRemoval = Boolean(pendingProductId);
+    if (status === "idle") dispatch(fetchWishlist());
+  }, [dispatch, status]);
 
   return (
     <div className="flex flex-col gap-y-10 text-left sm:gap-y-12">
@@ -1097,67 +844,36 @@ function WishlistPanel() {
         </p>
       </div>
 
-      {wishlistStatus === "failed" ? (
+      {products.length > 0 ? (
+        <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 md:gap-x-8 lg:grid-cols-3">
+          {products.map((product, index) => (
+            <ProductCard
+              key={product.id}
+              data={product}
+              gridMode
+              imagePriority={index === 0}
+              onQuickView={() => setQuickView({ product, open: true })}
+            />
+          ))}
+        </div>
+      ) : status === "failed" ? (
         <RailNotice
           status="failed"
           error="We’re having trouble loading this content."
           onRetry={() => dispatch(fetchWishlist())}
         />
-      ) : isLoading || isPendingRemoval ? (
-        <WishlistSkeleton count={wishlistProducts.length || 3} />
-      ) : wishlistProducts.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-400">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              className="h-8 w-8"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={1.5}
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z"
-              />
-            </svg>
-          </div>
-          <h3 className="mt-4 text-lg font-medium text-neutral-900 dark:text-neutral-100">
-            Your wishlist is empty
-          </h3>
-          <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-            Explore products and tap the heart icon to save items here.
-          </p>
-          <a
-            href="/shop"
-            className="mt-6 inline-flex h-11 items-center justify-center rounded-full bg-neutral-900 px-6 text-sm font-medium text-white transition hover:bg-neutral-800 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
-          >
-            Explore products
-          </a>
-        </div>
+      ) : status !== "succeeded" ? (
+        <WishlistSkeleton count={3} />
       ) : (
-        <>
-          <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 md:gap-x-8 lg:grid-cols-3">
-            {wishlistProducts.map((product) => (
-              <WishlistProductCard key={product.id} product={product} />
-            ))}
-          </div>
-
-          <div className="mt-2 flex items-center justify-center sm:mt-2">
-            <button
-              type="button"
-              className="relative isolate inline-flex h-[46px] items-center justify-center gap-x-2 rounded-full border border-transparent bg-neutral-900 px-[23px] text-sm/6 font-medium text-white transition hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
-            >
-              <span
-                className="absolute left-1/2 top-1/2 size-[max(100%,2.75rem)] -translate-x-1/2 -translate-y-1/2"
-                aria-hidden="true"
-              />
-              <span>Show me more</span>
-            </button>
-          </div>
-        </>
+        <EmptyState
+          icon="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z"
+          title="Your wishlist is empty"
+          body="Explore products and tap the heart icon to save items here."
+          action="Explore products"
+        />
       )}
+
+      <QuickViewPanel isOpen={quickView.open} onClose={closeQuickView} product={quickView.product} />
     </div>
   );
 }
@@ -1309,7 +1025,7 @@ function SettingsPanel({ profile, setProfile }) {
         <div className="flex items-center gap-4 md:flex-col md:items-start md:gap-3">
           <div className="group relative size-28 shrink-0 rounded-full has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 has-[:focus-visible]:outline-focus md:size-32">
             <div className="size-full overflow-hidden rounded-full bg-surface-muted ring-1 ring-line">
-              <img src={avatarSrc} alt={form.fullName || "Profile"} className="size-full object-cover" />
+              <img src={avatarSrc} alt={form.fullName || "Profile"} width="128" height="128" decoding="async" className="size-full object-cover" />
             </div>
             <div
               className={`absolute inset-0 flex flex-col items-center justify-center rounded-full bg-black/50 text-white transition-opacity duration-200 ease-standard ${
@@ -1453,11 +1169,9 @@ export default function Account({ initialTab = "Settings" }) {
 
   // ----- Profile data, fetched once on mount -----
   const [profile, setProfile] = useState(null);
-  const [profileStatus, setProfileStatus] = useState("idle"); // idle | loading | succeeded | failed
+  const [profileStatus, setProfileStatus] = useState("loading"); // loading | succeeded | failed
 
   const fetchProfile = useCallback(() => {
-    setProfileStatus("loading");
-
     accountApi
       .getProfile()
       .then((response) => {
@@ -1507,7 +1221,7 @@ export default function Account({ initialTab = "Settings" }) {
   const headerName = profile?.fullName || "";
 
   return (
-    <div className="nc-AccountPage min-h-screen bg-white font-[Poppins] text-neutral-950 dark:bg-neutral-950 dark:text-neutral-50">
+    <div className="nc-AccountPage min-h-screen bg-white text-neutral-950 dark:bg-neutral-950 dark:text-neutral-50">
       <div className="sticky top-0 z-50 border-b border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
         <Header height="79.2px" />
       </div>
@@ -1517,7 +1231,7 @@ export default function Account({ initialTab = "Settings" }) {
           <section className="text-left">
             <h1 className="text-2xl/8 font-semibold tracking-[-0.35px] text-fg lg:text-[28px]/9">Account</h1>
             {profileStatus === "loading" ? (
-              <span className="mt-2 block h-5 w-48 animate-pulse rounded bg-surface-muted" />
+              <span className="mt-1 block h-6 w-48 animate-pulse rounded bg-surface-muted bg-clip-content py-0.5" />
             ) : headerName || profile?.email ? (
               <p className="mt-1 text-base/6 text-fg-secondary">
                 {headerName}
@@ -1575,7 +1289,10 @@ export default function Account({ initialTab = "Settings" }) {
               <RailNotice
                 status="failed"
                 error="We’re having trouble loading this content."
-                onRetry={fetchProfile}
+                onRetry={() => {
+                  setProfileStatus("loading");
+                  fetchProfile();
+                }}
               />
             ) : (
               <SettingsPanel profile={profile} setProfile={setProfile} />

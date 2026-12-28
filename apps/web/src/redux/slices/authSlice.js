@@ -19,9 +19,7 @@ const loadInitialAuthState = () => {
  */
 export const initializeAuth = createAsyncThunk(
   "auth/initializeAuth",
-  async (_, { rejectWithValue }) => {
-    console.log("[Auth] Initializing session...");
-
+  async () => {
     try {
       const response = await authApi.getMe();
       const user = response.data?.user || response.user;
@@ -29,14 +27,12 @@ export const initializeAuth = createAsyncThunk(
       if (token) {
         setAccessToken(token);
       }
-      console.log("[Auth] Session active. Current user:", user?.email);
       return {
         user: user || null,
         accessToken: token || getAccessToken() || null,
         isAuthenticated: true,
       };
-    } catch (err) {
-      console.log("[Auth] No active session on startup:", err?.message || err);
+    } catch {
       clearStoredSession();
       return {
         user: null,
@@ -143,11 +139,15 @@ export const logoutUser = createAsyncThunk("auth/logoutUser", async () => {
   } catch (err) {
     console.error("Server logout failed; clearing local session anyway", err);
     return { revoked: false, error: err };
+  } finally {
+    clearStoredSession();
   }
 });
 
 const initialAuth = loadInitialAuthState();
 
+// Only the state. Throwing the token away tells the store, and a store must not
+// be told anything while a reducer runs: clearStoredSession() is called outside.
 const clearAuthState = (state) => {
   state.user = null;
   state.accessToken = null;
@@ -156,8 +156,6 @@ const clearAuthState = (state) => {
   state.loginState = { loading: false, success: false, error: null };
   state.forgotPasswordState = { loading: false, success: false, error: null, message: null };
   state.resetPasswordState = { loading: false, success: false, error: null, message: null };
-
-  clearStoredSession();
 };
 
 const initialState = {

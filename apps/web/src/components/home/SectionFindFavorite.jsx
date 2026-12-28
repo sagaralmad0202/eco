@@ -280,28 +280,30 @@ const SectionFindFavorite = ({ onQuickView }) => {
   }, [appliedFilters, baseCategory, categorySlugs, facets, priceMax]);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     setCatalogue((c) => ({ ...c, status: c.items.length ? "refreshing" : "loading" }));
     productsApi
-      .list({ ...query, sort: SORTS[sortBy], limit: 8 })
+      .list({ ...query, sort: SORTS[sortBy], limit: 8 }, { signal })
       .then((res) => {
-        if (!cancelled) setCatalogue({ status: "succeeded", items: toCardProducts(res.items) });
+        if (!signal.aborted) setCatalogue({ status: "succeeded", items: toCardProducts(res.items) });
       })
       .catch(() => {
-        if (!cancelled) setCatalogue((c) => ({ ...c, status: "failed" }));
+        if (!signal.aborted) setCatalogue((c) => ({ ...c, status: "failed" }));
       });
-    return () => { cancelled = true; };
+    return () => controller.abort();
   }, [query, sortBy, reloadKey]);
 
   // Options for the department, not narrowed by the other filters, so a
   // shopper can always widen a choice back out.
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     productsApi
-      .facets(baseCategory ? { category: baseCategory } : {})
-      .then((data) => { if (!cancelled) setFacets(data); })
+      .facets(baseCategory ? { category: baseCategory } : {}, { signal })
+      .then((data) => { if (!signal.aborted) setFacets(data); })
       .catch(() => {});
-    return () => { cancelled = true; };
+    return () => controller.abort();
   }, [baseCategory]);
 
   useEffect(() => {

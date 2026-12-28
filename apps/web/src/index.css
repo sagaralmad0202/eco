@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap");
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* eco design tokens (DESIGN.md, Appendix A); same values as apps/mobile/src/theme/colors.ts.
@@ -21,9 +20,26 @@
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 }
 
+/* Arial drawn as wide and as tall as Poppins, so no line wraps differently when
+   Poppins (index.html) arrives. Measured: Poppins is 1.12 times as wide as Arial,
+   and 1.06 times where Arial is bold; its lines are 105 % + 35 % + 10 % high. */
 @font-face {
   font-family: "Poppins Fallback";
-  src: local("Segoe UI"), local("Arial");
+  font-weight: 400 500;
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans");
+  size-adjust: 112%;
+  ascent-override: 93.75%;
+  descent-override: 31.25%;
+  line-gap-override: 8.93%;
+}
+@font-face {
+  font-family: "Poppins Fallback";
+  font-weight: 600 700;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold");
+  size-adjust: 106%;
+  ascent-override: 99.06%;
+  descent-override: 33.02%;
+  line-gap-override: 9.43%;
 }
 
 /* ── Hidden Scrollbar Utility ── */
@@ -2086,6 +2102,13 @@ input:-webkit-autofill:active {
   .catalog-grid > .product-card:nth-child(4) { animation-delay: 120ms; }
   .catalog-grid > .product-card:nth-child(n + 5) { animation-delay: 160ms; }
 }
+
+/* A page that was gone to fades in below the header, which stays as it is.
+   :where() leaves the animations of a page's own parts alone. */
+@media (prefers-reduced-motion: no-preference) {
+  :where(.page-enter > * > :not(.sticky)) { animation: page-enter 180ms ease-out; }
+}
+@keyframes page-enter { from { opacity: 0; } }
 
 /* Light and dark change as a circle that opens from the switch. */
 ::view-transition-old(root),

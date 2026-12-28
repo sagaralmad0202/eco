@@ -26,6 +26,9 @@ export const ErrorType = Object.freeze({
   UNKNOWN: "UNKNOWN",
 });
 
+/** `code` of the error while a sleeping server starts and its host refuses requests. */
+export const SERVER_STARTING = "SERVER_STARTING";
+
 const DEFAULT_MESSAGES = {
   OFFLINE: "You're offline. Check your connection and try again.",
   NETWORK: "We couldn't reach the server. Check your connection and try again.",
@@ -180,6 +183,13 @@ export function normalizeError(error) {
     const type = typeForStatus(status);
     const body = readBody(response.data);
     const requestId = header(response.headers, "x-request-id") ?? body.requestId;
+
+    // The API answers in JSON. Any other "too many requests" comes from its host: a free
+    // server sleeps after a while without visitors and needs up to a minute to start.
+    if (status === 429 && typeof response.data !== "object") {
+      return build({ ...base, type: ErrorType.SERVER, status, code: SERVER_STARTING,
+        userMessage: "The shop is just starting up. Please try again in a minute." }, error);
+    }
 
     if (type === ErrorType.RATE_LIMITED) {
       const retryAfter = parseRetryAfter(header(response.headers, "retry-after")) ?? parseRetryAfter(body.retryAfter);

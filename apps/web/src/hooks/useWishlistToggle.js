@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
 import {
   selectIsInWishlist,
-  selectWishlistPendingId,
+  selectIsWishlistPending,
   toggleWishlistItem,
 } from "../redux/slices/wishlistSlice";
 import productsApi from "../services/productsApi";
@@ -21,8 +21,10 @@ export default function useWishlistToggle(product) {
   const location = useLocation();
   const isAuthenticated = useAppSelector(selectIsAuthenticated);
   const isAuthInitialized = useAppSelector(selectIsAuthInitialized);
+  // While the id of a product known only by its address is looked up. Everything
+  // after that, showing the heart at once and taking it back, is in the store.
   const [isResolving, setIsResolving] = useState(false);
-  const [isUpdating, setIsUpdating] = useState(false);
+  const [found, setFound] = useState({ slug: null, id: null });
   const isUpdatingRef = useRef(false);
 
   const identity =
@@ -46,30 +48,10 @@ export default function useWishlistToggle(product) {
     );
     return saved?.productId ?? null;
   });
-  const productId = directProductId || savedProductId;
+  const productId = directProductId || savedProductId || (slug && found.slug === slug ? found.id : null);
 
-  const serverIsLiked = useAppSelector(selectIsInWishlist(productId));
-  const pendingProductId = useAppSelector(selectWishlistPendingId);
-
-  // Optimistic UI state managed locally with React useState
-  const [isLiked, setIsLiked] = useState(Boolean(serverIsLiked));
-  const [prevServerIsLiked, setPrevServerIsLiked] = useState(serverIsLiked);
-  const [prevProductId, setPrevProductId] = useState(productId);
-
-  // Keep local state in sync when server/Redux state updates from outside or product changes
-  if (productId !== prevProductId) {
-    setPrevProductId(productId);
-    setPrevServerIsLiked(serverIsLiked);
-    setIsLiked(Boolean(serverIsLiked));
-  } else if (serverIsLiked !== prevServerIsLiked) {
-    setPrevServerIsLiked(serverIsLiked);
-    setIsLiked(Boolean(serverIsLiked));
-  }
-
-  const isPending =
-    isUpdating ||
-    isResolving ||
-    (Boolean(productId) && pendingProductId === productId);
+  const isLiked = useAppSelector(selectIsInWishlist(productId)) || isResolving;
+  const isPending = useAppSelector(selectIsWishlistPending(productId)) || isResolving;
 
   const toggle = useCallback(async () => {
     // Prevent duplicate API calls while a wishlist request is already in progress
@@ -86,13 +68,6 @@ export default function useWishlistToggle(product) {
     }
 
     isUpdatingRef.current = true;
-    setIsUpdating(true);
-
-    // 1. Immediately change the heart state without waiting for the API response
-    const previousIsLiked = isLiked;
-    const nextIsLiked = !previousIsLiked;
-    setIsLiked(nextIsLiked);
-
     try {
       let resolvedProductId = productId;
       if (!resolvedProductId && slug) {
@@ -117,8 +92,6 @@ export default function useWishlistToggle(product) {
           }
 
           if (!resolvedProductId) {
-            // Revert heart to previous state on lookup failure
-            setIsLiked(previousIsLiked);
             toast.error(error?.message ?? "Could not find this product.");
             return false;
           }
@@ -128,20 +101,14 @@ export default function useWishlistToggle(product) {
       }
 
       if (!resolvedProductId) {
-        setIsLiked(previousIsLiked);
         toast.error("Could not find this product.");
         return false;
       }
+      if (resolvedProductId !== productId) setFound({ slug, id: resolvedProductId });
 
-      // Allow the immediate optimistic heart update to paint before background API sets pending
-      await new Promise((resolve) => setTimeout(resolve, 180));
-
-      // 2. Trigger the wishlist API call in the background
       const action = await dispatch(toggleWishlistItem(resolvedProductId));
 
       if (toggleWishlistItem.rejected.match(action)) {
-        // 4. If the API fails, revert the heart to its previous state
-        setIsLiked(previousIsLiked);
         toast.error(
           action.payload?.requiresAuth
             ? "Sign in to save items to your wishlist."
@@ -150,18 +117,14 @@ export default function useWishlistToggle(product) {
         return false;
       }
 
-      // 3. If the API succeeds, keep the new heart state
       return true;
     } catch (error) {
-      // Revert the heart to previous state on unexpected failure
-      setIsLiked(previousIsLiked);
       toast.error(error?.message ?? "Could not update your wishlist.");
       return false;
     } finally {
       isUpdatingRef.current = false;
-      setIsUpdating(false);
     }
-  }, [dispatch, isAuthInitialized, isAuthenticated, isLiked, isPending, location, navigate, productId, productName, slug]);
+  }, [dispatch, isAuthInitialized, isAuthenticated, isPending, location, navigate, productId, productName, slug]);
 
   return { isLiked, isPending, toggle };
 }

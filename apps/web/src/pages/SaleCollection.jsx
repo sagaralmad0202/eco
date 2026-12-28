@@ -18,6 +18,7 @@ import ChosenByExperts from "../components/shop/ChosenByExperts";
 import QuickViewPanel from "../components/product/QuickViewPanel";
 import PromoBanner from "../components/common/PromoBanner";
 import RailNotice from "../components/common/RailNotice";
+import { DepartmentsSkeleton } from "../components/skeletons/ShopSkeleton";
 import { ShopCategoryDropdown, ShopFilterBar, ShopFilterDrawer } from "../components/shop/ShopFilters";
 import {
   COLLECTION_LABELS,
@@ -111,23 +112,26 @@ export default function SaleCollection() {
     [baseQuery, selection, sort, page],
   );
 
-  const load = useCallback(() => dispatch(fetchCatalogue(query)), [dispatch, query]);
+  // Changed filters cancel the requests for the old ones.
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    load();
-  }, [load]);
+    const request = dispatch(fetchCatalogue(query));
+    return () => request.abort();
+  }, [dispatch, query, attempt]);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     productsApi
-      .facets(query)
-      .then((data) => { if (!cancelled) setFacets(data); })
-      .catch(() => { if (!cancelled) setFacets(null); });
-    return () => { cancelled = true; };
+      .facets(query, { signal: controller.signal })
+      .then((data) => { if (!controller.signal.aborted) setFacets(data); })
+      .catch(() => { if (!controller.signal.aborted) setFacets(null); });
+    return () => controller.abort();
   }, [query]);
 
   // ── Browse tree ──
   const tree = useMemo(() => categoriesRail.items ?? [], [categoriesRail.items]);
   const path = useMemo(() => (category ? findCategoryPath(tree, category) : []), [tree, category]);
+  const treeComing = tree.length === 0 && ["idle", "loading"].includes(categoriesRail.status);
 
   // An old link such as /shop?category=bags names a slug that is now an alias.
   // When it points at one live category, switch the URL to it so the heading,
@@ -177,6 +181,9 @@ export default function SaleCollection() {
     }
     return [...options.values()];
   }, [tree, facets, category]);
+
+  // The whole shop always has categories to choose from: keep their place free.
+  const categoriesComing = treeComing && !category && categoryItems.length === 0;
 
   const update = (mutate) => {
     const next = new URLSearchParams(params);
@@ -298,9 +305,9 @@ export default function SaleCollection() {
           )}
 
           {/* Department tabs stay visible; the next category level is a dropdown below. */}
-          {tree.length > 0 && (
+          {(tree.length > 0 || treeComing) && (
             <div className="mt-7">
-              <PillRow {...departmentNavigation} onSelect={goToCategory} />
+              {treeComing ? <DepartmentsSkeleton /> : <PillRow {...departmentNavigation} onSelect={goToCategory} />}
             </div>
           )}
 
@@ -312,11 +319,13 @@ export default function SaleCollection() {
                 selection={selection}
                 onChange={setSelection}
                 categoryItems={categoryItems}
+                categoriesComing={categoriesComing}
               />
             </div>
             <div className="flex items-center gap-2 lg:hidden">
               <ShopCategoryDropdown
                 categoryItems={categoryItems}
+                categoriesComing={categoriesComing}
                 selection={selection}
                 onChange={setSelection}
               />
@@ -369,7 +378,7 @@ export default function SaleCollection() {
           {/* Grid */}
           <div className="mt-8 lg:mt-10">
             {catalogue.status === "failed" ? (
-              <RailNotice status="failed" error="We’re having trouble loading this content." onRetry={load} />
+              <RailNotice status="failed" error="We’re having trouble loading this content." onRetry={() => setAttempt((n) => n + 1)} />
             ) : notice ? (
               <EmptyState
                 title={`${notice.name} is no longer sold`}
@@ -385,6 +394,8 @@ export default function SaleCollection() {
                     <button type="button" onClick={() => setSelection(EMPTY_SELECTION)} className="cursor-pointer rounded-full bg-neutral-900 px-6 py-3 text-sm font-medium text-white dark:bg-white dark:text-neutral-900">
                       Clear filters
                     </button>
+                  ) : search || category || collection ? (
+                    <Link to="/shop" className="rounded-full bg-neutral-900 px-6 py-3 text-sm font-medium text-white dark:bg-white dark:text-neutral-900">Shop all</Link>
                   ) : null
                 }
               />
@@ -422,7 +433,8 @@ export default function SaleCollection() {
 
 function EmptyState({ title, body, action }) {
   return (
-    <div className="mx-auto flex max-w-md flex-col items-center py-20 text-center" role="status">
+    // Tall enough that what follows the products does not jump into view.
+    <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center py-20 text-center" role="status">
       <h2 className="text-xl font-semibold text-neutral-900 dark:text-neutral-100">{title}</h2>
       <p className="mt-2 text-neutral-500 dark:text-neutral-400">{body}</p>
       {action && <div className="mt-6">{action}</div>}

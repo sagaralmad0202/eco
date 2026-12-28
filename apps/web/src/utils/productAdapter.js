@@ -229,9 +229,11 @@ export function toCardProduct(product) {
   const { average, count } = ratingOf(product);
 
   const price = product.priceFrom ?? chosen?.price ?? product.price ?? "0";
-  // The original price (MRP) belongs to the variant the price comes from.
-  const saving = discountPercent(price, chosen?.compareAtPrice);
-  const mrp = saving ? String(Number(chosen.compareAtPrice)) : null;
+  // The original price (MRP) belongs to the variant the price comes from. A
+  // wishlist row has no variants; the server put both prices on the product.
+  const original = chosen ? chosen.compareAtPrice : product.compareAtPrice;
+  const saving = discountPercent(price, original);
+  const mrp = saving ? String(Number(original)) : null;
 
   const colorOptions = product.options?.colors ?? [];
   const category =

@@ -6,7 +6,7 @@ export default function ProductGrid({ products = [], loading = false, onQuickVie
     <div className="catalog-grid w-full">
       {loading
         ? Array.from({ length: 8 }).map((_, index) => (
-            <ProductCardSkeleton key={`skeleton-${index}`} />
+            <ProductCardSkeleton key={`skeleton-${index}`} gridMode />
           ))
         : products.map((product, index) => (
             <ProductCard

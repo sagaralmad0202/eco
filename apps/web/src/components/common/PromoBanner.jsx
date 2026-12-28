@@ -18,7 +18,11 @@ export default function PromoBanner() {
             <img
               src={promoKidImage}
               alt="Special offer in kids products"
-              className="w-full max-w-md sm:max-w-lg lg:max-w-xl object-contain drop-shadow-md select-none"
+              width="1080"
+              height="1082"
+              loading="lazy"
+              decoding="async"
+              className="h-auto w-full max-w-md sm:max-w-lg lg:max-w-xl object-contain drop-shadow-md select-none"
             />
           </div>
 

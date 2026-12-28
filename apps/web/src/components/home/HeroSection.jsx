@@ -25,7 +25,7 @@ export default function HeroSection() {
             </svg>
           </Link>
         </div>
-        <img className="store-hero-image" src={heroRightImage} alt="" fetchPriority="high" />
+        <img className="store-hero-image" src={heroRightImage} alt="" width="1080" height="1090" fetchPriority="high" />
       </div>
     </section>
   );

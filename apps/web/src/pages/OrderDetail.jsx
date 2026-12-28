@@ -9,6 +9,10 @@ import { useAppSelector } from "../redux/hooks";
 import { selectUser } from "../redux/slices/authSlice";
 import { selectNews } from "../redux/slices/notificationsSlice";
 import { downloadInvoicePdf } from "../utils/invoicePdf";
+import { useApiRequest } from "../hooks/useApiRequest";
+import RequestState from "../components/common/RequestState";
+import Thumb from "../components/common/Thumb";
+import { OrderDetailSkeleton } from "../components/skeletons/AccountSkeletons";
 
 import p2Asset from "../assets/p2.webp";
 
@@ -116,44 +120,15 @@ export default function OrderDetail() {
   const { orderId } = useParams();
   const user = useAppSelector(selectUser);
 
-  const [order, setOrder] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const {
+    data: order,
+    loading,
+    isSlow,
+    error,
+    retry,
+    mutate: setOrder,
+  } = useApiRequest(`order:${orderId}`, async () => (await orderApi.get(orderId)).data);
   const [downloading, setDownloading] = useState(false);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    async function loadOrder() {
-      if (!orderId) {
-        setLoading(false);
-        setError("Invalid order ID");
-        return;
-      }
-      try {
-        setLoading(true);
-        setError(null);
-        const res = await orderApi.get(orderId);
-        if (isMounted) {
-          setOrder(res.data || res);
-        }
-      } catch (err) {
-        if (isMounted) {
-          setError(err.message || "Could not load order details.");
-        }
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
-      }
-    }
-
-    loadOrder();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [orderId]);
 
   // The shop just said something about this order: show it here too, quietly.
   const news = useAppSelector(selectNews);
@@ -162,12 +137,12 @@ export default function OrderDetail() {
     let isMounted = true;
     orderApi
       .get(orderId)
-      .then((res) => isMounted && setOrder(res.data || res))
+      .then((res) => isMounted && setOrder(res.data))
       .catch(() => {}); // what is on screen stays
     return () => {
       isMounted = false;
     };
-  }, [news, orderId]);
+  }, [news, orderId, setOrder]);
 
   const handleDownloadInvoice = () => {
     if (!order || downloading) return;
@@ -236,37 +211,17 @@ export default function OrderDetail() {
           </div>
         </div>
 
-        {/* Loading State */}
-        {loading && (
-          <div className="max-w-4xl mx-auto py-16 text-center">
-            <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-neutral-900 border-r-transparent dark:border-white dark:border-r-transparent align-[-0.125em]" />
-            <p className="mt-4 text-sm text-neutral-500 dark:text-neutral-400">Loading order details...</p>
-          </div>
-        )}
-
-        {/* Error State */}
-        {!loading && error && (
-          <div className="max-w-4xl mx-auto py-16 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-100 text-red-600 dark:bg-red-950/40 dark:text-red-400">
-              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-              </svg>
-            </div>
-            <h3 className="mt-4 text-lg font-semibold text-neutral-900 dark:text-neutral-100">Order Not Found</h3>
-            <p className="mt-2 text-sm text-neutral-500 dark:text-neutral-400">{error}</p>
-            <div className="mt-6 flex justify-center gap-4">
-              <Link
-                to="/shop"
-                className="rounded-full bg-neutral-900 px-6 py-2.5 text-sm font-medium text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-100"
-              >
-                Go to Shop
-              </Link>
-            </div>
-          </div>
+        <RequestState loading={loading} isSlow={isSlow} error={error} onRetry={retry} fallback={<OrderDetailSkeleton />} />
+        {error && (
+          <p className="-mt-10 pb-16 text-center">
+            <Link to="/orders" className="text-sm font-medium underline underline-offset-4">
+              Back to orders
+            </Link>
+          </p>
         )}
 
         {/* Order Details Body */}
-        {!loading && !error && order && (
+        {order && (
           <div className="max-w-4xl mx-auto py-8 space-y-8">
             {/* Back link */}
             <div>
@@ -318,10 +273,9 @@ export default function OrderDetail() {
                     {/* Product Image & Details */}
                     <div className="md:col-span-6 flex gap-4 sm:gap-6">
                       <div className="w-24 h-32 sm:w-28 sm:h-36 rounded-xl overflow-hidden bg-neutral-100 dark:bg-neutral-800 shrink-0">
-                        <img
+                        <Thumb
                           src={item.imageUrl || p2Asset}
                           alt={item.productName || "Product image"}
-                          className="w-full h-full object-cover object-top"
                           onError={(e) => {
                             e.currentTarget.src = p2Asset;
                           }}

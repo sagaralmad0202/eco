@@ -1,6 +1,7 @@
 import toast from "react-hot-toast";
 import { Link } from "react-router-dom";
 import DrawnCheck from "../common/DrawnCheck";
+import Thumb from "../common/Thumb";
 import PriceTag from "../product/PriceTag";
 
 // Defaults are deliberately generic. They used to read "Beige" and "L", which
@@ -29,11 +30,7 @@ export function showAddedToCartToast({ product, quantity = 1, color = "Default",
         </p>
         <div className="mt-6 flex">
           <div className="relative h-24 w-20 shrink-0 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-700">
-            <img
-              src={productImage}
-              alt={product.name}
-              className="h-full w-full object-contain object-center"
-            />
+            <Thumb src={productImage} alt={product.name} className="object-contain object-center" />
           </div>
           <div className="ml-4 flex flex-1 flex-col">
             <div className="flex justify-between">

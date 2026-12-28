@@ -612,7 +612,7 @@ function QuickViewContent({ product, onClose }) {
                                       className={`relative w-9 h-9 rounded-full transition-all ${
                                         selectedColor === name
                                           ? "ring-2 ring-neutral-900 ring-offset-2 dark:ring-neutral-200 dark:ring-offset-neutral-900"
-                                          : "ring-1 ring-transparent hover:ring-neutral-200 dark:hover:ring-neutral-700"
+                                          : "ring-1 ring-neutral-900/10 hover:ring-neutral-900/30 dark:ring-white/15 dark:hover:ring-white/40"
                                       }`}
                                       style={{
                                         ...swatchFor(name, view?.colorOptions),
@@ -665,6 +665,7 @@ function QuickViewContent({ product, onClose }) {
                                         key={size}
                                         type="button"
                                         onClick={() => setSelectedSize(size)}
+                                        aria-pressed={selectedSize === size}
                                         disabled={soldOut}
                                         title={
                                           soldOut
@@ -707,6 +708,7 @@ function QuickViewContent({ product, onClose }) {
                                     onClick={() =>
                                       setQuantity(Math.max(1, quantity - 1))
                                     }
+                                    aria-label="Decrease quantity"
                                     className="flex h-8 w-8 items-center justify-center rounded-full border border-neutral-400 bg-white hover:border-neutral-700 focus:outline-none disabled:cursor-default disabled:opacity-50 disabled:hover:border-neutral-400 dark:border-neutral-500 dark:bg-neutral-900 dark:hover:border-neutral-400 dark:disabled:hover:border-neutral-500 transition-colors"
                                     disabled={quantity <= 1}
                                   >
@@ -737,6 +739,7 @@ function QuickViewContent({ product, onClose }) {
                                   <button
                                     type="button"
                                     onClick={() => setQuantity(quantity + 1)}
+                                    aria-label="Increase quantity"
                                     disabled={
                                       !canAdd ||
                                       (maxQuantity !== null &&

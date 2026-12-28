@@ -1,5 +1,5 @@
 import React from "react";
-import errorNoticeBg from "../../assets/error-notice-bg.jpg";
+import errorNoticeBg from "../../assets/error-notice-bg.webp";
 
 /**
  * What a product rail shows instead of cards.
@@ -14,6 +14,9 @@ const RailNotice = ({ status, error, onRetry, emptyText = "Nothing here yet. Che
       <img
         src={errorNoticeBg}
         alt=""
+        width="1376"
+        height="768"
+        decoding="async"
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-85 dark:opacity-20"
       />

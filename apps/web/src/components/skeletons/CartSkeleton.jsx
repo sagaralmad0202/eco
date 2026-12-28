@@ -1,73 +1,66 @@
-import React from "react";
 import HeaderSkeleton from "./HeaderSkeleton";
 import FooterSkeleton from "./FooterSkeleton";
+import Bone from "./Bone";
+
+/** The lines of the bag and its summary, in the places of the real ones (pages/Cart.jsx). */
+export function CartContentSkeleton() {
+  return (
+    <div role="status" className="flex flex-col lg:flex-row">
+      <span className="sr-only">Loading your cart</span>
+      <div className="w-full divide-y divide-neutral-200 lg:w-[60%] xl:w-[55%] dark:divide-neutral-700">
+        {[0, 1, 2].map((line) => (
+          <div key={line} className="flex py-8 first:pt-0 last:pb-0 sm:py-10 xl:py-12">
+            <Bone className="aspect-[8/9] w-[clamp(4.5rem,23vw,8rem)] shrink-0 self-start rounded-xl" />
+            <div className="ml-3 flex min-h-36 min-w-0 flex-1 flex-col justify-between sm:ml-6">
+              <div className="space-y-3">
+                <Bone className="h-5 w-44 max-w-full" />
+                <Bone className="h-4 w-28" />
+              </div>
+              <div className="flex items-end justify-between">
+                <Bone className="h-7 w-20 rounded-full" />
+                <Bone className="h-4 w-14" />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="my-10 shrink-0 border-t border-neutral-200 lg:mx-10 lg:my-0 lg:border-t-0 lg:border-l xl:mx-16 2xl:mx-20 dark:border-neutral-700" />
+
+      <div className="flex-1">
+        <Bone className="h-7 w-36" />
+        <div className="mt-7 divide-y divide-neutral-200/70 dark:divide-neutral-700/80">
+          {[0, 1, 2, 3].map((line) => (
+            <div key={line} className="flex justify-between py-4 first:pt-0">
+              <Bone className="h-[23px] w-28" />
+              <Bone className="h-[23px] w-20" />
+            </div>
+          ))}
+        </div>
+        <div className="flex justify-between border-t border-neutral-200 pt-4 dark:border-neutral-700">
+          <Bone className="h-[23px] w-28" />
+          <Bone className="h-[23px] w-24" />
+        </div>
+        <Bone className="mt-8 h-12 w-full rounded-full" />
+      </div>
+    </div>
+  );
+}
 
 export default function CartSkeleton() {
   return (
-    <div className="nc-CartPage relative min-h-screen bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100">
-      {/* Sticky Header */}
-      <div className="sticky top-0 z-50 border-b border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
+    <div className="nc-CartPage relative min-h-screen bg-white dark:bg-neutral-900">
+      <div className="sticky top-0 z-50 border-b border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
         <HeaderSkeleton />
       </div>
-
-      <main className="container mx-auto px-4 sm:px-8 py-16 lg:pt-20 lg:pb-28 text-left">
-        {/* Page Title */}
+      <main className="container px-4 py-16 text-left sm:px-8 lg:pt-20 lg:pb-28">
         <div className="mb-12 sm:mb-16">
-          <div className="h-10 w-64 rounded-xl bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
+          <Bone className="h-8 w-56 lg:h-10" />
+          <Bone className="mt-5 h-6 w-44" />
         </div>
-
-        {/* Cart Layout: List + Summary */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14">
-          {/* Cart items column */}
-          <div className="lg:col-span-8 space-y-6">
-            {[1, 2, 3].map((item) => (
-              <div
-                key={item}
-                className="flex items-center gap-4 sm:gap-6 p-4 sm:p-6 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900"
-              >
-                {/* Image */}
-                <div className="w-24 h-28 sm:w-28 sm:h-32 shrink-0 rounded-xl bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
-                {/* Details */}
-                <div className="flex-1 space-y-3">
-                  <div className="h-5 w-48 rounded bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
-                  <div className="h-4 w-28 rounded bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
-                  <div className="flex items-center justify-between pt-2">
-                    <div className="h-9 w-28 rounded-full bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
-                    <div className="h-6 w-20 rounded bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Order Summary column */}
-          <div className="lg:col-span-4">
-            <div className="p-6 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 space-y-5">
-              <div className="h-6 w-36 rounded bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
-              <div className="space-y-3 pt-2">
-                <div className="flex justify-between">
-                  <div className="h-4 w-20 rounded bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
-                  <div className="h-4 w-16 rounded bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
-                </div>
-                <div className="flex justify-between">
-                  <div className="h-4 w-24 rounded bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
-                  <div className="h-4 w-12 rounded bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
-                </div>
-                <div className="flex justify-between">
-                  <div className="h-4 w-16 rounded bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
-                  <div className="h-4 w-14 rounded bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
-                </div>
-              </div>
-              <div className="border-t border-neutral-200 dark:border-neutral-800 pt-4 flex justify-between">
-                <div className="h-6 w-24 rounded bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
-                <div className="h-6 w-24 rounded bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
-              </div>
-              <div className="h-12 w-full rounded-full bg-neutral-200 dark:bg-neutral-800 animate-pulse mt-4" />
-            </div>
-          </div>
-        </div>
+        <hr className="my-10 border-neutral-200 xl:my-12 dark:border-neutral-700" />
+        <CartContentSkeleton />
       </main>
-
       <FooterSkeleton />
     </div>
   );

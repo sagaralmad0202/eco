@@ -88,7 +88,7 @@ export default function RedisMonitor() {
       setIsAnalyticsLoading(true);
       const data = await redisMonitorApi.getAnalytics(range);
       setAnalyticsData(data);
-    } catch (err) {
+    } catch {
       toast.error("Failed to load historical analytics");
     } finally {
       setIsAnalyticsLoading(false);
@@ -102,7 +102,7 @@ export default function RedisMonitor() {
       setIsInspectorOpen(true);
       const data = await redisMonitorApi.inspectKey(key);
       setInspectedKeyData(data);
-    } catch (err) {
+    } catch {
       toast.error(`Could not inspect key: ${key}`);
     } finally {
       setIsKeyLoading(false);
@@ -117,7 +117,7 @@ export default function RedisMonitor() {
       const data = await redisMonitorApi.getKeyLifecycle(key);
       setLifecycleTraceData(data);
       setActiveTab("lifecycle");
-    } catch (err) {
+    } catch {
       toast.error(`Could not trace lifecycle for: ${key}`);
     } finally {
       setIsTraceLoading(false);

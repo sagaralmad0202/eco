@@ -18,6 +18,9 @@ export default function SectionSpecialOffer() {
           <img
             src={backgroundLineSvg}
             alt=""
+            width="1163"
+            height="502"
+            loading="lazy"
             aria-hidden="true"
             className="absolute inset-0 h-full w-full object-contain object-bottom dark:opacity-5"
           />
@@ -143,6 +146,10 @@ export default function SectionSpecialOffer() {
           <img
             src={promo3Image}
             alt="Special offers illustration"
+            width="1080"
+            height="1186"
+            loading="lazy"
+            decoding="async"
             className="pointer-events-none relative z-10 mx-auto h-auto w-full max-w-[280px] select-none object-contain sm:max-w-sm lg:mx-0 lg:max-w-none"
           />
         </div>

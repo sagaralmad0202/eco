@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { defineConfig, loadEnv, searchForWorkspaceRoot } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 
@@ -7,7 +7,7 @@ import babel from '@rolldown/plugin-babel'
 // the dev server forwards those requests to the backend in VITE_API_BASE_URL. The
 // browser only ever talks to its own origin, so the session cookies stay
 // first-party and a sign-in survives a reload, whether the backend runs on this
-// Mac or on Render. Production builds call VITE_API_BASE_URL directly.
+// Mac or on Render. On Netlify, netlify.toml does the same for the built shop.
 const projectDir = fileURLToPath(new URL('.', import.meta.url))
 
 function apiProxy(apiBaseUrl) {
@@ -47,15 +47,6 @@ export default defineConfig(({ mode }) => ({
   server: {
     allowedHosts: ['.trycloudflare.com'],
     cors: true,
-    // ProductGallery imports fabric close-ups from the backend's public folder with
-    // import.meta.glob. That folder sits outside this app, so allow the dev server
-    // to serve it (only that folder). Production builds copy the photos into dist.
-    fs: {
-      allow: [
-        searchForWorkspaceRoot(projectDir),
-        fileURLToPath(new URL('../backend/public/products/women-tops-shirts', import.meta.url)),
-      ],
-    },
     proxy: apiProxy(loadEnv(mode, projectDir, 'VITE_').VITE_API_BASE_URL || 'http://localhost:5000/api'),
   }
 }))

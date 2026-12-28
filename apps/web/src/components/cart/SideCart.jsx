@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import { useCart } from "../../hooks/useCart";
 import { removeCartItem } from "../../redux/slices/cartSlice";
 import { formatInr } from "../../utils/currency";
+import Thumb from "../common/Thumb";
 import PriceTag from "../product/PriceTag";
 
 export default function SideCart({ isOpen, onClose }) {
@@ -104,6 +105,7 @@ export default function SideCart({ isOpen, onClose }) {
 
   return (
     <div
+      inert={!isOpen}
       className={`fixed inset-0 z-50 flex justify-end overflow-hidden ${
         isOpen ? "pointer-events-auto" : "pointer-events-none"
       }`}
@@ -233,12 +235,7 @@ export default function SideCart({ isOpen, onClose }) {
                         className="flex-shrink-0 overflow-hidden rounded-lg bg-neutral-100 dark:bg-neutral-800 block cursor-pointer"
                         style={{ width: "80px", height: "96px" }}
                       >
-                        <img
-                          src={item.image}
-                          alt={item.name}
-                          className="h-full w-full object-cover object-top"
-                          style={{ display: "block" }}
-                        />
+                        <Thumb src={item.image} alt={item.name} />
                       </Link>
 
                       {/* Details */}

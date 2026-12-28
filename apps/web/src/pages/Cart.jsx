@@ -9,6 +9,10 @@ import { removeCartItem } from "../redux/slices/cartSlice";
 import TaxesShippingModal from "../components/cart/TaxesShippingModal";
 import { formatInr } from "../utils/currency";
 import PriceTag from "../components/product/PriceTag";
+import RailNotice from "../components/common/RailNotice";
+import Thumb from "../components/common/Thumb";
+import QuantitySelect from "../components/cart/QuantitySelect";
+import { CartContentSkeleton } from "../components/skeletons/CartSkeleton";
 
 export default function Cart() {
   const navigate = useNavigate();
@@ -25,6 +29,9 @@ export default function Cart() {
     discountString,
     offer,
     flushPendingUpdates,
+    isComing,
+    hasFailed,
+    refreshCart,
   } = useCart();
 
   const [removingItemId, setRemovingItemId] = useState(null);
@@ -48,10 +55,10 @@ export default function Cart() {
     e.preventDefault();
     if (isCheckingOut || cartItems.length === 0) return;
     setIsCheckingOut(true);
-    flushPendingUpdates?.();
-    setTimeout(() => {
-      navigate("/checkout");
-    }, 600);
+    // A quantity changed just now is still on its way. The checkout shows the
+    // same bag and waits for the answer before it places the order.
+    flushPendingUpdates();
+    navigate("/checkout");
   };
 
   // useCart applies the delta to the latest intended quantity, debounces,
@@ -123,11 +130,16 @@ export default function Cart() {
         <hr className="my-10 border-neutral-200 xl:my-12 dark:border-neutral-700" />
 
         {/* Main 2-column layout */}
+        {isComing ? (
+          <CartContentSkeleton />
+        ) : hasFailed ? (
+          <RailNotice status="failed" error="We’re having trouble loading your cart." onRetry={refreshCart} />
+        ) : (
         <div className="flex flex-col lg:flex-row">
           {/* ─── Left: Cart Items ─── */}
           <div className="w-full divide-y divide-neutral-200 lg:w-[60%] xl:w-[55%] dark:divide-neutral-700">
             {cartItems.length === 0 ? (
-              <div className="cart-empty py-16 text-center">
+              <div className="cart-empty min-h-[60vh] py-16 text-center">
                 <div className="mx-auto flex items-center justify-center w-16 h-16 rounded-full bg-neutral-100 dark:bg-neutral-800 mb-4 text-neutral-400">
                   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="w-8 h-8">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 10.5V6a3.75 3.75 0 1 0-7.5 0v4.5m11.356-1.993 1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 0 1-1.12-1.243l1.264-12A1.125 1.125 0 0 1 5.513 7.5h12.974c.576 0 1.059.435 1.119 1.007ZM8.625 10.5a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm7.5 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
@@ -147,12 +159,8 @@ export default function Cart() {
                 >
                   {/* Product Image */}
                   <div className="relative aspect-[8/9] w-[clamp(4.5rem,23vw,8rem)] self-start shrink-0 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800">
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      className="h-full w-full object-cover object-top"
-                    />
-                    <Link to={`/products/${item.slug || item.productId || ""}`} className="absolute inset-0"></Link>
+                    <Thumb src={item.image} alt={item.name} />
+                    <Link to={`/products/${item.slug || item.productId || ""}`} className="absolute inset-0" aria-hidden="true" tabIndex={-1} />
                   </div>
 
                   {/* Product Details */}
@@ -212,21 +220,7 @@ export default function Cart() {
 
                           {/* Mobile: Quantity dropdown + Price badge */}
                           <div className="mt-3 flex w-full items-center justify-between sm:hidden">
-                            <select
-                              name="qty"
-                              id="qty"
-                              value={item.quantity}
-                              onChange={(e) => {
-                                setQuantity(item.id, parseInt(e.target.value, 10));
-                              }}
-                              className="form-select rounded-md bg-white px-2 py-1 text-xs outline-1 outline-offset-1 outline-line-control focus:outline-2 focus:-outline-offset-2 focus:outline-indigo-600 dark:bg-neutral-800"
-                            >
-                              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
-                                <option key={n} value={n}>
-                                  {n}
-                                </option>
-                              ))}
-                            </select>
+                            <QuantitySelect item={item} onChange={setQuantity} />
                             <PriceTag size="xs" align="end" price={item.price} originalPrice={item.compareAtPrice} />
                           </div>
                         </div>
@@ -240,6 +234,7 @@ export default function Cart() {
                                 type="button"
                                 disabled={item.quantity <= 1}
                                 onClick={() => updateQuantity(item.id, -1)}
+                                aria-label={`Decrease the quantity of ${item.name}`}
                               >
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="w-4 h-4">
                                   <path fillRule="evenodd" d="M4.25 12a.75.75 0 0 1 .75-.75h14a.75.75 0 0 1 0 1.5H5a.75.75 0 0 1-.75-.75Z" clipRule="evenodd" />
@@ -250,6 +245,7 @@ export default function Cart() {
                                 className="flex w-8 h-8 items-center justify-center rounded-full border border-neutral-400 bg-white hover:border-neutral-700 focus:outline-none disabled:cursor-default disabled:opacity-50 disabled:hover:border-neutral-400 dark:border-neutral-500 dark:bg-neutral-900 dark:hover:border-neutral-400 dark:disabled:hover:border-neutral-500"
                                 type="button"
                                 onClick={() => updateQuantity(item.id, 1)}
+                                aria-label={`Increase the quantity of ${item.name}`}
                               >
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="w-4 h-4">
                                   <path fillRule="evenodd" d="M12 3.75a.75.75 0 0 1 .75.75v6.75h6.75a.75.75 0 0 1 0 1.5h-6.75v6.75a.75.75 0 0 1-1.5 0v-6.75H4.5a.75.75 0 0 1 0-1.5h6.75V4.5a.75.75 0 0 1 .75-.75Z" clipRule="evenodd" />
@@ -496,6 +492,7 @@ export default function Cart() {
             </div>
           </div>
         </div>
+        )}
       </main>
 
       <Footer />

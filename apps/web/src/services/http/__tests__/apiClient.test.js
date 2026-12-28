@@ -3,11 +3,11 @@
 // under the adapter) is replaced.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import axios, { CanceledError } from "axios";
+import axios, { AxiosError, CanceledError } from "axios";
 import MockAdapter from "axios-mock-adapter";
 import api, { setAccessToken, getAccessToken, onAuthChange } from "../../api";
 import { setTransport } from "../dedupe";
-import { ErrorType, fieldErrorMap, parseRetryAfter } from "../errors";
+import { ErrorType, fieldErrorMap, parseRetryAfter, SERVER_STARTING } from "../errors";
 import { backoffDelay, RETRY_DEFAULTS } from "../retry";
 
 let mock;
@@ -116,6 +116,91 @@ describe("timeout", () => {
 
     expect(error.type).toBe(ErrorType.CANCELLED);
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("a server that was asleep", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  // Render's words for it, as plain text and without Retry-After.
+  const refused = [429, "Too Many Requests\n", { "content-type": "text/plain; charset=utf-8" }];
+
+  it("is asked again after a pause, a sign-in too, instead of blaming the visitor", async () => {
+    mock.onGet("/products").replyOnce(...refused).onGet("/products").reply(200, { items: ["ok"] });
+    mock.onPost("/auth/login").replyOnce(...refused).onPost("/auth/login").reply(200, { success: true });
+
+    const answers = Promise.all([api.get("/products"), api.post("/auth/login", {})]);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(calls).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect((await answers).map(({ status }) => status)).toEqual([200, 200]);
+    expect(calls).toHaveLength(4);
+  });
+
+  it("is given up after a good minute, with words that fit", async () => {
+    mock.onGet("/products").reply(...refused);
+
+    const answer = api.get("/products").catch((e) => e);
+    await vi.advanceTimersByTimeAsync(69_000);
+    expect(calls).toHaveLength(5);
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    const error = await answer;
+    expect(calls).toHaveLength(6);
+    expect(error).toMatchObject({ type: ErrorType.SERVER, code: SERVER_STARTING, status: 429, retryable: true });
+    expect(error.userMessage).toBe("The shop is just starting up. Please try again in a minute.");
+  });
+
+  // As seen on the live site: refused at first, which starts nothing. The next request starts
+  // the server, and whoever waits is answered 50 seconds later. Netlify waits 26 seconds.
+  it("is asked with patience until it answers, and not too often", async () => {
+    let awake = 0;
+    calls = [];
+    setTransport((config) => {
+      calls.push(config.url);
+      if (calls.length <= 2) {
+        const [status, data, headers] = refused;
+        return Promise.reject(new AxiosError("refused", "ERR_BAD_REQUEST", config, {}, { status, data, headers, config }));
+      }
+      awake ||= Date.now() + 50_000;
+      return new Promise((resolve, reject) => {
+        const netlify = setTimeout(
+          () => reject(new AxiosError("late", "ERR_BAD_RESPONSE", config, {}, { status: 504, data: "<HTML>", headers: {}, config })),
+          26_000,
+        );
+        const timer = setTimeout(
+          () => resolve({ data: { ok: true }, status: 200, statusText: "OK", headers: {}, config }),
+          Math.max(0, awake - Date.now()),
+        );
+        config.signal.addEventListener("abort", () => {
+          clearTimeout(timer);
+          clearTimeout(netlify);
+          reject(new CanceledError("canceled", config));
+        });
+      });
+    });
+
+    const answer = api.get("/products");
+    await vi.advanceTimersByTimeAsync(15_000 + 50_000);
+    expect((await answer).data).toEqual({ ok: true });
+    expect(calls).toHaveLength(4);
+  });
+
+  it("that never answers is given up after a while", async () => {
+    calls = [];
+    setTransport((config) => {
+      calls.push(config.url);
+      return new Promise((_, reject) => {
+        config.signal.addEventListener("abort", () => reject(new CanceledError("canceled", config)));
+      });
+    });
+
+    const answer = api.get("/products").catch((e) => e);
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect((await answer).type).toBe(ErrorType.TIMEOUT);
+    expect(calls).toHaveLength(3);
   });
 });
 

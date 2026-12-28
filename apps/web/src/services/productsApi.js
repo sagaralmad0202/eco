@@ -44,8 +44,8 @@ export const productsApi = {
    * @returns {Promise<{success: boolean, items: Array, pagination: Object,
    *   notice: Object|null}>} `notice` is set when the category was retired.
    */
-  async list(params = {}) {
-    const response = await api.get("/products", { params });
+  async list(params = {}, { signal } = {}) {
+    const response = await api.get("/products", { params, signal });
     return response.data;
   },
 
@@ -111,10 +111,10 @@ export const productsApi = {
    * counted without its own filter, so picking "M" still shows how many
    * styles come in "L".
    */
-  async facets(params = {}) {
+  async facets(params = {}, { signal } = {}) {
     // eslint-disable-next-line no-unused-vars
     const { page, limit, sort, ...rest } = params;
-    const response = await api.get("/products/facets", { params: rest });
+    const response = await api.get("/products/facets", { params: rest, signal });
     return response.data.data;
   },
 

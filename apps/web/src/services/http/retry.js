@@ -10,7 +10,7 @@
 // or a rate limit whose window will reopen. 4xx answers are deterministic —
 // sending the same bad payload again gets the same 422 — so they never retry.
 
-import { ErrorType } from "./errors";
+import { ErrorType, SERVER_STARTING } from "./errors";
 
 export const RETRY_DEFAULTS = Object.freeze({
   retries: 3, // after the first attempt: 500ms, 1s, 2s
@@ -19,10 +19,21 @@ export const RETRY_DEFAULTS = Object.freeze({
   // A Retry-After longer than this is surfaced to the user rather than
   // silently held: a spinner that sits for a minute looks like a hang.
   maxRetryAfterMs: 10_000,
+  // No answer in time is asked for again for this long, however often: a server that was
+  // asleep refuses the first request and lets the next ones wait, up to a minute.
+  patienceMs: 60_000,
 });
+
+// While its host refuses requests for it (see errors.js), a starting server is asked
+// again only now and then.
+const STARTING_PAUSES_MS = [5_000, 10_000, 15_000, 20_000, 20_000];
+const LONGEST_TIMEOUT_MS = 30_000;
 
 const SAFE_METHODS = new Set(["get", "head", "options"]);
 const RETRYABLE_STATUS = new Set([502, 503, 504]);
+
+// 504 is Netlify's word for it, after 26 seconds.
+const isUnanswered = (error) => error.type === ErrorType.TIMEOUT || error.status === 504;
 
 function readHeader(headers, name) {
   if (!headers) return undefined;
@@ -56,12 +67,14 @@ export function backoffDelay(retryIndex, opts = RETRY_DEFAULTS, random = Math.ra
 export function shouldAutoRetry(error, config) {
   const opts = retryOptions(config);
   if (!opts) return false;
-  if ((config._retryCount ?? 0) >= opts.retries) return false;
+  // Never reached the API, so whatever it was, sending it again does it only once.
+  if (error.code === SERVER_STARTING) return (config._startingCount ?? 0) < STARTING_PAUSES_MS.length;
   if (!isSafeToRetry(config)) return false;
+  if (isUnanswered(error)) return Date.now() - config._waitingSince < opts.patienceMs;
+  if ((config._retryCount ?? 0) >= opts.retries) return false;
 
   switch (error.type) {
     case ErrorType.NETWORK:
-    case ErrorType.TIMEOUT:
       return true;
     case ErrorType.RATE_LIMITED:
       return (error.retryAfter ?? 0) * 1000 <= opts.maxRetryAfterMs;
@@ -77,12 +90,26 @@ export function shouldAutoRetry(error, config) {
 /** How long to wait before the next attempt. 429 honours Retry-After. */
 export function retryDelay(error, config, random = Math.random) {
   const opts = retryOptions(config) ?? RETRY_DEFAULTS;
+  if (error.code === SERVER_STARTING) return STARTING_PAUSES_MS[config._startingCount ?? 0];
   const honoursRetryAfter =
     error.type === ErrorType.RATE_LIMITED || error.code === "IDEMPOTENCY_IN_PROGRESS";
   if (honoursRetryAfter && error.retryAfter != null) {
     return error.retryAfter * 1000;
   }
   return backoffDelay(config._retryCount ?? 0, opts, random);
+}
+
+/** Remembers the attempt, right before the next one. */
+export function countRetry(error, config) {
+  const refused = error.code === SERVER_STARTING;
+  const counter = refused ? "_startingCount" : "_retryCount";
+  config[counter] = (config[counter] ?? 0) + 1;
+  // The waiting begins with a request that is let in.
+  if (refused) delete config._waitingSince;
+  // A slow server gets more time instead of more requests.
+  if (refused || isUnanswered(error)) {
+    config._timeoutMs = Math.max(config._timeoutMs, Math.min(config._timeoutMs * 2, LONGEST_TIMEOUT_MS));
+  }
 }
 
 /** setTimeout as a promise that rejects at once if `signal` aborts. */

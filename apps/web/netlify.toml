@@ -1,4 +1,32 @@
+# Netlify settings for the shop. In Netlify, set the base directory to apps/web.
+# How to put it online: docs/architecture/DEPLOYMENT_AND_ROLLBACK.md
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+  VITE_API_BASE_URL = "/api"
+
+# The API is reached through this site. Browsers drop cookies that come from
+# another site, and with them the sign-in and the cart of a guest.
+# Netlify signs these requests with the variable named here, so the backend can
+# believe which visitor they come from. The first rule that fits wins.
+[[redirects]]
+  from = "/api/*"
+  to = "https://eco-3496.onrender.com/api/:splat"
+  status = 200
+  force = true
+  signed = "NETLIFY_PROXY_SECRET"
+
 [[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"

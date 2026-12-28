@@ -1,4 +1,6 @@
-import api, { API_BASE_URL } from "./api";
+import api, { API_BASE_URL, PASSWORD_TIMEOUT_MS, setAccessToken } from "./api";
+
+const withPassword = { timeout: PASSWORD_TIMEOUT_MS };
 
 /**
  * Where the browser goes to start a social sign-in. return_url brings it back to
@@ -17,7 +19,7 @@ export const authApi = {
    * @returns {Promise<Object>} Backend response data { user, accessToken, refreshToken }
    */
   async register(userData) {
-    const response = await api.post("/auth/register", userData);
+    const response = await api.post("/auth/register", userData, withPassword);
     return response.data;
   },
 
@@ -27,7 +29,7 @@ export const authApi = {
    * @returns {Promise<Object>} Backend response data { user, accessToken, refreshToken }
    */
   async login(credentials) {
-    const response = await api.post("/auth/login", credentials);
+    const response = await api.post("/auth/login", credentials, withPassword);
     return response.data;
   },
 
@@ -36,7 +38,9 @@ export const authApi = {
    * @returns {Promise<Object>} { user }
    */
   async getMe() {
-    const response = await api.get("/auth/me");
+    // Asked again for a minute and a half: a server that was asleep needs up to
+    // a minute, and giving up earlier would show a signed-in shopper as signed out.
+    const response = await api.get("/auth/me", { retry: { retries: 6 } });
     return response.data;
   },
 
@@ -95,7 +99,20 @@ export const authApi = {
    * @returns {Promise<Object>} { success, message }
    */
   async resetPassword({ token, password }) {
-    const response = await api.post("/auth/reset-password", { token, password });
+    const response = await api.post("/auth/reset-password", { token, password }, withPassword);
+    return response.data;
+  },
+
+  /**
+   * Change the password of the signed-in shopper. The server ends every session
+   * and answers with a new one for this browser.
+   *
+   * @param {Object} payload - { currentPassword, newPassword }
+   * @returns {Promise<Object>} { success, message }
+   */
+  async changePassword({ currentPassword, newPassword }) {
+    const response = await api.post("/auth/change-password", { currentPassword, newPassword }, withPassword);
+    setAccessToken(response.data.data.accessToken);
     return response.data;
   },
 

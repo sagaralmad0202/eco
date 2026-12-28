@@ -1,14 +1,8 @@
 import { createSlice } from "@reduxjs/toolkit";
-
-const getInitialTheme = () => {
-  if (typeof window !== "undefined") {
-    return localStorage.getItem("theme") || "light";
-  }
-  return "light";
-};
+import { savedTheme, showTheme } from "../../utils/theme";
 
 const initialState = {
-  theme: getInitialTheme(),
+  theme: savedTheme() || "light",
   quickViewProduct: null,
   isQuickViewOpen: false,
   isSearchOpen: false,
@@ -21,26 +15,11 @@ export const uiSlice = createSlice({
   reducers: {
     setTheme: (state, action) => {
       state.theme = action.payload;
-      if (typeof window !== "undefined") {
-        localStorage.setItem("theme", action.payload);
-        if (action.payload === "dark") {
-          document.documentElement.classList.add("dark");
-        } else {
-          document.documentElement.classList.remove("dark");
-        }
-      }
+      showTheme(state.theme);
     },
     toggleTheme: (state) => {
-      const nextTheme = state.theme === "light" ? "dark" : "light";
-      state.theme = nextTheme;
-      if (typeof window !== "undefined") {
-        localStorage.setItem("theme", nextTheme);
-        if (nextTheme === "dark") {
-          document.documentElement.classList.add("dark");
-        } else {
-          document.documentElement.classList.remove("dark");
-        }
-      }
+      state.theme = state.theme === "light" ? "dark" : "light";
+      showTheme(state.theme);
     },
     openQuickView: (state, action) => {
       state.quickViewProduct = action.payload;

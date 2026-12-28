@@ -124,12 +124,15 @@ export const fetchCategories = createAsyncThunk(
  * The shop grid: one page of the catalogue for the current category,
  * search and filters. The backend filters, sorts and paginates the whole
  * catalogue, so the page shown is exactly the page asked for.
+ *
+ * dispatch() returns a promise with abort(). Call it when the filters change,
+ * or a slow answer to the old ones would replace the products of the new ones.
  */
 export const fetchCatalogue = createAsyncThunk(
   "products/fetchCatalogue",
-  async (query = {}, { rejectWithValue }) => {
+  async (query = {}, { rejectWithValue, signal }) => {
     try {
-      const response = await productsApi.list(query);
+      const response = await productsApi.list(query, { signal });
       return {
         items: toCardProducts(response.items || []),
         pagination: response.pagination ?? null,
@@ -201,6 +204,7 @@ export const productsSlice = createSlice({
         state.catalogue.search = action.payload.search;
       })
       .addCase(fetchCatalogue.rejected, (state, action) => {
+        if (action.meta.aborted) return; // the next request has started already
         state.catalogue.status = "failed";
         state.catalogue.error = action.payload ?? "We’re having trouble loading this content.";
       });

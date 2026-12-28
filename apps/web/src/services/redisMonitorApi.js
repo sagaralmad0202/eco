@@ -1,5 +1,27 @@
 import api, { API_BASE_URL as BASE_URL, getAccessToken } from "./api";
 
+/**
+ * Read a Server-Sent Events stream and hand over the text of each message.
+ * Named events (the greeting) and comments (the pings) are not messages.
+ */
+async function readMessages(body, onMessage) {
+  const reader = body.pipeThrough(new TextDecoderStream()).getReader();
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    const blocks = (text + value).split("\n\n");
+    // The last block may continue in the next chunk.
+    text = blocks.pop();
+    for (const block of blocks) {
+      const lines = block.split("\n");
+      if (lines.some((line) => line.startsWith("event:"))) continue;
+      const data = lines.filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart());
+      if (data.length) onMessage(data.join("\n"));
+    }
+  }
+}
+
 export const redisMonitorApi = {
   /**
    * Fetch overview metrics (hits, misses, hit ratio, memory, server info)
@@ -75,60 +97,36 @@ export const redisMonitorApi = {
    * @returns {Function} cleanup - Function to disconnect the stream
    */
   subscribeToLiveEvents(onEvent, onStatusChange) {
-    let eventSource = null;
-    let reconnectTimeout = null;
-    let isDisposed = false;
+    const stop = new AbortController();
+    let retry = null;
 
-    const connect = () => {
-      if (isDisposed) return;
+    const connect = async () => {
       onStatusChange?.("connecting");
-
-      const token = getAccessToken();
-      const sseUrl = `${BASE_URL}/admin/redis/events${token ? `?token=${encodeURIComponent(token)}` : ""}`;
-
-      eventSource = new EventSource(sseUrl, { withCredentials: true });
-
-      eventSource.onopen = () => {
-        if (isDisposed) {
-          eventSource.close();
-          return;
-        }
+      try {
+        // Not EventSource: it cannot send a header, and a token in the address
+        // would end up in server logs.
+        const token = getAccessToken();
+        const response = await fetch(`${BASE_URL}/admin/redis/events`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          credentials: "include",
+          signal: stop.signal,
+        });
+        if (!response.ok) throw new Error(`The server answered ${response.status}`);
         onStatusChange?.("open");
-      };
-
-      eventSource.onmessage = (e) => {
-        if (!e.data || isDisposed) return;
-        try {
-          const parsed = JSON.parse(e.data);
-          onEvent(parsed);
-        } catch {
-          // ignore heartbeats or raw ping comments
-        }
-      };
-
-      eventSource.onerror = (err) => {
-        if (isDisposed) return;
+        await readMessages(response.body, (data) => onEvent(JSON.parse(data)));
+        throw new Error("The server closed the stream");
+      } catch {
+        if (stop.signal.aborted) return;
         onStatusChange?.("error");
-        eventSource.close();
-
-        // Safe exponential or bounded backoff reconnect (retry in 3s)
-        reconnectTimeout = setTimeout(() => {
-          if (!isDisposed) {
-            connect();
-          }
-        }, 3000);
-      };
+        retry = setTimeout(connect, 3000);
+      }
     };
 
     connect();
 
     return () => {
-      isDisposed = true;
-      if (reconnectTimeout) clearTimeout(reconnectTimeout);
-      if (eventSource) {
-        eventSource.close();
-        eventSource = null;
-      }
+      stop.abort();
+      clearTimeout(retry);
       onStatusChange?.("closed");
     };
   },

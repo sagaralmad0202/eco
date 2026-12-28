@@ -1,4 +1,4 @@
-import { useCallback, useEffect, lazy, Suspense } from "react";
+import { useCallback, useEffect, useState, lazy, Suspense } from "react";
 import { Routes, Route, Navigate, useLocation, useMatch, useSearchParams } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
 import Header from "./components/layout/Header";
@@ -10,12 +10,7 @@ import Footer from "./components/layout/Footer";
 import ScrollToTop from "./components/layout/ScrollToTop";
 import ErrorBoundary from "./components/common/ErrorBoundary";
 import OfflineBanner from "./components/common/OfflineBanner";
-import PageSkeleton from "./components/skeletons/PageSkeleton";
-import ShopSkeleton from "./components/skeletons/ShopSkeleton";
-import CartSkeleton from "./components/skeletons/CartSkeleton";
-import HeaderSkeleton from "./components/skeletons/HeaderSkeleton";
-import FooterSkeleton from "./components/skeletons/FooterSkeleton";
-import ProductDetailsSkeleton from "./components/product/ProductDetailsSkeleton";
+import RouteSkeleton from "./components/skeletons/RouteSkeleton";
 import SectionSliderProductCardSkeleton from "./components/skeletons/SectionSliderProductCardSkeleton";
 import SectionSliderLargeProductSkeleton from "./components/skeletons/SectionSliderLargeProductSkeleton";
 import SectionSpecialOfferSkeleton from "./components/skeletons/SectionSpecialOfferSkeleton";
@@ -129,6 +124,10 @@ export default function App() {
   const dispatch = useAppDispatch();
   const location = useLocation();
   const isOAuthCallback = Boolean(useMatch("/oauth/callback"));
+  // The first page of a visit is shown at once; pages gone to later fade in.
+  const [firstPath] = useState(location.pathname);
+  const [hasMoved, setHasMoved] = useState(false);
+  if (!hasMoved && location.pathname !== firstPath) setHasMoved(true);
   const isAuthenticated = useAppSelector(selectIsAuthenticated);
   const isAuthInitialized = useAppSelector(selectIsAuthInitialized);
 
@@ -154,36 +153,6 @@ export default function App() {
     dispatch(fetchCart());
   }, [dispatch, isAuthenticated, isAuthInitialized]);
 
-  const renderRouteSkeleton = () => {
-    const path = location.pathname;
-    if (path.startsWith("/products/")) {
-      return (
-        <div className="bg-white text-neutral-900 dark:bg-neutral-900 dark:text-neutral-200 min-h-screen">
-          <div className="sticky top-0 z-50 border-b border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
-            <HeaderSkeleton />
-          </div>
-          <main className="container mt-5 lg:mt-11 min-h-[60vh] px-4">
-            <ProductDetailsSkeleton />
-          </main>
-          <FooterSkeleton />
-        </div>
-      );
-    }
-    if (
-      path === "/shop" ||
-      path.startsWith("/collections") ||
-      path.startsWith("/collection") ||
-      path === "/sale-collection" ||
-      path.startsWith("/search")
-    ) {
-      return <ShopSkeleton />;
-    }
-    if (path === "/cart" || path === "/checkout") {
-      return <CartSkeleton />;
-    }
-    return <PageSkeleton />;
-  };
-
   return (
     <>
       <ScrollToTop />
@@ -193,7 +162,8 @@ export default function App() {
       {/* Outside Suspense so a failed lazy chunk is caught too. Keyed by path:
           navigating away from a crashed page clears the error. */}
       <ErrorBoundary resetKey={location.pathname}>
-      <Suspense fallback={renderRouteSkeleton()}>
+      <Suspense fallback={<RouteSkeleton path={location.pathname} />}>
+        <div className={hasMoved ? "page-enter" : undefined}>
         <Routes>
           {/* Auth Public Pages */}
           <Route path="/signup" element={<SignUp />} />
@@ -240,6 +210,7 @@ export default function App() {
           {/* Unknown addresses get a helpful page, never the sign-in screen. */}
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </div>
       </Suspense>
       </ErrorBoundary>
     </>

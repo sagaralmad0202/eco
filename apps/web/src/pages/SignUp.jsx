@@ -42,7 +42,6 @@ export default function SignUp() {
   const dispatch = useAppDispatch();
   const { loading, error, success } = useAppSelector(selectSignupState);
 
-  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState(location.state?.email || "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -53,12 +52,6 @@ export default function SignUp() {
   const [confirmAdult, setConfirmAdult] = useState(false);
   const [acceptPrivacy, setAcceptPrivacy] = useState(false);
   const [marketingOptIn, setMarketingOptIn] = useState(false);
-
-  useEffect(() => {
-    if (location.state?.email) {
-      setEmail(location.state.email);
-    }
-  }, [location.state]);
 
   useEffect(() => {
     dispatch(clearSignupState());
@@ -99,7 +92,7 @@ export default function SignUp() {
     }
 
     const payload = {
-      fullName: fullName.trim() || email.split("@")[0] || "User",
+      fullName: email.split("@")[0] || "User",
       email: email.trim().toLowerCase(),
       password,
       confirmPassword,

@@ -1,61 +1,46 @@
-import React from "react";
 import HeaderSkeleton from "./HeaderSkeleton";
 import FooterSkeleton from "./FooterSkeleton";
 import ProductCardSkeleton from "./ProductCardSkeleton";
+import Bone from "./Bone";
 
+/** The row of departments, while they are on their way. */
+export function DepartmentsSkeleton() {
+  return (
+    <div className="flex gap-2 overflow-hidden" aria-hidden="true">
+      {[50, 88, 63, 118, 62].map((width, index) => (
+        <Bone key={index} className="h-11 shrink-0 rounded-full" style={{ width }} />
+      ))}
+    </div>
+  );
+}
+
+/** The whole shop page, in the places of the real one (pages/SaleCollection.jsx). */
 export default function ShopSkeleton() {
   return (
-    <div className="nc-SaleCollection relative min-h-screen bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100">
-      {/* Sticky Header */}
+    <div className="nc-SaleCollection relative min-h-screen bg-white dark:bg-neutral-900">
       <div className="sticky top-0 z-50 border-b border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
         <HeaderSkeleton />
       </div>
-
-      {/* Main Container */}
-      <div className="container mx-auto flex flex-col gap-y-12 py-12 sm:gap-y-16 sm:py-16 lg:gap-y-16 lg:py-20 px-4 sm:px-8 text-left">
-        {/* Title + Subtitle */}
-        <div className="max-w-2xl space-y-4">
-          <div className="h-10 w-64 sm:w-80 rounded-xl bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
-          <div className="h-4 w-full max-w-md rounded-md bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
-          <div className="h-4 w-3/4 max-w-sm rounded-md bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
+      <div className="container mx-auto px-4 pt-8 pb-12 text-left sm:px-8 sm:pt-10 lg:pt-10 lg:pb-20">
+        <Bone className="h-5 w-12" />
+        <Bone className="mt-3 h-9 w-48 sm:h-10" />
+        <Bone className="mt-3 h-6 w-20" />
+        <div className="mt-7">
+          <DepartmentsSkeleton />
         </div>
-
-        {/* Filter Bar Skeleton */}
-        <div className="space-y-6">
-          {/* Subcategory Pills */}
-          <div className="flex flex-wrap gap-2.5">
-            {[90, 80, 70, 85, 75, 80, 95].map((w, idx) => (
-              <div
-                key={idx}
-                className="h-10 rounded-full bg-neutral-200 dark:bg-neutral-800 animate-pulse"
-                style={{ width: `${w}px` }}
-              />
-            ))}
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-neutral-200 pt-8 dark:border-neutral-800">
+          <div className="flex gap-2">
+            <Bone className="h-11 w-[162px] rounded-full" />
+            <Bone className="h-11 w-[101px] rounded-full" />
           </div>
-
-          {/* Filter Dropdowns row */}
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-neutral-200/80 dark:border-neutral-800">
-            <div className="flex flex-wrap gap-3">
-              {[1, 2, 3].map((item) => (
-                <div
-                  key={item}
-                  className="h-10 w-28 rounded-full bg-neutral-200 dark:bg-neutral-800 animate-pulse"
-                />
-              ))}
-            </div>
-            <div className="h-10 w-36 rounded-full bg-neutral-200 dark:bg-neutral-800 animate-pulse" />
-          </div>
+          <Bone className="h-10 w-[135px] rounded-full" />
         </div>
-
-        {/* Product Grid Skeleton */}
-        <div className="catalog-grid w-full">
-          {Array.from({ length: 8 }).map((_, idx) => (
-            <ProductCardSkeleton key={idx} gridMode={true} />
+        <div className="catalog-grid mt-8 w-full lg:mt-10">
+          {Array.from({ length: 8 }, (_, index) => (
+            <ProductCardSkeleton key={index} gridMode />
           ))}
         </div>
       </div>
-
-      {/* Footer */}
       <FooterSkeleton />
     </div>
   );

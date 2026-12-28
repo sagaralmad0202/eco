@@ -167,6 +167,9 @@ const ExploringCard = ({ card, index, fallbackIcon }) => {
         <img
           alt=""
           src={DECORATIONS[index % DECORATIONS.length]}
+          width="358"
+          height="376"
+          loading="lazy"
           className="h-full w-full object-contain object-right-bottom opacity-60"
         />
       </div>

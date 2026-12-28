@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useSelector } from "react-redux";
 import toast from "react-hot-toast";
 import Header from "../components/layout/Header";
@@ -91,25 +91,18 @@ const infoBlocks = [
 export default function Contact() {
   const currentUser = useSelector(selectUser);
 
-  const [formData, setFormData] = useState({
+  // Name and email come from the account until the visitor types their own.
+  const [typed, setTyped] = useState({});
+  const formData = {
     fullName: currentUser?.fullName || "",
     email: currentUser?.email || "",
     message: "",
-  });
+    ...typed,
+  };
   const [fieldErrors, setFieldErrors] = useState({});
   // Ref-guarded: a double-click sends one message, not two. `submitting`
   // drives the disabled button and spinner; it is cleared in a finally.
   const { run: sendMessage, pending: submitting } = useAsyncAction(submitContactMessage);
-
-  useEffect(() => {
-    if (currentUser) {
-      setFormData((prev) => ({
-        ...prev,
-        fullName: prev.fullName || currentUser.fullName || "",
-        email: prev.email || currentUser.email || "",
-      }));
-    }
-  }, [currentUser]);
 
   const validateLocally = () => {
     const errors = {};
@@ -124,7 +117,7 @@ export default function Contact() {
   };
 
   const handleChange = (field) => (e) => {
-    setFormData((prev) => ({ ...prev, [field]: e.target.value }));
+    setTyped((prev) => ({ ...prev, [field]: e.target.value }));
     if (fieldErrors[field]) {
       setFieldErrors((prev) => {
         const next = { ...prev };
@@ -153,11 +146,7 @@ export default function Contact() {
 
     if (result.ok) {
       toast.success("Your message has been sent successfully.");
-      setFormData({
-        fullName: currentUser?.fullName || "",
-        email: currentUser?.email || "",
-        message: "",
-      });
+      setTyped({});
       return;
     }
 

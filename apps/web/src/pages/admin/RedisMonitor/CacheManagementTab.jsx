@@ -6,12 +6,10 @@ import {
   CheckCircleIcon,
   ArrowPathIcon,
 } from "@heroicons/react/24/outline";
-import toast from "react-hot-toast";
 
 export default function CacheManagementTab({
   onDeleteKey,
   onInvalidatePattern,
-  auditLog = [],
   isLoading,
 }) {
   const [selectedPattern, setSelectedPattern] = useState("cache:products:list:*");

@@ -13,7 +13,7 @@
 import axios, { AxiosError, CanceledError } from "axios";
 import { isProtectedPath, loginPathFor } from "../utils/authRedirect";
 import { normalizeError, ErrorType } from "./http/errors";
-import { shouldAutoRetry, retryDelay, sleep } from "./http/retry";
+import { countRetry, retryDelay, shouldAutoRetry, sleep } from "./http/retry";
 import { isOnline } from "./http/onlineStatus";
 import { dedupingAdapter } from "./http/dedupe";
 
@@ -22,7 +22,8 @@ const CONFIGURED_API_URL =
 
 // In development the Vite dev server forwards this path to CONFIGURED_API_URL
 // (vite.config.js), so requests stay on the page's own origin and the session
-// cookies are first-party. Production builds call the backend directly.
+// cookies are first-party. The website does the same: netlify.toml sets /api and
+// passes it on. A backend on another site only works for pages without cookies.
 export const API_BASE_URL = import.meta.env.DEV
   ? new URL(CONFIGURED_API_URL, window.location.origin).pathname.replace(/\/$/, "")
   : CONFIGURED_API_URL;
@@ -30,6 +31,8 @@ export const API_BASE_URL = import.meta.env.DEV
 export const DEFAULT_TIMEOUT_MS = Number(import.meta.env.VITE_API_TIMEOUT_MS) || 10_000;
 // Multipart bodies (avatar, product images) get longer on slow uplinks.
 export const UPLOAD_TIMEOUT_MS = 60_000;
+// Checking a password is slow on purpose, on a small server several seconds.
+export const PASSWORD_TIMEOUT_MS = 30_000;
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -219,6 +222,7 @@ api.interceptors.request.use(async (config) => {
 
   // Same id across retries, so the backend log shows all attempts together.
   config._requestId ??= newRequestId();
+  config._waitingSince ??= Date.now();
   config.headers["X-Request-Id"] = config._requestId;
 
   armAbortController(config);
@@ -252,9 +256,11 @@ api.interceptors.response.use(
 
     if (!config || error.type === ErrorType.CANCELLED) throw error;
 
-    // 401 → one silent refresh, then replay this request once.
+    // 401 → one silent refresh, then replay this request once. A wrong
+    // password is a 401 as well, but no new session makes it right.
     if (
       error.type === ErrorType.UNAUTHORIZED &&
+      error.code !== "WRONG_PASSWORD" &&
       !config._retriedAfterRefresh &&
       !matches(config.url, NO_REFRESH_PATHS)
     ) {
@@ -278,7 +284,7 @@ api.interceptors.response.use(
 
     if (shouldAutoRetry(error, config)) {
       const delay = retryDelay(error, config);
-      config._retryCount = (config._retryCount ?? 0) + 1;
+      countRetry(error, config);
       try {
         await sleep(delay, config._userSignal);
       } catch (abortReason) {

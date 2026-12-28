@@ -189,14 +189,18 @@ export function useCart() {
     [dispatch],
   );
 
+  /** Sends every quantity still waiting, and resolves once the server has answered them all. */
   const flushPendingUpdates = useCallback(() => {
+    const answers = [];
     for (const [itemId, sync] of lineSync.entries()) {
+      answers.push(new Promise((resolve) => sync.waiters.push(resolve)));
       if (sync.timer) {
         clearTimeout(sync.timer);
         sync.timer = null;
         sendLine(itemId);
       }
     }
+    return Promise.all(answers);
   }, [sendLine]);
 
   const removeFromCart = useCallback(
@@ -306,6 +310,9 @@ export function useCart() {
       closeCart,
       toggleCart,
       isLoading: status === "loading",
+      // Nothing known about the bag yet: neither its lines nor that it is empty.
+      isComing: items.length === 0 && (status === "idle" || status === "loading"),
+      hasFailed: items.length === 0 && status === "failed",
       isMutating,
       error,
       clearError,
