@@ -179,6 +179,7 @@ setup worked.
 | `npm run db:deploy`   | Apply migrations in production (never `migrate dev`) |
 | `npm run db:backup`   | Save the database into a file: [Backup and recovery](../../../docs/architecture/BACKUP_AND_RECOVERY.md) |
 | `npm run db:restore-drill` | Check that the newest backup can be restored    |
+| `npm run db:restore`  | Put a backup into a new, empty database              |
 
 ---
 

@@ -18,7 +18,7 @@ PostgreSQL, the shop, the admin site and the phone app. No new server is require
 | Largest layout shift in the shop | 0.76 | 0.04 (good is up to 0.1) |
 | Processor time for one product list | 22 ms | 3 ms |
 | Files of the built shop | 15.8 MB | 6.7 MB |
-| Backend tests | 735 passed, 4 failed | 959 passed, and 84 new ones with a real database |
+| Backend tests | 735 passed, 4 failed | 961 passed, and 85 new ones with a real database |
 
 These numbers compare two versions under the same conditions. On the live server, which has a tenth of a
 processor, a list of 24 products began to arrive after 0.4 s instead of 1.2 s (median of six requests, 0.3 s of it
@@ -37,7 +37,8 @@ for the way there). The server keeps a list for a minute; the first visitor afte
 - The backend reconnects by itself after the database restarted. Before, it stayed down until somebody restarted it.
 - Failed background jobs are kept and can be repeated. Orders and payments are protected against double clicks across servers.
 - Shop, admin site and phone app wait for a sleeping server and show no error meanwhile.
-- Backup, restore test and a recovery guide exist.
+- Backup, restore and a recovery guide exist. The live database was saved and completely restored on a computer
+  of the owner.
 
 **Operation**
 - p50, p95 and p99 of every address in the admin site, plus metrics, alerts and a dashboard for Prometheus and Grafana.
@@ -53,7 +54,7 @@ for the way there). The server keeps a list for a minute; the first visitor afte
 
 | Decision | Why it is open |
 |---|---|
-| Where to keep backups, and who schedules them | they contain customers' data (point 26) |
+| Where to keep a second copy of the backups, and who schedules them | the first one was made by hand; they contain customers' data (point 26) |
 | Switch automatic release and rollback on | changes GitHub and Render (point 31) |
 | Put the shop online at Netlify | needs a new site and a secret; the steps are in [Deployment and rollback](docs/architecture/DEPLOYMENT_AND_ROLLBACK.md#putting-the-shop-online) |
 | A paid plan for the backend | the free server sleeps after 15 minutes without visitors, and the next one waits about a minute, sometimes three |
@@ -65,15 +66,16 @@ for the way there). The server keeps a list for a minute; the first visitor afte
 | Risk | How it is handled |
 |---|---|
 | The old version cannot read Argon2id, so going back would lock people out | two releases: the first reads both kinds and still writes the old one (`PASSWORD_HASHING=bcrypt`); the setting is removed after some days |
-| Two database migrations | not run on the live database yet. They only record what it already has, and the backend works without them |
+| Database migrations | the two of this release ran on the live database with it; they only recorded what it already had. Render runs new ones while it deploys, so look at them before a deployment |
 | The backend goes live by hand in Render | the steps are in [Deployment and rollback](docs/architecture/DEPLOYMENT_AND_ROLLBACK.md) |
 
 ## Not verified
 
-On the live server: signing in, orders, payments, uploads and emails with this version (what a visitor can reach
-was checked there). And in general: a real load balancer, the automatic release and a rollback on Render, a backup
-of the live database, Netlify's signature (only imitated), the phone app on a real phone and on Android (only in
-the iPhone simulator), and browsers other than Chromium.
+On the live server: signing in as a customer, placing an order, payments, uploads and emails with this version
+(what a visitor can reach was checked there, and the owner signed in to the admin site). And in general: a real
+load balancer, the automatic release and a rollback on Render, a restore at Neon itself, Netlify's signature (only
+imitated), the phone app on a real phone and on Android (only in the iPhone simulator), and browsers other than
+Chromium.
 
 ## Where to read more
 

@@ -30,6 +30,7 @@
     "db:seed:women-tops": "node scripts/seedWomenTops.js",
     "db:reset": "prisma migrate reset",
     "db:backup": "node scripts/backupDatabase.js",
+    "db:restore": "node scripts/restoreBackup.js",
     "db:restore-drill": "node scripts/restoreDrill.js",
     "release:check": "node scripts/release.js",
     "migrate-images": "node scripts/migrateImagesToStorage.js",

@@ -8,12 +8,9 @@
 //                       postgresql://postgres:password@localhost:5432/postgres
 //   BACKUP_DIR, PG_BIN  as in scripts/backupDatabase.js
 //
-// It restores into a new database there, compares every table with what the
-// backup says, and deletes that database again. It never touches any other
-// database, and refuses servers that are not on this computer.
-//
-// Restoring the real shop is described in docs/architecture/BACKUP_AND_RECOVERY.md.
-const { readFile } = require("node:fs/promises");
+// It restores into a new database there, in the same way as restoreBackup.js, compares
+// every table with what the backup says, and deletes that database again. It never
+// touches any other database, and refuses servers that are not on this computer.
 const path = require("node:path");
 
 const backup = require("./lib/backup");
@@ -25,33 +22,13 @@ async function drill({ file, server }) {
   if (!THIS_COMPUTER.includes(url.hostname)) {
     throw new Error("RESTORE_DRILL_URL must be a server on this computer");
   }
-  const manifest = JSON.parse(await readFile(backup.manifestOf(file), "utf8"));
-  if ((await backup.sha256(file)) !== manifest.sha256) {
-    throw new Error("The file is not the one that was saved: its checksum is different");
-  }
-
+  const manifest = await backup.readManifest(file);
   const env = backup.connectionEnv(server);
   const name = `eco_restore_drill_${process.pid}_${Date.now()}`;
   await backup.run("createdb", ["--template=template0", name], env);
   try {
-    const started = performance.now();
-    await backup.run(
-      "pg_restore",
-      ["--no-owner", "--no-privileges", "--exit-on-error", `--dbname=${name}`, file],
-      env,
-    );
-    const seconds = (performance.now() - started) / 1000;
     url.pathname = `/${name}`;
-    const { restored, newestOrder } = await backup.withDatabase(url.href, async (db) => ({
-      restored: await backup.countRows(db),
-      newestOrder: await backup.newestOrder(db),
-    }));
-    const tables = new Set([...Object.keys(manifest.tables), ...Object.keys(restored)]);
-    const different = [...tables]
-      .filter((table) => manifest.tables[table] !== restored[table])
-      .map((table) => `${table}: ${manifest.tables[table] ?? "none"} saved, ${restored[table] ?? "none"} restored`);
-    if (different.length) throw new Error(`These tables are not the same:\n  ${different.join("\n  ")}`);
-    return { manifest, seconds, newestOrder };
+    return await backup.restore({ file, manifest, address: url.href });
   } finally {
     await backup.run("dropdb", ["--if-exists", "--force", name], env);
   }
@@ -61,20 +38,8 @@ async function main() {
   if (!process.env.RESTORE_DRILL_URL) {
     throw new Error("Set RESTORE_DRILL_URL to a PostgreSQL server on this computer");
   }
-  let [file] = process.argv.slice(2);
-  if (!file) {
-    const dir = backup.backupFolder();
-    const [newest] = await backup.listBackups(dir);
-    if (!newest) throw new Error(`There is no backup in ${dir}`);
-    file = path.join(dir, newest);
-  }
-  const { manifest, seconds, newestOrder } = await drill({ file: path.resolve(file), server: process.env.RESTORE_DRILL_URL });
-  const rows = Object.values(manifest.tables).reduce((sum, n) => sum + n, 0);
-  console.log(
-    `The backup of ${manifest.createdAt} can be restored: all ${rows} rows of ` +
-      `${Object.keys(manifest.tables).length} tables, in ${seconds.toFixed(1)} s. ` +
-      `Newest order in it: ${newestOrder ?? "none"}.`,
-  );
+  const result = await drill({ file: await backup.chosenBackup(), server: process.env.RESTORE_DRILL_URL });
+  console.log(`The backup of ${result.createdAt} can be restored: ${backup.inWords(result)}`);
 }
 
 if (require.main === module) {

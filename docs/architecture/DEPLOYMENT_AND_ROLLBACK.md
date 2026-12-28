@@ -14,7 +14,7 @@ needed to run on more than one server. Losing data is another matter:
 | Admin (`apps/admin`) | Netlify | a push to `main` | an earlier deploy, at once |
 | Shop (`apps/web`) | prepared for Netlify, but this version has no address yet: [Putting the shop online](#putting-the-shop-online) | then like the admin | then like the admin |
 | Phone app (`apps/mobile`) | the customer's phone | no store build is set up yet (there is no `eas.json`) | - |
-| Database | Neon | **by hand**, before the code that needs it | never automatically |
+| Database | Neon | with the backend: Render runs [new migrations](#changes-to-the-database) before the new version starts | never automatically |
 
 ## The order of a release
 
@@ -99,8 +99,8 @@ flowchart TD
 ```
 
 The checks only read. What fails is asked three times, so one lost answer does not
-undo a release. The database is never touched. Nothing is installed in this job, so
-no package can read the key.
+undo a release. The job itself never touches the database. Nothing is installed in it,
+so no package can read the key.
 
 By hand, at any time, without changing anything:
 
@@ -144,6 +144,11 @@ If a migration has damaged data, that is a case for
 The tables change with `npm run db:deploy`, which only runs migrations that have not
 run yet. Never use `migrate dev`, `migrate reset` or `db push` with the live database.
 
+**A migration on `main` runs with the next deployment, and nobody is asked again.** On
+28 December 2026 two of them ran on the live database one minute before the new version
+started. So Render does it while it deploys (to be seen in the service under *Settings* →
+*Build Command*).
+
 | Wish | In this release | In a later one, when no old code runs any more |
 |---|---|---|
 | New table or column | add it, a column empty or with a default | - |
@@ -152,8 +157,9 @@ run yet. Never use `migrate dev`, `migrate reset` or `db push` with the live dat
 | A column must have a value | fill the gaps, the code always writes it | `SET NOT NULL` |
 | New index on a big table | `CREATE INDEX CONCURRENTLY` in a migration of its own | - |
 
-Before it: note the time (Neon can [turn back to it](BACKUP_AND_RECOVERY.md#b-turn-the-database-back)),
-make a backup, and look at what will run:
+Before a deployment with a migration: note the time (Neon can
+[turn back to it](BACKUP_AND_RECOVERY.md#b-turn-the-database-back)), make a backup, and
+look at what will run:
 
 ```bash
 cd apps/backend && npx prisma migrate status
@@ -181,8 +187,8 @@ So, in this order:
 4. `npm run release:check` in `apps/backend`, and a look at the admin site.
 5. After some days without trouble, remove `PASSWORD_HASHING`.
 
-The backend went live on 28 December 2026. Step 5 is still to come, and the two migrations have
-not run on the live database yet.
+The backend went live on 28 December 2026, and the two migrations ran with it. Step 5 is
+still to come.
 
 ## Putting the shop online
 

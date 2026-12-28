@@ -4,7 +4,8 @@ const { tmpdir } = require("node:os");
 const path = require("node:path");
 
 const { backUp, removeOutdated } = require("../../scripts/backupDatabase");
-const { manifestOf } = require("../../scripts/lib/backup");
+const { connectionEnv, manifestOf, run } = require("../../scripts/lib/backup");
+const { restoreInto } = require("../../scripts/restoreBackup");
 const { drill } = require("../../scripts/restoreDrill");
 const { emptyDatabase, prisma } = require("./helpers/app");
 const { createProduct, createUser } = require("./helpers/data");
@@ -50,10 +51,31 @@ const createOrder = () =>
     expect(Object.keys(manifest.tables).filter((table) => table.startsWith("pgboss"))).toEqual([]);
 
     await expect(drill({ file, server })).resolves.toMatchObject({
-      manifest: { tables: manifest.tables },
+      createdAt: manifest.createdAt,
+      tables: Object.keys(manifest.tables).length,
       newestOrder: order.placedAt.toISOString(),
     });
     expect(await drillDatabases()).toBe(0);
+  });
+
+  test("in an emergency it goes into a new database, never into one that has tables", async () => {
+    const { file, manifest } = await backUp({ url: server, dir });
+    await createUser();
+    await expect(restoreInto({ file, address: server })).rejects.toThrow("already has tables");
+    expect(await prisma.user.count()).toBe(2);
+
+    const address = new URL(server);
+    address.pathname = `/eco_restore_test_${process.pid}`;
+    const name = address.pathname.slice(1);
+    await run("createdb", ["--template=template0", name], connectionEnv(server));
+    try {
+      await expect(restoreInto({ file, address: address.href })).resolves.toMatchObject({
+        rows: Object.values(manifest.tables).reduce((sum, n) => sum + n, 0),
+      });
+      await expect(restoreInto({ file, address: address.href })).rejects.toThrow("already has tables");
+    } finally {
+      await run("dropdb", ["--force", name], connectionEnv(server));
+    }
   });
 
   test("it shows one moment, although customers go on", async () => {

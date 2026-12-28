@@ -57,7 +57,7 @@ complete. Two are built and tested but need a decision and a switch by the owner
 | Placing an order with 8 sizes | 969 ms, 15 queries | 596 ms, 8 queries |
 | Largest layout shift on any shop page and width | 0.76 | 0.04 |
 | Files of the built shop | 15.8 MB | 6.7 MB |
-| Backend tests | 735 passed, 4 failed, none with a real database | 959 passed, plus 84 with a real database |
+| Backend tests | 735 passed, 4 failed, none with a real database | 961 passed, plus 85 with a real database |
 
 These numbers come from a developer's computer with an artificial delay of 50 ms for every question
 to the database. They compare the old and the new version under the same conditions. They are not
@@ -128,7 +128,7 @@ database on Neon. There was no Redis, no CI, no monitoring and no backup outside
 | Log | JSON, partly without request ids | one line per request, ids everywhere, no personal data |
 | Monitoring | one health page | three health pages, p50/p95/p99 in the admin site, Prometheus, traces |
 | Release | by hand, unchecked | the same way, with checks on every push; optional release with automatic rollback |
-| Backups | the provider's history | the same, plus backup and restore-test scripts |
+| Backups | the provider's history | the same, plus scripts to back up, to restore and to practise it |
 
 ### Frontend and backend
 
@@ -607,7 +607,7 @@ How to read this part:
 | Files | `scripts/checkSecrets.js` (new), `.github/workflows/ci.yml` (new) |
 | Dependencies | none |
 | Settings | none. The front ends only contain public values (`VITE_*`, `EXPO_PUBLIC_*`): addresses, public sign-in ids, contact data. |
-| Tested | `checkSecrets.test.js` with planted samples; run on this repository: nothing found in 959 files |
+| Tested | `checkSecrets.test.js` with planted samples; run on this repository: nothing found in 962 files |
 | Status | COMPLETED |
 
 #### 16. RBAC (role-based access control)
@@ -777,14 +777,14 @@ Two more security points came up in the audit and are repaired as well:
 |---|---|
 | Problem | The only copy outside the running database was Neon's own history, 6 hours on the free plan. No restore had ever been tried. |
 | Before | Nothing of our own. |
-| Changed | A backup script, a restore test and a runbook. |
+| Changed | Scripts for a backup, for a restore and for practising it, and a runbook. |
 | Approach | PostgreSQL's own `pg_dump` and `pg_restore`. |
-| How it works | `npm run db:backup` reads the database as it is at one moment while the shop goes on, writes the file and the number of rows of each table beside it, and keeps 7 daily, 4 weekly and 6 monthly files. `npm run db:restore-drill` restores the newest one into an empty database on this computer and compares every table. |
-| Files | `scripts/backupDatabase.js`, `scripts/restoreDrill.js`, `scripts/lib/backup.js` (new), `docs/architecture/BACKUP_AND_RECOVERY.md` (new) |
+| How it works | `npm run db:backup` reads the database as it is at one moment while the shop goes on, writes the file and the number of rows of each table beside it, and keeps 7 daily, 4 weekly and 6 monthly files. `npm run db:restore` puts one into a new, empty database, refuses any other, and compares every table. `npm run db:restore-drill` does the same on this computer and deletes the result again. |
+| Files | `scripts/backupDatabase.js`, `scripts/restoreBackup.js`, `scripts/restoreDrill.js`, `scripts/lib/backup.js` (new), `docs/architecture/BACKUP_AND_RECOVERY.md` (new) |
 | Dependencies | none in the project; PostgreSQL's client programs on the computer that makes the backup |
-| Settings | `DIRECT_URL`, `BACKUP_DIR`, `RESTORE_DRILL_URL`, `PG_BIN` |
-| Tested | `backup.test.js`, `integration/backup.test.js`: 31 tables with 3,267 rows of test data saved and restored; damaged files are noticed. Never run against the live database. |
-| Status | PARTIALLY COMPLETED. Missing: a private place for copies of customers' data, and a schedule. Both are the owner's decision. The settings of the live database were not touched. |
+| Settings | `DIRECT_URL`, `BACKUP_DIR`, `RESTORE_URL`, `RESTORE_DRILL_URL`, `PG_BIN` |
+| Tested | `backup.test.js`, `integration/backup.test.js`: 31 tables with 3,267 rows of test data saved and restored; damaged files are noticed. On 28 December 2026 the live database was saved (4,437 rows, 40 s) and completely restored on the owner's computer. That showed two mistakes that test data had not: the check of Neon's certificate failed, and PostgreSQL 18.6 refused a setting that 17.12 adds. Both are repaired. |
+| Status | PARTIALLY COMPLETED. Missing: a second copy in a private place, and a schedule. Both are the owner's decision. The settings of the live database were not touched. |
 
 #### 27. Structured logging
 
@@ -839,7 +839,7 @@ Two more security points came up in the audit and are repaired as well:
 |---|---|
 | Problem | All 750 tests used a pretend database. |
 | Before | Unit and route tests with mocks. |
-| Changed | 84 tests that send real requests to the real app with a real PostgreSQL. |
+| Changed | 85 tests that send real requests to the real app with a real PostgreSQL. |
 | Approach | Built from the migrations, so they also prove that the migrations are complete. |
 | How it works | The tests only accept a database on this computer with `test` in its name, because they empty it. They cover sign-in, rights, orders, payments, stock, cart, jobs, two servers, restarts, backups, metrics and traces. |
 | Files | `tests/integration/*` (new), `jest.integration.config.js` (new), `docs/TESTING.md` (new) |
@@ -1197,9 +1197,9 @@ refuses duplicates: one row per Razorpay order, per Razorpay payment and per mes
 
 | | Today | With the schedule switched on |
 |---|---|---|
-| Lost at most (RPO) | 6 hours back in Neon's history, nothing outside Neon | 24 hours |
+| Lost at most (RPO) | nothing within the 6 hours of Neon's history; later, everything since the one backup of 28 December 2026 | 24 hours |
 | Kept | 6 hours | 7 days, 4 weeks, 6 months |
-| Restore practised | with test data only | once a month |
+| Restore practised | with test data, and with the backup of 28 December 2026 | once a month |
 
 The commands, the schedule and what to do when data is lost: [Backup and recovery](BACKUP_AND_RECOVERY.md).
 **The settings of the live database were not changed.**
@@ -1278,9 +1278,9 @@ passed there too.
 | Part | Check | Before | Now |
 |---|---|---|---|
 | Backend | lint | no findings | no findings |
-| Backend | unit tests | 735 passed, 4 failed, 11 skipped | 959 passed, 0 failed, 11 skipped |
-| Backend | integration tests with a real PostgreSQL | none | 84 passed |
-| Backend | the same with a real Redis, and the 11 skipped tests (on GitHub) | none | 84 and 11 passed |
+| Backend | unit tests | 735 passed, 4 failed, 11 skipped | 961 passed, 0 failed, 11 skipped |
+| Backend | integration tests with a real PostgreSQL | none | 85 passed |
+| Backend | the same with a real Redis, and the 11 skipped tests (on GitHub) | none | 85 and 11 passed |
 | Backend | started with `NODE_ENV=production` and test values | not tried | starts, answers, refuses foreign websites, stops in order |
 | Shop | lint | 24 findings | no findings |
 | Shop | tests | 74 passed | 101 passed |
@@ -1288,7 +1288,7 @@ passed there too.
 | Shop, admin | production build | works | works |
 | Phone app | types | no errors | no errors |
 | Phone app | used in the iPhone simulator: home, shop, product, wishlist, bag, checkout page, orders, sign-in and sign-out | not tried | works |
-| All | search for keys and passwords | none | nothing found in 959 files |
+| All | search for keys and passwords | none | nothing found in 962 files |
 
 The 11 skipped tests need Redis, so they run on GitHub.
 
@@ -1349,15 +1349,18 @@ As a visitor, minutes after the release of 28 December 2026:
 | Protective headers | present, and the software is not named |
 | Limits for each visitor | whoever comes directly and whoever comes through Netlify is counted separately; an invented address in `X-Forwarded-For` changes nothing |
 | Admin site | opens and shows the sign-in page |
+| Admin site, signed in (by the owner) | the list of orders and the page *Performance* work |
+| Database | both migrations of this release ran; saved, and restored on the owner's computer |
 
 ### What was not verified
 
-- **On the live server: signing in, orders, payments, uploads and emails** with this version.
+- **On the live server: signing in as a customer, placing an order, payments, uploads and emails** with this
+  version.
 - **A real load balancer, Prometheus and Grafana themselves** (their settings and alert rules are checked on
   GitHub) **and a commercial trace receiver.**
 - **The automatic release and a rollback on Render**, only against a pretend one. The release of 28 December
   was done by hand.
-- **A backup of the live database.** It holds customers' data and needs the owner's yes.
+- **A restore at Neon itself.** The backup of the live database was restored on the owner's computer only.
 - **The phone app on a real phone and on Android** after this work; it was tried in the iPhone simulator only,
   up to the checkout page.
 - **Netlify's signature**, only an imitation that signs as Netlify describes it.
@@ -1400,7 +1403,7 @@ New with this version, all optional:
 | `SERVICE_NAME` | `eco-api`, or `eco-worker` for the worker |
 | `METRICS_TOKEN` | no `/api/metrics` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_TRACES_SAMPLER_ARG` | no traces |
-| `BACKUP_DIR`, `RESTORE_DRILL_URL`, `PG_BIN` | only for the backup commands |
+| `BACKUP_DIR`, `RESTORE_URL`, `RESTORE_DRILL_URL`, `PG_BIN` | only for the backup commands |
 | `TEST_DATABASE_URL`, `TEST_REDIS_URL` | only for tests |
 | `RELEASE_API_URL`, `RENDER_SERVICE_ID`, `RENDER_API_KEY` | in GitHub, not on the server: no automatic release |
 
@@ -1430,8 +1433,8 @@ and start `npm run worker` from the same code with the same variables.
 ### Steps of a production release
 
 1. All checks on GitHub are green.
-2. **Database first.** Look at what will run (`npx prisma migrate status`), make a backup, then
-   `npm run db:deploy`.
+2. **Database first.** Look at what will run (`npx prisma migrate status`) and make a backup. Render runs new
+   migrations itself before the new version starts; elsewhere: `npm run db:deploy`.
 3. New settings at the host.
 4. **Backend.** Render → the service → *Manual Deploy* → *Deploy latest commit*.
 5. **Shop and admin.** Netlify builds the admin site by itself after a push. For the shop this has to be set up
@@ -1476,7 +1479,7 @@ next build.
 | 12 | Empty states | UI/UX | COMPLETED | `ProductGrid.jsx`, `Account.jsx`, `Cart.jsx`, `OrderDetail.jsx` | tests |
 | 13 | Smooth page transitions | UI/UX | COMPLETED | `index.css`, `App.jsx`, `preloadPages.js` | browser, also with reduced motion |
 | 14 | Argon2id password hashing | Security | COMPLETED | `utils/password.js`, `auth.service.js`, `setAdmin.js` | unit and integration tests; measured |
-| 15 | Secure API keys | Security | COMPLETED | `scripts/checkSecrets.js`, `ci.yml` | tests; 959 files searched, nothing found |
+| 15 | Secure API keys | Security | COMPLETED | `scripts/checkSecrets.js`, `ci.yml` | tests; 962 files searched, nothing found |
 | 16 | RBAC | Security | COMPLETED | `redisMonitor.routes.js`, `oauth.controller.js`, `upload.controller.js` | a test calls all addresses in every role |
 | 17 | SQL injection prevention | Security | COMPLETED | `idempotency.js`, `dbprobe.js`, `eslint.config.js` | integration test, lint rule |
 | 18 | Rate limiting | Security | COMPLETED | `lib/rateLimiter/*`, `loginThrottle.js`, `config/proxies.js`, `visitorAddress.js` | random comparison of both stores; 11 tests with a real Redis on GitHub; Netlify only imitated |
@@ -1487,11 +1490,11 @@ next build.
 | 23 | Load balancing | Scalability | COMPLETED | `health.controller.js`, `lifecycle.js`, `server.js` | a stop with requests under way tested; no real load balancer |
 | 24 | Circuit breakers | Scalability | COMPLETED | `utils/upstream.js`, `razorpay.js`, `mailer.js`, `storage.js` | tests with failing services |
 | 25 | Idempotency keys | Scalability | COMPLETED | `middleware/idempotency.js` | the same click on two servers |
-| 26 | Automated backups | Reliability | PARTIALLY COMPLETED | `scripts/backupDatabase.js`, `restoreDrill.js` | saved and restored with test data; place and schedule missing |
+| 26 | Automated backups | Reliability | PARTIALLY COMPLETED | `scripts/backupDatabase.js`, `restoreBackup.js`, `restoreDrill.js` | the live database saved, and restored on the owner's computer; second copy and schedule missing |
 | 27 | Structured logging | Reliability | COMPLETED | `lib/logger.js`, `requestContext.js`, `requestLog.js` | tests search the log for secrets |
 | 28 | OpenTelemetry | Reliability | COMPLETED | `telemetry.js`, `lib/tracing.js` | a receiver in the tests; no commercial service |
 | 29 | API timeouts | Reliability | COMPLETED | `utils/upstream.js`, `reconnect.js`, `requestTimeout.js`, `timed-fetch.ts` | tests, database restarted meanwhile, sleeping server imitated |
-| 30 | Integration tests | Reliability | COMPLETED | `tests/integration/*` | 84 tests |
+| 30 | Integration tests | Reliability | COMPLETED | `tests/integration/*` | 85 tests |
 | 31 | Automated rollbacks | Reliability | PARTIALLY COMPLETED | `ci.yml`, `scripts/release.js` | against a pretend Render; not switched on |
 | 32 | Monitor p95 API latency | Reliability | COMPLETED | `lib/latency.js`, `lib/metrics.js`, `Performance.jsx`, `ops/monitoring/*` | unit, integration and page tests; no Prometheus server yet |
 
@@ -1499,7 +1502,7 @@ next build.
 
 | What | Why it was not done |
 |---|---|
-| Decide where backups are kept, and schedule them | they contain customers' data |
+| Decide where a second copy of the backups is kept, and schedule them | they contain customers' data |
 | Switch the release job on (GitHub and Render) | changes the live infrastructure |
 | Put the shop online | needs a new site at Netlify and a secret; see [the steps](DEPLOYMENT_AND_ROLLBACK.md#putting-the-shop-online) |
 | Create a Redis at the host | costs money or a further service; the shop works without it |
@@ -1511,7 +1514,7 @@ next build.
 
 ## Appendix: everything that changed
 
-Compared with commit `f64dcb8f`: 141 files created, 201 changed, 3 deleted.
+Compared with commit `f64dcb8f`: 142 files created, 201 changed, 3 deleted.
 
 ### Files created
 
@@ -1525,7 +1528,7 @@ Compared with commit `f64dcb8f`: 141 files created, 201 changed, 3 deleted.
 | `apps/backend/docs` | `MONITORING.md`, `TESTING.md` |
 | `apps/backend/prisma/migrations/20260811235900_add_product_image` | `migration.sql` |
 | `apps/backend/prisma/migrations/20261225120000_add_contact_messages` | `migration.sql` |
-| `apps/backend/scripts` | `backupDatabase.js`, `checkSecrets.js`, `failedJobs.js`, `release.js`, `restoreDrill.js` |
+| `apps/backend/scripts` | `backupDatabase.js`, `checkSecrets.js`, `failedJobs.js`, `release.js`, `restoreBackup.js`, `restoreDrill.js` |
 | `apps/backend/scripts/lib` | `backup.js`, `release.js` |
 | `apps/backend/src` | `telemetry.js`, `worker.js` |
 | `apps/backend/src/config` | `proxies.js` |
@@ -1636,5 +1639,7 @@ only got repaired versions of what they already used.
 |---|---|
 | `20260811235900_add_product_image` | adds a column that was once added by hand and missing in the history. Changes nothing where it exists |
 | `20261225120000_add_contact_messages` | the same for a table |
+
+Both ran on the live database with the release of 28 December 2026.
 
 No table or column was removed or renamed.

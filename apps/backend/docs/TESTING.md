@@ -58,7 +58,7 @@ same time.
 | `twoServers` | two API servers and a worker on one database, health pages, stopping |
 | `restart`, `timeouts` | the database restarts, is full or too slow |
 | `metrics`, `tracing` | measured times, traces without private data |
-| `backup` | a backup comes back complete |
+| `backup` | a backup comes back complete, and never goes into a database that has tables |
 | `migrations` | the migrations build exactly what `schema.prisma` describes |
 
 `npm test` skips `tests/redis.integration.test.js`, which needs a real Redis:

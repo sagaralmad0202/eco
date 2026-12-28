@@ -1,6 +1,6 @@
 const path = require("node:path");
 
-const { backupFolder, connectionEnv, outdated } = require("../scripts/lib/backup");
+const { backupFolder, connectionEnv, outdated, portable } = require("../scripts/lib/backup");
 const { drill } = require("../scripts/restoreDrill");
 
 test("gives pg_dump the address without its password being visible in the list of processes", () => {
@@ -23,6 +23,29 @@ test("gives pg_dump the address without its password being visible in the list o
     PGDATABASE: "shop",
     PGCONNECT_TIMEOUT: "15",
   });
+});
+
+test("when the server's certificate is checked, trusts whom this computer trusts", () => {
+  const address = "postgresql://owner@ep-1.example.test/shop?sslmode=verify-full";
+  expect(connectionEnv(address)).toMatchObject({ PGSSLMODE: "verify-full", PGSSLROOTCERT: "system" });
+  expect(connectionEnv(`${address}&sslrootcert=/etc/own.crt`)).toMatchObject({ PGSSLROOTCERT: "/etc/own.crt" });
+});
+
+test("leaves out what PostgreSQL 17.12 notes for itself, which other servers refuse", () => {
+  const table = `CREATE TABLE public.products (
+    id uuid NOT NULL,
+    "sizeSystems" text[] DEFAULT ARRAY[]::text[]
+);
+`;
+  const external = `ALTER TABLE ONLY public.products ALTER COLUMN "sizeSystems" SET STORAGE EXTERNAL;
+`;
+  expect(
+    portable(`${table}ALTER TABLE ONLY public.products ALTER COLUMN id SET (n_distinct=-1, pg_attver=79563248);
+ALTER TABLE ONLY public.products ALTER COLUMN "sizeSystems" SET (pg_attver=81794640);
+${external}`),
+  ).toBe(`${table}ALTER TABLE ONLY public.products ALTER COLUMN id SET (n_distinct=-1);
+
+${external}`);
 });
 
 test("refuses the connection pool, which pg_dump cannot use", () => {

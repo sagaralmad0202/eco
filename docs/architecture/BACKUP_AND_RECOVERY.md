@@ -4,9 +4,9 @@ What is saved, how often, how to check that it can be restored, and what to do w
 something is gone. For a bad deployment without lost data, see
 [Deployment and rollback](DEPLOYMENT_AND_ROLLBACK.md).
 
-**Status on 25 December 2026:** the scripts work and are tested. Nothing is scheduled
-yet, and no copy of the real shop has been made with them: both are for the owner to
-decide (see [Schedule](#schedule)).
+**Status on 28 December 2026:** the first backup of the real shop was made by hand, and
+restored completely on the owner's computer. Nothing is scheduled yet, and there is no
+second copy anywhere else: both are for the owner to decide (see [Schedule](#schedule)).
 
 ## What there is to save
 
@@ -62,15 +62,15 @@ month:
 BACKUP_DIR="$HOME/eco-backups" RESTORE_DRILL_URL="postgresql://postgres@localhost:5432/postgres" npm run db:restore-drill
 ```
 
-It restores the newest backup into a new database on this computer, compares every
-table row by row count with what was saved, reports the time it took and the newest
-order, and deletes that database again. It refuses servers that are not on this
-computer. Write the result down:
+It restores the newest backup into a new database on this computer, with the same steps
+as in [the real case](#c-restore-the-last-backup), compares every table row by row count
+with what was saved, reports the time it took and the newest order, and deletes that
+database again. It refuses servers that are not on this computer. Write the result down:
 
 | Date | Backup of | Rows | Time to restore | Done by |
 |---|---|---|---|---|
 | 25 Dec 2026 | test data (69 products, 150 orders) | 3,267 | 0.1 s | during development |
-| | the real shop | *not done yet* | | |
+| 28 Dec 2026 | the real shop, 31 tables | 4,437 | 0.1 s | on the owner's Mac, PostgreSQL 18 |
 
 ## Schedule
 
@@ -128,11 +128,17 @@ paid. Neon keeps the present state as a branch named `<branch>_old_<time>`.
 Always into a **new, empty** database, never over an existing one.
 
 1. Create a new project or database at Neon and copy its *direct* address.
-2. Check which backup it will be, then restore it:
+2. Restore the newest backup into it:
 
    ```bash
-   pg_restore --no-owner --no-privileges --exit-on-error --dbname "$NEW_DIRECT_URL" ~/eco-backups/eco-<time>.dump
+   cd apps/backend && RESTORE_URL="$NEW_DIRECT_URL" BACKUP_DIR="$HOME/eco-backups" npm run db:restore
    ```
+
+   For an older one, name its file at the end: `… npm run db:restore -- ~/eco-backups/eco-<time>.dump`.
+   The command refuses a database that already has tables, and at the end compares every
+   table with what was saved. Do not use `pg_restore` alone: PostgreSQL 17.12 adds a
+   setting to the backup (`pg_attver`) that other servers, such as 18.6, refuse together
+   with the whole table. The command leaves it out.
 
 3. Bring the tables up to the version of the code that will run:
 
