@@ -38,9 +38,10 @@ export const authApi = {
    * @returns {Promise<Object>} { user }
    */
   async getMe() {
-    // Asked again for a minute and a half: a server that was asleep needs up to
-    // a minute, and giving up earlier would show a signed-in shopper as signed out.
-    const response = await api.get("/auth/me", { retry: { retries: 6 } });
+    // Asked again for four minutes: a server that was asleep usually starts within a
+    // minute, but it has taken more than three, and giving up earlier would show a
+    // signed-in shopper as signed out.
+    const response = await api.get("/auth/me", { retry: { retries: 6, patienceMs: 240_000 } });
     return response.data;
   },
 

@@ -25,14 +25,20 @@ const wasSignedIn = () => {
   }
 }
 
+// A server that was asleep usually starts within a minute, but it has taken more than three.
+const PATIENCE = 240_000
+
 const NOT_ADMIN = 'This account is not an eco admin. Sign in with an admin account.'
 
 export function AuthProvider({ children }) {
   // undefined = still checking, null = signed out
   const [user, setUser] = useState(undefined)
+  const [problem, setProblem] = useState(null) // why that is still not known
+  const [attempt, setAttempt] = useState(1)
 
   const signedIn = (admin) => {
     remember(true)
+    setProblem(null)
     setUser(admin)
   }
   const signedOut = () => {
@@ -47,10 +53,11 @@ export function AuthProvider({ children }) {
     // Asked for together with the session, not after it.
     if (wasSignedIn()) prepare(window.location.href)
     api
-      .get('/auth/me')
+      .get('/auth/me', { _patience: PATIENCE })
       .then((data) => (data.user.role === 'ADMIN' ? signedIn(data.user) : signedOut()))
-      .catch(signedOut)
-  }, [])
+      // Only the server can say that nobody is signed in. No answer does not mean that.
+      .catch((error) => (error.status >= 400 && error.status < 429 ? signedOut() : setProblem(error)))
+  }, [attempt])
 
   const accept = async (request) => {
     const session = await request
@@ -65,6 +72,11 @@ export function AuthProvider({ children }) {
 
   const value = {
     user,
+    problem,
+    checkAgain: () => {
+      setProblem(null)
+      setAttempt(attempt + 1)
+    },
     updateUser: (changes) => setUser((current) => ({ ...current, ...changes })),
     login: (email, password) => accept(api.post('/auth/login', { email, password })),
     logout: async () => {

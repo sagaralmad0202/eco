@@ -1,8 +1,8 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { Notifications } from './components/Notifications'
 import Layout from './components/Layout'
-import { Button, Empty } from './components/ui'
+import { Button, Empty, LoadError } from './components/ui'
 import { useAuth } from './lib/auth'
 import { PAGES } from './lib/pages'
 import Dashboard from './pages/Dashboard'
@@ -25,16 +25,28 @@ const NotificationsPage = lazy(PAGES.NotificationsPage)
 const Performance = lazy(PAGES.Performance)
 const Account = lazy(PAGES.Account)
 
-const Loading = () => (
-  <div role="status" className="flex min-h-60 items-center justify-center text-fg-secondary">
+const Loading = ({ children }) => (
+  <div role="status" className="flex min-h-60 flex-col items-center justify-center gap-1 px-6 text-center text-fg-secondary">
     Loading…
+    {children}
   </div>
 )
 
+/** The first thing a visit asks for, so this is where a server that was asleep is waited for. */
+function CheckingSession() {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 8_000)
+    return () => clearTimeout(timer)
+  }, [])
+  return <Loading>{slow && <p>Waiting for the server. After a break it can need a few minutes to start.</p>}</Loading>
+}
+
 function RequireAdmin() {
-  const { user } = useAuth()
+  const { user, problem, checkAgain } = useAuth()
   const location = useLocation()
-  if (user === undefined) return <Loading />
+  if (problem) return <LoadError error={problem} onRetry={checkAgain} />
+  if (user === undefined) return <CheckingSession />
   if (!user) return <Navigate to="/sign-in" replace state={{ from: location.pathname + location.search }} />
   return <Outlet />
 }

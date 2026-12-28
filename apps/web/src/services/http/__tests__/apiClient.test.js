@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import axios, { AxiosError, CanceledError } from "axios";
 import MockAdapter from "axios-mock-adapter";
 import api, { setAccessToken, getAccessToken, onAuthChange } from "../../api";
+import authApi from "../../authApi";
 import { setTransport } from "../dedupe";
 import { ErrorType, fieldErrorMap, parseRetryAfter, SERVER_STARTING } from "../errors";
 import { backoffDelay, RETRY_DEFAULTS } from "../retry";
@@ -154,17 +155,17 @@ describe("a server that was asleep", () => {
   });
 
   // As seen on the live site: refused at first, which starts nothing. The next request starts
-  // the server, and whoever waits is answered 50 seconds later. Netlify waits 26 seconds.
-  it("is asked with patience until it answers, and not too often", async () => {
+  // the server, and whoever waits is answered when it is awake. Netlify waits 26 seconds.
+  function serverThatStartsIn(ms, { refusals = 0 } = {}) {
     let awake = 0;
     calls = [];
     setTransport((config) => {
       calls.push(config.url);
-      if (calls.length <= 2) {
+      if (calls.length <= refusals) {
         const [status, data, headers] = refused;
         return Promise.reject(new AxiosError("refused", "ERR_BAD_REQUEST", config, {}, { status, data, headers, config }));
       }
-      awake ||= Date.now() + 50_000;
+      awake ||= Date.now() + ms;
       return new Promise((resolve, reject) => {
         const netlify = setTimeout(
           () => reject(new AxiosError("late", "ERR_BAD_RESPONSE", config, {}, { status: 504, data: "<HTML>", headers: {}, config })),
@@ -181,11 +182,25 @@ describe("a server that was asleep", () => {
         });
       });
     });
+  }
 
+  it("is asked with patience until it answers, and not too often", async () => {
+    serverThatStartsIn(50_000, { refusals: 2 });
     const answer = api.get("/products");
     await vi.advanceTimersByTimeAsync(15_000 + 50_000);
     expect((await answer).data).toEqual({ ok: true });
     expect(calls).toHaveLength(4);
+  });
+
+  // Seen as well: awake only after 3 minutes and 22 seconds.
+  it("can need minutes: the question who is signed in waits that long, a list does not", async () => {
+    serverThatStartsIn(202_000);
+    const session = authApi.getMe();
+    const products = api.get("/products").catch((e) => e);
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect(await products).toMatchObject({ retryable: true });
+    await vi.advanceTimersByTimeAsync(105_000);
+    expect(await session).toEqual({ ok: true });
   });
 
   it("that never answers is given up after a while", async () => {

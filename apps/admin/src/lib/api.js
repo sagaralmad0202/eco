@@ -44,8 +44,8 @@ export const OLD_SERVER = 'The server is running an older version than this page
 
 // A free server sleeps after 15 minutes without visitors. Its host then refuses the first
 // request itself: "429", but not as JSON like everything from the API. The next one wakes
-// the server and waits for it, up to a minute. But Netlify, which passes the requests on,
-// gives up after 26 seconds: "504".
+// the server and waits for it, usually up to a minute. But Netlify, which passes the
+// requests on, gives up after 26 seconds: "504".
 const PAUSES = [5_000, 10_000, 15_000, 20_000, 20_000]
 const PATIENCE = 75_000
 const isStarting = ({ response }) => [429, 504].includes(response?.status) && typeof response.data !== 'object'
@@ -53,12 +53,13 @@ const isStarting = ({ response }) => [429, 504].includes(response?.status) && ty
 /** How long to wait before sending it again, or undefined for "do not". */
 function pauseBeforeAnother(error) {
   const { config, code, response } = error
-  const pause = PAUSES[config?._again ?? 0]
   // Refused, so it never reached the API: whatever it was, it still happens only once.
-  if (response?.status === 429 && isStarting(error)) return pause
-  // Not answered: only reading does no harm twice.
+  if (response?.status === 429 && isStarting(error)) return PAUSES[config._again ?? 0]
+  // Not answered: only reading does no harm twice. A request that waits is the first to know
+  // that the server is awake, so the next one follows soon.
   const unanswered = code === 'ECONNABORTED' || isStarting(error)
-  return unanswered && config.method === 'get' && Date.now() - config._since < PATIENCE ? pause : undefined
+  const patient = unanswered && config.method === 'get' && Date.now() - config._since < (config._patience ?? PATIENCE)
+  return patient ? PAUSES[0] : undefined
 }
 
 function toApiError(error) {
