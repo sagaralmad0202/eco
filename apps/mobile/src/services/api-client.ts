@@ -1,4 +1,5 @@
 import { API_BASE_URL, authStorage, authApi } from './auth-api';
+import { errorCode, NOT_READY, timedFetch } from './timed-fetch';
 
 export interface ApiErrorResponse {
   message: string;
@@ -45,28 +46,7 @@ async function rawApiRequest<T>(endpoint: string, options: RequestInit = {}): Pr
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const method = options.method || 'GET';
-  console.log(`📡 [NETWORK REQ] ${method} ${url}`);
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30_000);
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      ...options,
-      headers,
-      credentials: 'include',
-      signal: options.signal ?? controller.signal,
-    });
-  } catch (error: any) {
-    if (error?.name === 'AbortError') {
-      throw new Error('The request timed out. Check your connection and try again.');
-    }
-    throw error;
-  } finally {
-    clearTimeout(timeout);
-  }
-
-  console.log(`✅ [NETWORK RES] ${response.status} ${method} ${url}`);
+  const response = await timedFetch(url, { ...options, headers, credentials: 'include' });
 
   const contentType = response.headers.get('content-type');
   let data: any = null;
@@ -97,26 +77,19 @@ async function rawApiRequest<T>(endpoint: string, options: RequestInit = {}): Pr
       if (Array.isArray(validationDetails)) {
         fieldErrors = validationDetails;
       }
-    } else if (typeof data === 'string' && data) {
-      message = data;
+    } else {
+      message = NOT_READY;
     }
 
     const error: any = new Error(message);
     error.status = response.status;
     error.data = data;
     error.fieldErrors = fieldErrors;
-    error.code = envelopeCode(data);
+    error.code = errorCode(data);
     throw error;
   }
 
   return data as T;
-}
-
-/** Stable machine-readable code ("VALIDATION_ERROR", "RATE_LIMITED"), if sent. */
-function envelopeCode(data: any): string | null {
-  return data && typeof data === 'object' && data.error && typeof data.error === 'object'
-    ? data.error.code ?? null
-    : null;
 }
 
 export async function apiRequest<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
@@ -127,13 +100,8 @@ export async function apiRequest<T>(endpoint: string, options: RequestInit = {})
   } catch (error: any) {
     // On 401, try refreshing the access token and retry once.
     if (error?.status === 401 && authStorage.getRefreshToken()) {
-      console.log('🔄 [API] Access token expired, attempting refresh...');
       const refreshed = await tryRefreshToken();
-      if (refreshed) {
-        console.log('✅ [API] Token refreshed, retrying request...');
-        return rawApiRequest<T>(endpoint, options);
-      }
-      console.log('❌ [API] Token refresh failed');
+      if (refreshed) return rawApiRequest<T>(endpoint, options);
     }
     throw error;
   }

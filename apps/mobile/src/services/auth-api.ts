@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
+import { errorCode, NOT_READY, timedFetch } from './timed-fetch';
 
 export interface User {
   id: string;
@@ -188,12 +189,9 @@ async function rawRequest<T>(endpoint: string, options: RequestInit = {}): Promi
     headers['Authorization'] = `Bearer ${accessToken}`;
   }
 
-  const method = options.method || 'GET';
-  console.log(`📡 [NETWORK REQ] ${method} ${url}`);
-
-  const response = await fetch(url, { ...options, headers });
-
-  console.log(`✅ [NETWORK RES] ${response.status} ${method} ${url}`);
+  // The app's first request is one of these, and a server that was asleep
+  // needs up to a minute to answer it.
+  const response = await timedFetch(url, { ...options, headers }, 75_000);
 
   const contentType = response.headers.get('content-type');
   let data: any = null;
@@ -213,12 +211,13 @@ async function rawRequest<T>(endpoint: string, options: RequestInit = {}): Promi
       } else if (Array.isArray(data.errors) && data.errors.length > 0) {
         message = data.errors[0].message || data.errors[0];
       }
-    } else if (typeof data === 'string' && data) {
-      message = data;
+    } else {
+      message = NOT_READY;
     }
     const error: any = new Error(message);
     error.status = response.status;
     error.data = data;
+    error.code = errorCode(data);
     throw error;
   }
 
@@ -232,21 +231,18 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     return await rawRequest<T>(endpoint, options);
   } catch (error: any) {
     // If we got a 401 and it's not the refresh endpoint itself, try refreshing
-    // the access token and retry the original request once.
+    // the access token and retry the original request once. A wrong password
+    // is a 401 as well, but no new session makes it right.
     if (
       error?.status === 401 &&
+      error.code !== 'WRONG_PASSWORD' &&
       !endpoint.includes('/auth/refresh') &&
       !endpoint.includes('/auth/login') &&
       !endpoint.includes('/auth/register') &&
       refreshToken
     ) {
-      console.log('🔄 [AUTH] Access token expired, attempting refresh...');
       const refreshed = await tryRefreshToken();
-      if (refreshed) {
-        console.log('✅ [AUTH] Token refreshed, retrying request...');
-        return rawRequest<T>(endpoint, options);
-      }
-      console.log('❌ [AUTH] Token refresh failed');
+      if (refreshed) return rawRequest<T>(endpoint, options);
     }
     throw error;
   }

@@ -38,7 +38,7 @@ export const SUPPORT_HOURS = process.env.EXPO_PUBLIC_SUPPORT_HOURS || PLACEHOLDE
  */
 export const SELLER = {
   name: process.env.EXPO_PUBLIC_SELLER_NAME || 'eco',
-  address: (process.env.EXPO_PUBLIC_SELLER_ADDRESS || '').split('|').map((line) => line.trim()).filter(Boolean),
+  address: (process.env.EXPO_PUBLIC_SELLER_ADDRESS || '').split('|').map((line: string) => line.trim()).filter(Boolean),
   gstin: process.env.EXPO_PUBLIC_SELLER_GSTIN || '',
   pan: process.env.EXPO_PUBLIC_SELLER_PAN || '',
 };
