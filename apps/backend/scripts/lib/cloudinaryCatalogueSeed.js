@@ -159,15 +159,25 @@ function createCatalogueSeeder(cfg) {
   /** Maps every expected photo to its file; reports missing and extra files. */
   function collectLocalAssets() {
     if (!fs.existsSync(cfg.mediaDir)) throw new Error(`Image folder not found: ${cfg.mediaDir}`);
-    const entries = fs
-      .readdirSync(cfg.mediaDir, { withFileTypes: true, recursive: Boolean(cfg.recursive) })
-      .filter((entry) => entry.isFile() && /\.png$/i.test(entry.name))
-      .map((entry) => {
-        const parent = entry.parentPath || cfg.mediaDir;
-        const sourcePath = path.join(parent, entry.name);
-        return { name: entry.name, sourcePath };
-      })
-      .filter(({ name }) => !(cfg.ignoreFilePrefixes ?? []).some((prefix) => name.toLowerCase().startsWith(prefix)));
+    const entries = (
+      cfg.subDirs
+        ? cfg.subDirs.flatMap((sub) => {
+            const dir = path.join(cfg.mediaDir, sub);
+            if (!fs.existsSync(dir)) return [];
+            return fs
+              .readdirSync(dir, { withFileTypes: true })
+              .filter((entry) => entry.isFile() && /\.png$/i.test(entry.name))
+              .map((entry) => ({ name: entry.name, sourcePath: path.join(dir, entry.name) }));
+          })
+        : fs
+            .readdirSync(cfg.mediaDir, { withFileTypes: true, recursive: Boolean(cfg.recursive) })
+            .filter((entry) => entry.isFile() && /\.png$/i.test(entry.name))
+            .map((entry) => {
+              const parent = entry.parentPath || cfg.mediaDir;
+              const sourcePath = path.join(parent, entry.name);
+              return { name: entry.name, sourcePath };
+            })
+    ).filter(({ name }) => !(cfg.ignoreFilePrefixes ?? []).some((prefix) => name.toLowerCase().startsWith(prefix)));
     const files = entries.map((e) => e.name);
     const byName = new Map(entries.map((e) => [e.name.toLowerCase(), e]));
     const used = new Set();
