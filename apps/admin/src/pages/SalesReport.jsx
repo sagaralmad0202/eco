@@ -1,8 +1,8 @@
 import { DownloadOutlined } from '@ant-design/icons'
 import { Link } from 'react-router-dom'
-import { BarList, SalesChart } from '../components/charts'
+import { BarList, TimeChart } from '../components/charts'
 import { DateRange } from '../components/DateRange'
-import { Button, Card, Empty, Loaded, PageHeader, StatCard, Thumb } from '../components/ui'
+import { Blocks, Button, Card, Empty, Loaded, PageHeader, Skeleton, StatCard, Thumb } from '../components/ui'
 import { downloadCsv } from '../lib/csv'
 import { count, money, moneyRounded, plural } from '../lib/format'
 import { periodLabel, periodOf, periodsBetween } from '../lib/periods'
@@ -57,7 +57,7 @@ function Report({ report }) {
           <StatCard key={title} title={title} value={value} note={note} />
         ))}
       </div>
-      <SalesChart
+      <TimeChart
         kind="bar"
         points={points}
         title={unit === 'month' ? 'Sales per month' : 'Sales per day'}
@@ -71,7 +71,7 @@ function Report({ report }) {
           Paid orders that were not cancelled or returned. Sales include {money(totals.tax)} tax and{' '}
           {money(totals.shippingFee)} delivery.
         </p>
-      </SalesChart>
+      </TimeChart>
       {totals.orders > 0 ? (
         <div className="grid gap-4 lg:grid-cols-3">
           <Card title="Best sellers">
@@ -127,7 +127,19 @@ export default function SalesReport() {
     <>
       <PageHeader title="Sales report" />
       <DateRange range={range} onChange={setFilters} />
-      <Loaded state={state}>
+      <Loaded
+        state={state}
+        outline={
+          <div className="space-y-4">
+            <Blocks
+              className="grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4"
+              heights={['h-39 sm:h-36', 'h-39 sm:h-36', 'h-36', 'h-36']}
+            />
+            <Skeleton className="h-96 rounded-card" />
+            <Blocks className="gap-4 lg:grid-cols-3" heights={['h-147', 'h-147', 'h-147']} />
+          </div>
+        }
+      >
         {(report) => (
           <div aria-busy={state.loading} className={state.loading ? 'opacity-60 transition-opacity' : ''}>
             <Report report={report} />

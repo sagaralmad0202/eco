@@ -42,6 +42,7 @@ const sizes = (p) => p.variants.filter((v) => v.isActive).length
 const COLUMNS = [
   {
     header: 'Product',
+    picture: true,
     cell: (p) => (
       <div className="flex items-center gap-3">
         <Thumb src={p.image} />

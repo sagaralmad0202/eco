@@ -94,7 +94,7 @@ const show = (element) =>
 const bell = (name) => screen.findByRole('button', { name, hidden: true })
 // jsdom has no popover: tell the panel it was opened, as a browser does.
 const openBell = async () => {
-  const panel = document.getElementById('notifications')
+  const panel = document.getElementById('notification-panel')
   fireEvent(panel, Object.assign(new Event('toggle'), { newState: 'open' }))
   await screen.findByText('Order 1')
   return panel

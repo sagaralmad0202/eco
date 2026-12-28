@@ -8,6 +8,7 @@ import { Table } from '../components/ListPage'
 import {
   Avatar,
   Badge,
+  Blocks,
   Button,
   Card,
   Dialog,
@@ -15,6 +16,7 @@ import {
   IconButton,
   Loaded,
   PageHeader,
+  Skeleton,
   StatCard,
   Switch,
   TextField,
@@ -187,7 +189,21 @@ export default function CustomerDetails() {
   const [open, setOpen] = useState(null) // 'edit' or 'delete'
   const state = useApi(`/admin/customers/${id}`)
   return (
-    <Loaded state={state}>
+    <Loaded
+      state={state}
+      outline={
+        <>
+          <PageHeader title="Customer" crumbs={[['Customers', '/customers']]} actions={<Skeleton className="h-10 w-52" />} />
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
+            <div className="grid gap-5">
+              <Blocks className="gap-3 sm:grid-cols-3 sm:gap-5" heights={['h-36', 'h-36', 'h-36']} />
+              <Skeleton className="h-127 rounded-card" />
+            </div>
+            <Skeleton className="h-160 rounded-card" />
+          </div>
+        </>
+      }
+    >
       {(customer) => (
         <>
           <PageHeader

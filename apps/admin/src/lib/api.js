@@ -31,15 +31,35 @@ export const setSessionEndHandler = (handler) => {
 }
 
 export class ApiError extends Error {
-  constructor(message, { status, fields = [] } = {}) {
+  constructor(message, { status, retryAfter, fields = [] } = {}) {
     super(message)
     this.status = status
+    this.retryAfter = retryAfter // seconds, when it was too much at once
     this.fields = fields // [{ field: "variants.0.price", message }]
   }
 }
 
 /** The page is newer than the server it talks to, so an address or a field is missing. */
 export const OLD_SERVER = 'The server is running an older version than this page. Restart it, then try again.'
+
+// A free server sleeps after 15 minutes without visitors. Its host then refuses the first
+// request itself: "429", but not as JSON like everything from the API. The next one wakes
+// the server and waits for it, up to a minute. But Netlify, which passes the requests on,
+// gives up after 26 seconds: "504".
+const PAUSES = [5_000, 10_000, 15_000, 20_000, 20_000]
+const PATIENCE = 75_000
+const isStarting = ({ response }) => [429, 504].includes(response?.status) && typeof response.data !== 'object'
+
+/** How long to wait before sending it again, or undefined for "do not". */
+function pauseBeforeAnother(error) {
+  const { config, code, response } = error
+  const pause = PAUSES[config?._again ?? 0]
+  // Refused, so it never reached the API: whatever it was, it still happens only once.
+  if (response?.status === 429 && isStarting(error)) return pause
+  // Not answered: only reading does no harm twice.
+  const unanswered = code === 'ECONNABORTED' || isStarting(error)
+  return unanswered && config.method === 'get' && Date.now() - config._since < PATIENCE ? pause : undefined
+}
 
 function toApiError(error) {
   const status = error.response?.status
@@ -53,13 +73,14 @@ function toApiError(error) {
   }
   const fields = Array.isArray(body?.details) ? body.details : []
   const message =
+    (isStarting(error) && 'The server is not ready yet. Try again in a minute.') ||
     (body?.error?.code === 'ROUTE_NOT_FOUND' && OLD_SERVER) ||
     (status === 422 && fields.length === 1 && fields[0].message) ||
     (status === 422 && 'Some details need fixing.') ||
     body?.error?.message ||
     body?.message ||
     (status >= 500 ? 'The server had a problem. Try again in a moment.' : 'That did not work. Try again.')
-  return new ApiError(message, { status, fields })
+  return new ApiError(message, { status, retryAfter: Number(error.response.headers?.['retry-after']) || undefined, fields })
 }
 
 function refresh() {
@@ -76,6 +97,7 @@ const NO_REFRESH = ['/auth/login', '/auth/refresh', '/auth/logout']
 
 api.interceptors.request.use((config) => {
   if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`
+  config._since ??= Date.now()
   return config
 })
 
@@ -92,7 +114,19 @@ api.interceptors.response.use(
   async (error) => {
     if (axios.isCancel(error)) throw error
     const { config, response } = error
-    if (response?.status === 401 && !config._retried && !NO_REFRESH.some((p) => config.url.includes(p))) {
+    const pause = pauseBeforeAnother(error)
+    if (pause !== undefined) {
+      await new Promise((resolve) => setTimeout(resolve, pause))
+      // The waiting begins with a request that is let in.
+      return api({
+        ...config,
+        _again: (config._again ?? 0) + 1,
+        _since: response?.status === 429 ? undefined : config._since,
+      })
+    }
+    // A wrong password is a 401 as well, but no new session makes it right.
+    const expired = response?.status === 401 && response.data?.error?.code !== 'WRONG_PASSWORD'
+    if (expired && !config._retried && !NO_REFRESH.some((p) => config.url.includes(p))) {
       try {
         await refresh()
       } catch (refreshError) {

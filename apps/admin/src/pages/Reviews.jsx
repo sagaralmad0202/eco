@@ -11,6 +11,7 @@ import { useFilters } from '../lib/useFilters'
 const COLUMNS = [
   {
     header: 'Product',
+    picture: true,
     cell: (r) => (
       <div className="flex items-center gap-3">
         <Thumb src={r.product.image} />

@@ -5,7 +5,19 @@ import { notify } from '../lib/notify'
 import { CategoryOptions } from '../components/CategoryOptions'
 import { ConfirmDelete } from '../components/ConfirmDelete'
 import { ProductPhotos } from '../components/ProductPhotos'
-import { Button, Card, Dialog, IconButton, Loaded, PageHeader, SelectField, Switch, TextField } from '../components/ui'
+import {
+  Blocks,
+  Button,
+  Card,
+  Dialog,
+  IconButton,
+  Loaded,
+  PageHeader,
+  SelectField,
+  Skeleton,
+  Switch,
+  TextField,
+} from '../components/ui'
 import api from '../lib/api'
 import { SIZE_SYSTEMS, describeErrors, emptyVariant, rowsForColour, toBody, toForm } from '../lib/productForm'
 import { useApi } from '../lib/useApi'
@@ -328,26 +340,40 @@ function Editor({ product, categories, reload }) {
   )
 }
 
+const outlineOf = (title) => (
+  <>
+    <PageHeader title={title} crumbs={[['Products', '/products']]} actions={<Skeleton className="h-10 w-32" />} />
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <Blocks className="content-start gap-5" heights={['h-139', 'h-42']} />
+      <Blocks className="content-start gap-5" heights={['h-162', 'h-36']} />
+    </div>
+  </>
+)
+
 export default function ProductEditor() {
   const { id } = useParams()
   return id ? (
     <Existing key={id} id={id} />
   ) : (
-    <WithCategories>{(categories) => <Editor key="new" categories={categories} />}</WithCategories>
+    <WithCategories title="Add product">{(categories) => <Editor key="new" categories={categories} />}</WithCategories>
   )
 }
 
-function WithCategories({ children }) {
+function WithCategories({ title, children }) {
   const state = useApi('/admin/categories')
-  return <Loaded state={state}>{({ items }) => children(items)}</Loaded>
+  return (
+    <Loaded state={state} outline={outlineOf(title)}>
+      {({ items }) => children(items)}
+    </Loaded>
+  )
 }
 
 function Existing({ id }) {
   const product = useApi(`/admin/products/${id}`, undefined, { form: true })
   return (
-    <Loaded state={product}>
+    <Loaded state={product} outline={outlineOf('Product')}>
       {(data) => (
-        <WithCategories>
+        <WithCategories title={data.name}>
           {(categories) => <Editor key={data.updatedAt} product={data} categories={categories} reload={product.reload} />}
         </WithCategories>
       )}

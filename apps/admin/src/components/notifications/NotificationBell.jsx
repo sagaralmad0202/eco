@@ -37,7 +37,7 @@ export function NotificationBell({ todo }) {
     <>
       <button
         type="button"
-        popoverTarget="notifications"
+        popoverTarget="notification-panel"
         title="Notifications"
         aria-label={unread ? `Notifications: ${plural(unread, 'unread', 'unread')}` : 'Notifications: nothing unread'}
         aria-haspopup="dialog"
@@ -51,7 +51,7 @@ export function NotificationBell({ todo }) {
       </button>
       <div
         ref={box}
-        id="notifications"
+        id="notification-panel"
         popover="auto"
         role="dialog"
         aria-label="Notifications"

@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import MockAdapter from 'axios-mock-adapter'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import api from './api'
 import { toCsv } from './csv'
 import { money, slugify } from './format'
 import { niceTicks, periodsBetween } from './periods'
@@ -156,5 +158,83 @@ describe('order steps', () => {
     expect(states('SHIPPED').slice(-2)).toEqual(['SHIPPED done', 'DELIVERED next'])
     expect(states('CANCELLED', [])).toEqual(['PLACED done', 'CANCELLED stopped'])
     expect(states('RETURNED').at(-1)).toBe('RETURNED stopped')
+  })
+})
+
+describe('a server that was asleep', () => {
+  let server
+  beforeEach(() => {
+    vi.useFakeTimers()
+    server = new MockAdapter(api)
+  })
+  afterEach(() => {
+    server.restore()
+    vi.useRealTimers()
+  })
+  // Render's words for it, as plain text.
+  const refused = [429, 'Too Many Requests\n', { 'content-type': 'text/plain; charset=utf-8' }]
+
+  it('is asked again after a pause, whatever was sent', async () => {
+    server
+      .onGet('/auth/me')
+      .replyOnce(...refused)
+      .onGet('/auth/me')
+      .reply(200, { data: 'me' })
+    server
+      .onPost('/auth/login')
+      .replyOnce(...refused)
+      .onPost('/auth/login')
+      .reply(200, { data: 'in' })
+    const answers = Promise.all([api.get('/auth/me'), api.post('/auth/login', {})])
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(await answers).toEqual(['me', 'in'])
+  })
+
+  it('is given up after a good minute, with words that fit', async () => {
+    server.onGet('/auth/me').reply(...refused)
+    const answer = api.get('/auth/me').catch((error) => error)
+    await vi.advanceTimersByTimeAsync(70_000)
+    expect((await answer).message).toBe('The server is not ready yet. Try again in a minute.')
+    expect(server.history.get).toHaveLength(6)
+  })
+
+  it('may leave a request waiting: reading is tried again, a change is not', async () => {
+    server.onGet('/auth/me').timeoutOnce().onGet('/auth/me').reply(200, { data: 'me' })
+    server.onPost('/orders').timeout()
+    const answers = Promise.all([api.get('/auth/me'), api.post('/orders', {}).catch((error) => error.message)])
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(await answers).toEqual(['me', 'The server took too long to answer. Try again.'])
+    expect(server.history.post).toHaveLength(1)
+  })
+
+  // As seen on the live site: refused, then ended by Netlify after 26 seconds, then awake.
+  it('can take longer than Netlify waits: reading is tried again, a change is not', async () => {
+    const ended = [504, '<HTML>Inactivity Timeout</HTML>', { 'content-type': 'text/html' }]
+    server
+      .onGet('/auth/me')
+      .replyOnce(...refused)
+      .onGet('/auth/me')
+      .replyOnce(...ended)
+    server.onGet('/auth/me').reply(200, { data: 'me' })
+    server.onPost('/orders').reply(...ended)
+    const answers = Promise.all([api.get('/auth/me'), api.post('/orders', {}).catch((error) => error.message)])
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(await answers).toEqual(['me', 'The server is not ready yet. Try again in a minute.'])
+    expect(server.history.post).toHaveLength(1)
+  })
+
+  it('that never answers is given up after a while', async () => {
+    server
+      .onGet('/auth/me')
+      .reply(
+        () =>
+          new Promise((_, reject) =>
+            setTimeout(() => reject({ code: 'ECONNABORTED', config: server.history.get.at(-1) }), 30_000),
+          ),
+      )
+    const answer = api.get('/auth/me').catch((error) => error)
+    await vi.advanceTimersByTimeAsync(110_000)
+    expect((await answer).message).toBe('The server took too long to answer. Try again.')
+    expect(server.history.get).toHaveLength(3)
   })
 })

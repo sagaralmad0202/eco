@@ -4,7 +4,7 @@ import { OrderStatus } from '../components/OrderStatus'
 import { ChangeStatus } from '../components/ChangeStatus'
 import { DeliveryDates } from '../components/DeliveryDates'
 import { OrderSteps } from '../components/OrderSteps'
-import { Badge, Button, Card, Loaded, PageHeader, Thumb } from '../components/ui'
+import { Badge, Blocks, Button, Card, Loaded, PageHeader, Skeleton, Thumb } from '../components/ui'
 import { dateTime, money } from '../lib/format'
 import { ORDER_STATUS, PAYMENT_STATUS } from '../lib/orderStatus'
 import { useApi } from '../lib/useApi'
@@ -152,5 +152,22 @@ function Order({ order, onChange }) {
 export default function OrderDetails() {
   const { id } = useParams()
   const state = useApi(`/admin/orders/${id}`)
-  return <Loaded state={state}>{(order) => <Order order={order} onChange={state.setData} />}</Loaded>
+  return (
+    <Loaded
+      state={state}
+      outline={
+        <>
+          <PageHeader title="Order" crumbs={[['Orders', '/orders']]} actions={<Skeleton className="h-10 w-32" />}>
+            <Skeleton className="mt-2 h-6 w-48" />
+          </PageHeader>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Blocks className="content-start gap-4 lg:col-span-2" heights={['h-111', 'h-91']} />
+            <Blocks className="content-start gap-4" heights={['h-30', 'h-41', 'h-47']} />
+          </div>
+        </>
+      }
+    >
+      {(order) => <Order order={order} onChange={state.setData} />}
+    </Loaded>
+  )
 }

@@ -5,11 +5,12 @@ import { ArrangeableCards } from '../components/ArrangeableCards'
 import { CategoryOptions } from '../components/CategoryOptions'
 import { CountUp } from '../components/CountUp'
 import { DateRange } from '../components/DateRange'
-import { BarList, BusyTimes, MiniBars, SalesChart } from '../components/charts'
+import { BarList, BusyTimes, MiniBars, TimeChart } from '../components/charts'
 import { Table } from '../components/ListPage'
 import { OrderStatus } from '../components/OrderStatus'
 import {
   Badge,
+  Blocks,
   Button,
   Card,
   Change,
@@ -465,10 +466,10 @@ function Overview({ data, saved, onSaved }) {
       name: 'Report',
       size: 'wide',
       content: (
-        <SalesChart
+        <TimeChart
           key={metric}
           title="Report for this period"
-          counts={!isMoney}
+          unit={isMoney ? 'money' : 'count'}
           points={points}
           name="This period"
           beforeName="Period before"
@@ -728,7 +729,6 @@ export default function Dashboard() {
       <PageHeader
         title="Dashboard"
         actions={
-          state.data &&
           saved && (
             <Button variant="quiet" onClick={() => setSaved(null)}>
               Usual card order
@@ -736,15 +736,22 @@ export default function Dashboard() {
           )
         }
       >
-        {state.data && (
-          <p className="mt-1 text-[13px] text-fg-secondary">
-            Compared with {periodLabel(state.data.beforeFrom, true)} to {periodLabel(addDays(state.data.from, -1), true)}
-          </p>
-        )}
+        <p className="mt-1 min-h-5 text-[13px]/5 text-fg-secondary">
+          {state.data &&
+            `Compared with ${periodLabel(state.data.beforeFrom, true)} to ${periodLabel(addDays(state.data.from, -1), true)}`}
+        </p>
       </PageHeader>
       <DateRange range={range} onChange={setFilters} />
       <Filters filters={filters} options={state.data?.options} onChange={setFilters} />
-      <Loaded state={state}>
+      <Loaded
+        state={state}
+        outline={
+          <div className="grid gap-3 sm:gap-4">
+            <Blocks className="gap-3 sm:gap-4 md:grid-cols-3" heights={['h-44 md:h-51', 'h-44 md:h-51', 'h-49 md:h-51']} />
+            <Blocks className="gap-3 sm:gap-4 xl:grid-cols-3" heights={['h-128 xl:col-span-2', 'h-128']} />
+          </div>
+        }
+      >
         {(data) => (
           <div aria-busy={state.loading} className={`transition-opacity ${state.loading ? 'opacity-60' : ''}`}>
             <Overview data={data} saved={saved} onSaved={setSaved} />

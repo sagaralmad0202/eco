@@ -46,7 +46,7 @@ it('answers, shows what it found and opens a page', async () => {
   ask('Orders?')
   await screen.findByText('One order.')
   expect(screen.getByRole('link', { name: /ORD-1/ }).getAttribute('href')).toBe('/orders/1')
-  expect(screen.getByTestId('where').textContent).toBe('/orders')
+  await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/orders'))
 })
 
 it('saves a change only after Confirm, and once', async () => {

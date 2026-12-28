@@ -4,7 +4,7 @@ import { notify } from '../lib/notify'
 import { downloadCsv, fetchAll } from '../lib/csv'
 import { count, today } from '../lib/format'
 import { useIsWide } from '../lib/theme'
-import { Button, Empty, LoadError, Pager, Skeleton } from './ui'
+import { Blocks, Button, Empty, LoadError, Outline, Pager } from './ui'
 
 /** Searches a moment after typing stops. */
 export function SearchBox({ value = '', onChange, label }) {
@@ -186,9 +186,40 @@ export function Table({ items, columns, actions, label, start = 1, compact }) {
   )
 }
 
+const GRID = 'grid-cols-2 gap-3 px-4 sm:grid-cols-3 sm:gap-4 sm:px-5 lg:grid-cols-4 2xl:grid-cols-5'
+const ROWS = Array.from({ length: 10 }, (_, i) => ({ id: `row-${i}` }))
+const bone = 'rounded-thumb bg-surface-muted'
+
+/** The list before its rows are here: the real headings, and grey where the values will be. */
+function ListOutline({ columns, actions, view }) {
+  if (view === 'grid') return <Blocks className={GRID} heights={ROWS.map(() => 'h-96 sm:h-120 lg:h-126')} />
+  const [first, ...rest] = columns
+  const title = () => (
+    <div className="flex h-10 items-center gap-3">
+      {first.picture && <div className={`size-10 shrink-0 ${bone}`} />}
+      <div className="space-y-2">
+        <div className={`h-4 w-36 ${bone}`} />
+        <div className={`h-3 w-24 ${bone}`} />
+      </div>
+    </div>
+  )
+  const value = () => <div className={`inline-block h-4 w-16 align-middle ${bone}`} />
+  return (
+    <div aria-hidden className="[&_tbody]:animate-pulse [&_ul]:animate-pulse">
+      <Table
+        items={ROWS}
+        columns={[{ ...first, cell: title }, ...rest.map((column) => ({ ...column, cell: value }))]}
+        actions={actions && value}
+        compact={view === 'compact'}
+      />
+    </div>
+  )
+}
+
 /**
  * A page of a list from the server: the table, its pages, and what to say while
  * there is nothing to show. `card` draws an item for the grid (view: "grid").
+ * `picture` in the first column says that its cells begin with one.
  */
 export function DataList({ state, columns, actions, onPage, noun, empty, label, view, card }) {
   const { data, error, loading, reload } = state
@@ -201,12 +232,9 @@ export function DataList({ state, columns, actions, onPage, noun, empty, label, 
   if (error) return <LoadError error={error} onRetry={reload} />
   if (!data) {
     return (
-      <div role="status" className="space-y-3 p-5">
-        <span className="sr-only">Loading</span>
-        {[1, 2, 3, 4, 5, 6].map((n) => (
-          <Skeleton key={n} className="h-12" />
-        ))}
-      </div>
+      <Outline>
+        <ListOutline columns={columns} actions={actions} view={view} />
+      </Outline>
     )
   }
   if (!data.items.length) return empty ?? <Empty title={`No ${noun} found`}>Try another search or filter.</Empty>
@@ -214,10 +242,7 @@ export function DataList({ state, columns, actions, onPage, noun, empty, label, 
   return (
     <div aria-busy={loading} className={loading ? 'opacity-60 transition-opacity' : ''}>
       {view === 'grid' ? (
-        <ul
-          aria-label={label}
-          className="grid animate-fade grid-cols-2 gap-3 px-4 sm:grid-cols-3 sm:gap-4 sm:px-5 lg:grid-cols-4 2xl:grid-cols-5"
-        >
+        <ul aria-label={label} className={`grid animate-fade ${GRID}`}>
           {data.items.map((item) => (
             <li key={item.id} className="flex min-w-0">
               {card(item, actions?.(item))}

@@ -9,6 +9,9 @@ export default defineConfig({
   // ignores plugin-react v6's oxc settings; ask for the automatic JSX runtime.
   esbuild: { jsx: 'automatic' },
   test: {
+    // See testSetup.js for why the limits are long.
+    setupFiles: ['./src/testSetup.js'],
+    testTimeout: 30_000,
     environment: 'jsdom',
     include: ['src/**/*.test.{js,jsx}'],
     restoreMocks: true,

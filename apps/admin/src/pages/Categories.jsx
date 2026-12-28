@@ -6,6 +6,7 @@ import { CategoryOptions } from '../components/CategoryOptions'
 import { ConfirmDelete } from '../components/ConfirmDelete'
 import {
   Badge,
+  Blocks,
   Button,
   Dialog,
   Empty,
@@ -14,6 +15,7 @@ import {
   Loaded,
   PageHeader,
   SelectField,
+  Skeleton,
   Switch,
   TextField,
   Thumb,
@@ -145,7 +147,18 @@ export default function Categories() {
           The shop menu. A category appears there once it has a product on sale.
         </p>
       </PageHeader>
-      <Loaded state={state}>
+      <Loaded
+        state={state}
+        outline={
+          <>
+            <Blocks
+              className="mb-5 gap-3 sm:grid-cols-2 sm:gap-5 xl:grid-cols-4"
+              heights={['h-22', 'h-22', 'h-22', 'h-22']}
+            />
+            <Skeleton className="h-200 rounded-card" />
+          </>
+        }
+      >
         {({ items }) => {
           const fits = TABS.find(([id]) => id === tab)[2]
           const found = items.filter((c) => fits(c) && c.name.toLowerCase().includes(q.trim().toLowerCase()))

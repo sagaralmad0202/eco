@@ -9,13 +9,15 @@ import { preload, queries, request } from './query'
  *
  * `form` is for pages that start a form from the answer: they wait for a fresh
  * one, and nothing is loaded again behind someone who is typing.
+ * `every` loads it again after so many milliseconds while the page is looked at.
  */
-export function useApi(path, params, { form = false } = {}) {
+export function useApi(path, params, { form = false, every = false } = {}) {
   const options = request(path, params)
   const { data, error, isFetching, isPlaceholderData, isStale, dataUpdatedAt, refetch } = useQuery(
     {
       ...options,
       refetchOnWindowFocus: !form,
+      refetchInterval: every,
       // Never show one record's details under another record's address.
       placeholderData: (previous, query) => (query?.queryKey[0] === path ? previous : undefined),
     },

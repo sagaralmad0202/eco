@@ -9,6 +9,16 @@ import { FilterTabs, IconButton, SelectField } from './ui'
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const MAX_PHOTOS = 20
 
+const send = (body) => api.post('/upload/image', body, { timeout: 60_000 })
+// The server takes a certain number a minute, and a few at the same time. Then this waits,
+// instead of losing the rest.
+const sendPhoto = (body) =>
+  send(body).catch(async (error) => {
+    if (!error.retryAfter) throw error
+    await new Promise((done) => setTimeout(done, error.retryAfter * 1000))
+    return send(body)
+  })
+
 /** The photos of a product, one colour at a time. */
 export function ProductPhotos({ images, colours, onAdd, onChange }) {
   const [uploading, setUploading] = useState(0)
@@ -34,9 +44,7 @@ export function ProductPhotos({ images, colours, onAdd, onChange }) {
       const body = new FormData()
       body.append('image', file)
       try {
-        const { url } = await api.post('/upload/image', body, {
-          timeout: 60_000,
-        })
+        const { url } = await sendPhoto(body)
         onAdd({ ...newPhoto(url), colorName: colour })
       } catch (error) {
         problems.push(`${file.name}: ${error.message}`)
@@ -108,7 +116,7 @@ export function ProductPhotos({ images, colours, onAdd, onChange }) {
       {shown ? (
         <>
           <div className="relative h-72 overflow-hidden rounded-lg border border-line bg-canvas">
-            <img src={photo(shown.url, 700)} alt={`Photo ${at + 1}`} className="size-full object-contain" />
+            <img src={photo(shown.url, 700)} alt={`Photo ${at + 1}`} loading="lazy" className="size-full object-contain" />
             {shown === images[0] && (
               <span className="absolute top-2 left-2 rounded-md bg-surface px-2 py-0.5 text-xs font-medium shadow-card">
                 Main photo
@@ -161,7 +169,7 @@ export function ProductPhotos({ images, colours, onAdd, onChange }) {
                   onClick={() => setChosen(image.key)}
                   className={`block aspect-square w-full overflow-hidden rounded-lg border-2 bg-canvas transition-colors ${i === at ? 'border-action' : 'border-line hover:border-line-control'}`}
                 >
-                  <img src={photo(image.url, 160)} alt="" className="size-full object-cover" />
+                  <img src={photo(image.url, 160)} alt="" loading="lazy" className="size-full object-cover" />
                 </button>
               </li>
             ))}

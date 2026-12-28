@@ -76,3 +76,11 @@ it('renews an expired session once and repeats the request', async () => {
   expect(await Promise.all([api.get('/x'), api.get('/y')])).toEqual(['ok', 'ok'])
   expect(refreshServer.history.post).toHaveLength(1)
 })
+
+it('does not take a wrong password for an expired session', async () => {
+  refreshServer.reset()
+  server.onPost('/auth/change-password').reply(401, { error: { code: 'WRONG_PASSWORD', message: 'Wrong' } })
+  await expect(api.post('/auth/change-password', {})).rejects.toMatchObject({ status: 401, message: 'Wrong' })
+  expect(server.history.post).toHaveLength(1)
+  expect(refreshServer.history.post).toHaveLength(0)
+})

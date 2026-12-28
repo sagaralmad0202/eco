@@ -5,6 +5,8 @@ import {
   CloseOutlined,
   CreditCardFilled,
   CreditCardOutlined,
+  DashboardFilled,
+  DashboardOutlined,
   ExportOutlined,
   HomeFilled,
   HomeOutlined,
@@ -46,7 +48,7 @@ import { useApi } from '../lib/useApi'
 import Assistant from './Assistant'
 import ErrorBoundary from './ErrorBoundary'
 import { NotificationBell } from './notifications/NotificationBell'
-import { Avatar, IconButton } from './ui'
+import { Avatar, IconButton, Outline } from './ui'
 
 // [address, name, icon, icon when chosen, what its badge counts, how a screen reader says it]
 const GROUPS = [
@@ -72,7 +74,13 @@ const GROUPS = [
       ['/reviews', 'Reviews', StarOutlined, StarFilled],
     ],
   ],
-  ['Admin', [['/account', 'Account & settings', SettingOutlined, SettingFilled]]],
+  [
+    'Admin',
+    [
+      ['/performance', 'Performance', DashboardOutlined, DashboardFilled],
+      ['/account', 'Account & settings', SettingOutlined, SettingFilled],
+    ],
+  ],
 ]
 const ADDRESSES = GROUPS.flatMap(([, items]) => items.map(([to]) => to))
 /** The menu item a page belongs to: the longest address that starts it. */
@@ -364,7 +372,7 @@ export default function Layout() {
           className="-ml-2 xl:hidden"
         />
         <div ref={setTitleSlot} className="min-w-0 flex-1" />
-        <OrderSearch className="hidden w-full max-w-90 md:block" />
+        <OrderSearch className="hidden w-full max-w-52 md:block lg:max-w-90" />
         <Assistant />
         <NotificationBell todo={todo} />
         <ThemeSwitch className="hidden sm:flex" />
@@ -374,13 +382,7 @@ export default function Layout() {
       </header>
       <main id="content" tabIndex={-1} className="mx-auto max-w-360 p-4 outline-none sm:p-6">
         <TitleSlot value={titleSlot}>
-          <Suspense
-            fallback={
-              <div role="status" className="py-20 text-center text-fg-secondary">
-                Loading…
-              </div>
-            }
-          >
+          <Suspense fallback={<Outline />}>
             <Page key={pathname} pathname={pathname}>
               <Outlet />
             </Page>

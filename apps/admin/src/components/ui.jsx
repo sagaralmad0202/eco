@@ -100,7 +100,10 @@ export function PageHeader({ title, heading, crumbs = [], actions, children }) {
     document.title = `${title} · eco admin`
   }, [title])
   const name = (
-    <h1 title={title} className="truncate text-xl font-semibold sm:text-2xl/8">
+    <h1
+      title={title}
+      className="line-clamp-2 text-base/5 font-semibold min-[360px]:text-xl/6 sm:line-clamp-1 sm:text-2xl/8 sm:break-all"
+    >
       {title}
     </h1>
   )
@@ -313,7 +316,12 @@ export function FilterTabs({ label, tabs, value, onChange }) {
           )}
         >
           {tab.label}
-          {tab.count != null && <span className="ml-1.5 text-fg-accent">({count(tab.count)})</span>}
+          {'count' in tab && (
+            // Until the number is known, its place is kept: the row does not move when it comes.
+            <span aria-hidden={tab.count == null} className={cx('ml-1.5 text-fg-accent', tab.count == null && 'invisible')}>
+              ({count(tab.count ?? 10)})
+            </span>
+          )}
         </button>
       ))}
     </div>
@@ -346,7 +354,7 @@ export function Avatar({ user, className = 'size-10 text-sm' }) {
       )}
     >
       {user?.avatarUrl ? (
-        <img src={photo(user.avatarUrl, 160)} alt="" className="size-full object-cover" />
+        <img src={photo(user.avatarUrl, 160)} alt="" loading="lazy" className="size-full object-cover" />
       ) : (
         initials(user?.fullName)
       )}
@@ -392,25 +400,34 @@ export function LoadError({ error, onRetry }) {
 
 export const Skeleton = ({ className }) => <div className={cx('animate-pulse rounded-thumb bg-surface-muted', className)} />
 
-/** Shows the page once its data is in; until then a placeholder or the error. */
-export function Loaded({ state, children }) {
+/** Grey cards where the real ones will be: the grid they stand in, and the height of each. */
+export const Blocks = ({ className, heights }) => (
+  <div className={cx('grid', className)}>
+    {heights.map((height, i) => (
+      <Skeleton key={i} className={cx('rounded-card', height)} />
+    ))}
+  </div>
+)
+
+/** What stands in for something that is still loading: read out as one word, shown as its outline. */
+export const Outline = ({ children }) => (
+  <>
+    <p role="status" className="sr-only">
+      Loading
+    </p>
+    {children ?? <Blocks className="gap-4 md:grid-cols-2" heights={['h-40', 'h-40', 'h-72 md:col-span-2']} />}
+  </>
+)
+
+/** Shows the page once its data is in; until then its `outline` or the error. */
+export function Loaded({ state, outline, children }) {
   if (state.error)
     return (
       <div className="card">
         <LoadError error={state.error} onRetry={state.reload} />
       </div>
     )
-  if (!state.data) {
-    return (
-      <div role="status" className="grid gap-4 md:grid-cols-2">
-        <span className="sr-only">Loading</span>
-        <Skeleton className="h-40 rounded-card" />
-        <Skeleton className="h-40 rounded-card" />
-        <Skeleton className="h-72 rounded-card md:col-span-2" />
-      </div>
-    )
-  }
-  return children(state.data)
+  return state.data ? children(state.data) : <Outline>{outline}</Outline>
 }
 
 /** The first, the last and the pages around this one; null is a gap. */

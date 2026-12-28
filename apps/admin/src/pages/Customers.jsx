@@ -1,10 +1,21 @@
 import { EyeOutlined } from '@ant-design/icons'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { SalesChart } from '../components/charts'
+import { TimeChart } from '../components/charts'
 import { CountUp } from '../components/CountUp'
 import { DataList, ExportButton, SearchBox } from '../components/ListPage'
-import { Avatar, Badge, Change, Figures, FilterTabs, IconButton, PageHeader, Skeleton, StatCard } from '../components/ui'
+import {
+  Avatar,
+  Badge,
+  Blocks,
+  Change,
+  Figures,
+  FilterTabs,
+  IconButton,
+  PageHeader,
+  Skeleton,
+  StatCard,
+} from '../components/ui'
 import { periodLabel } from '../lib/periods'
 import { count, date, money } from '../lib/format'
 import { useApi } from '../lib/useApi'
@@ -25,6 +36,7 @@ const EXPORT = [
 const COLUMNS = [
   {
     header: 'Customer',
+    picture: true,
     cell: (c) => (
       <div className="flex items-center gap-3">
         <Avatar user={c} />
@@ -76,7 +88,16 @@ function Overview() {
   const [week, setWeek] = useState('this')
   // The list below still works without these numbers.
   if (error) return null
-  if (!data) return <Skeleton className="mb-5 h-96 rounded-card" />
+  if (!data)
+    return (
+      <div className="mb-5 grid gap-5 xl:grid-cols-3">
+        <Blocks
+          className="gap-3 sm:grid-cols-3 sm:gap-5 xl:grid-cols-1"
+          heights={['h-31 sm:h-41 xl:h-33', 'h-39 sm:h-41', 'h-39 sm:h-41']}
+        />
+        <Skeleton className="h-140 rounded-card sm:h-109 xl:col-span-2 xl:h-auto" />
+      </div>
+    )
   const [before, last] = [data.series.slice(0, 7), data.series.slice(7)]
   const shown = week === 'this' ? last : before
   const sum = (days, key) => days.reduce((n, day) => n + day[key], 0)
@@ -101,10 +122,10 @@ function Overview() {
         />
       </div>
       <div className="grid min-w-0 xl:col-span-2">
-        <SalesChart
+        <TimeChart
           key={`${metric}-${week}`}
           title="Customer overview"
-          counts
+          unit="count"
           name={FIGURES[metric]}
           points={shown.map((day) => ({
             label: periodLabel(day.period),

@@ -4,7 +4,7 @@ import { useLocation } from 'react-router-dom'
 import { notify } from '../lib/notify'
 import { DateField } from '../components/DateInput'
 import { NotificationPreferences } from '../components/notifications/NotificationPreferences'
-import { Avatar, Button, Card, Loaded, PageHeader, SelectField, TextField } from '../components/ui'
+import { Avatar, Button, Card, Loaded, PageHeader, SelectField, Skeleton, TextField } from '../components/ui'
 import api, { setAccessToken } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { today } from '../lib/format'
@@ -234,7 +234,9 @@ export default function Account() {
       <PageHeader title="Account & settings" />
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="min-w-0">
-          <Loaded state={state}>{({ user }) => <Profile profile={user} onSaved={state.setData} />}</Loaded>
+          <Loaded state={state} outline={<Skeleton className="h-172 rounded-card sm:h-133" />}>
+            {({ user }) => <Profile profile={user} onSaved={state.setData} />}
+          </Loaded>
         </div>
         <div className="grid min-w-0 gap-5">
           <Security />

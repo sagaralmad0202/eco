@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { count, money, moneyShort, plural } from '../lib/format'
+import { count, duration, money, moneyShort, plural } from '../lib/format'
 import { niceTicks } from '../lib/periods'
 import { Button } from './ui'
 
@@ -17,15 +17,28 @@ function useWidth() {
 
 const HEIGHT = 260
 const PAD = { top: 12, right: 14, bottom: 28, left: 54 }
+// [the value in full, how the axis shows it]
+const UNITS = { money: [money, moneyShort], count: [count, count], ms: [duration, duration] }
 
 /**
- * Money over time. `points` is [{ label, longLabel, value, orders?, before? }]:
- * value is null for months still to come, before is the year before.
- * `counts` is for plain numbers (orders) in place of money.
+ * Money, counts or milliseconds over time. `points` is [{ label, longLabel,
+ * value, orders?, note?, before? }]: value is null where there is none, and
+ * `none` says why; before is the year before.
  * Hover, touch or the arrow keys read a point; a table shows the same numbers.
  */
-export function SalesChart({ points, kind = 'line', name = 'Sales', beforeName, title, action, figures, counts, children }) {
-  const text = counts ? count : money
+export function TimeChart({
+  points,
+  kind = 'line',
+  unit = 'money',
+  none = 'Still to come',
+  name = 'Sales',
+  beforeName,
+  title,
+  action,
+  figures,
+  children,
+}) {
+  const [text, short] = UNITS[unit]
   const [ref, width] = useWidth()
   const [active, setActive] = useState(null)
   const [table, setTable] = useState(false)
@@ -66,13 +79,13 @@ export function SalesChart({ points, kind = 'line', name = 'Sales', beforeName, 
     event.preventDefault()
     setActive((i) => Math.min(Math.max((i ?? last) + (i == null ? 0 : step), 0), points.length - 1))
   }
-  const read = (p) => (p.value == null ? 'Still to come' : text(p.value))
+  const read = (p) => (p.value == null ? none : text(p.value))
 
   return (
     <section className="card min-w-0 p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg/7 font-semibold">{title}</h2>
-        <div className="flex items-center gap-1">
+        <div className="flex min-w-0 items-center gap-1">
           <Button variant="quiet" className="px-3 text-[13px]" onClick={() => setTable(!table)}>
             {table ? 'Show chart' : 'Show table'}
           </Button>
@@ -133,7 +146,7 @@ export function SalesChart({ points, kind = 'line', name = 'Sales', beforeName, 
                 <g key={tick}>
                   <line x1={PAD.left} x2={width - PAD.right} y1={y(tick)} y2={y(tick)} className="stroke-line" />
                   <text x={PAD.left - 8} y={y(tick) + 4} textAnchor="end" className="fill-fg-tertiary text-[11px]">
-                    {counts ? count(tick) : moneyShort(tick)}
+                    {short(tick)}
                   </text>
                 </g>
               ))}
@@ -222,6 +235,7 @@ export function SalesChart({ points, kind = 'line', name = 'Sales', beforeName, 
                   <p className="text-fg-secondary">{point.longLabel}</p>
                   <p className="font-semibold">{read(point)}</p>
                   {point.orders != null && <p className="text-fg-secondary">{plural(point.orders, 'order')}</p>}
+                  {point.note && <p className="text-fg-secondary">{point.note}</p>}
                   {hasBefore && (
                     <p className="text-fg-secondary">
                       {point.beforeLabel ?? beforeName}: {text(point.before)}

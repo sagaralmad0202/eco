@@ -103,7 +103,7 @@ export function onNews(message) {
   const { notification } = message
   // Only the tab somebody is looking at speaks up.
   if (document.visibilityState === 'hidden') return
-  if (document.querySelector('#notifications[data-open]')) return // the open bell shows it
+  if (document.querySelector('#notification-panel[data-open]')) return // the open bell shows it
   notify.news(TONES[notification.type] ?? 'info', notification.title, notification.message, notification)
 }
 

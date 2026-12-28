@@ -52,6 +52,7 @@ const EXPORT = [
 const COLUMNS = [
   {
     header: 'Order',
+    picture: true,
     cell: (o) => (
       <div className="flex items-center gap-3">
         <Thumb src={o.items[0]?.imageUrl} />

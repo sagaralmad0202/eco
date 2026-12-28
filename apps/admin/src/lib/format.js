@@ -17,6 +17,7 @@ const compactRupees = new Intl.NumberFormat(LOCALE, {
   maximumFractionDigits: 1,
 })
 const number = new Intl.NumberFormat(LOCALE)
+const twoDecimals = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 })
 
 /** "2999.00" → ₹2,999; paise are shown only when there are some. */
 export const money = (value) => (Number(value) % 1 ? rupees : wholeRupees).format(Number(value))
@@ -44,7 +45,9 @@ export const dateTime = dateFormat({
   minute: '2-digit',
 })
 
-const clock = dateFormat({ hour: 'numeric', minute: '2-digit' })
+export const clock = dateFormat({ hour: 'numeric', minute: '2-digit' })
+/** 85 → "85 ms", 1240 → "1.24 s" */
+export const duration = (ms) => (ms < 1000 ? `${count(ms)} ms` : `${twoDecimals.format(ms / 1000)} s`)
 
 const dayOf = (moment) => new Date(moment).toLocaleDateString('en-CA', { timeZone: TIME_ZONE })
 export const isToday = (value, now = Date.now()) => dayOf(value) === dayOf(now)

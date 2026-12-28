@@ -77,6 +77,7 @@ export default function Stock() {
   const columns = [
     {
       header: 'Product',
+      picture: true,
       cell: (v) => (
         <div className="flex items-center gap-3">
           <Thumb src={v.image} />
