@@ -67,8 +67,8 @@ test("prepares one picture after the other, also after one that cannot be read",
     .toBuffer();
   let most = 0;
   const look = setInterval(() => {
-    const { queue, process } = sharp.counters();
-    most = Math.max(most, queue + process);
+    // Not "queue": there, reading the beginning of a file counts too, and that needs no memory.
+    most = Math.max(most, sharp.counters().process);
   }, 1);
   const results = await Promise.allSettled(
     [photo, photo, photo.subarray(0, photo.length / 2), photo, photo].map((file) => toWebp(file, { maxSide: 800 })),

@@ -1,9 +1,13 @@
 const { PrismaClient } = require("@prisma/client");
+
+const url = process.env.DATABASE_URL;
+// Otherwise the number of processor cores decides how many connections the app opens.
+process.env.DATABASE_URL = `${url}?connection_limit=8`;
 const { as, prisma, joinedReads, emptyDatabase, closeConnections } = require("./helpers/app");
 const { createUser, createAddress, createProduct, fillCart, key } = require("./helpers/data");
 const { dropDeadConnections } = require("../../src/lib/reconnect");
 
-const outside = new PrismaClient({ datasourceUrl: `${process.env.DATABASE_URL}?connection_limit=1`, log: [] });
+const outside = new PrismaClient({ datasourceUrl: `${url}?connection_limit=1`, log: [] });
 
 /** What a restart of the database does: all connections are gone, also those nobody is using. */
 async function restartDatabase() {
