@@ -8,9 +8,20 @@ const path = require("path");
 // Resolve the backend env file independently of the shell's working directory.
 // This keeps payment configuration available whether the API is launched from
 // backend/ directly or from the repository root (for example by an IDE task).
-require("dotenv").config({ path: path.resolve(__dirname, "../../.env") });
+//
+// Tests never read it: they must give the same result on every machine, and a
+// test run must never hold the keys to a real database.
+if (process.env.NODE_ENV !== "test") {
+  require("dotenv").config({ path: path.resolve(__dirname, "../../.env") });
+}
 
 const { z } = require("zod");
+
+// Render sets RENDER=true on everything it runs. NODE_ENV alone cannot tell a
+// developer's machine from a public server: a server started there with
+// NODE_ENV=development is still public.
+const HOSTED = process.env.RENDER === "true";
+const PUBLIC_SERVER = HOSTED || process.env.NODE_ENV === "production";
 
 // An unset variable in .env is often an empty string rather than undefined
 // (e.g. SMTP_HOST=""). Without this, .default() never fires and z.coerce
@@ -35,12 +46,6 @@ const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
     .default("development"),
-  COOKIE_SECURE: z
-    .preprocess((v) => {
-      if (typeof v === "string") return v.toLowerCase() === "true";
-      return v;
-    }, z.boolean())
-    .default(process.env.NODE_ENV === "production"),
 
   PORT: z.coerce.number().int().positive().default(5000),
   GATEWAY_PORT: z.coerce.number().int().positive().default(5000),
@@ -49,7 +54,9 @@ const envSchema = z.object({
     z.string().url().default("http://127.0.0.1:5001"),
   ),
   // Trust only configured proxy IPs/CIDRs, never arbitrary forwarded headers
-  // or a hop count that also trusts direct internet connections.
+  // or a hop count that also trusts direct internet connections. "cloudflare"
+  // stands for Cloudflare's published ranges plus private networks, which is
+  // what sits in front of a Render service (see config/proxies.js).
   TRUST_PROXY: blankToUndefined(
     z
       .string()
@@ -58,9 +65,15 @@ const envSchema = z.object({
           v === "false" ||
           (!/^(true|\d+)$/i.test(v) &&
             v.split(",").every((part) => part.trim())),
-        "Use false or a comma-separated list of trusted proxy addresses/CIDRs",
+        "Use false, cloudflare, or a comma-separated list of trusted proxy addresses/CIDRs",
       )
-      .default("false"),
+      .default(HOSTED ? "cloudflare" : "false"),
+  ),
+
+  // Set where Netlify passes /api on to this server: tells its visitors apart
+  // (see src/utils/visitorAddress.js).
+  NETLIFY_PROXY_SECRET: blankToUndefined(
+    z.string().min(32, "NETLIFY_PROXY_SECRET needs at least 32 characters").optional(),
   ),
 
   DATABASE_URL: z.string().min(1, "DATABASE_URL is missing from .env"),
@@ -87,10 +100,37 @@ const envSchema = z.object({
     z.string().url().default("http://localhost:5000"),
   ),
 
+  // How this process calls itself in the log. The gateway sets its own.
+  SERVICE_NAME: blankToUndefined(z.string().max(40).default("eco-api")),
+
+  // Whether this server also does the background work (lib/backgroundWork.js).
+  // "false" only on API servers with a worker next to them: npm run worker.
+  RUN_JOBS: blankToUndefined(
+    z
+      .enum(["true", "false"])
+      .transform((v) => v === "true")
+      .default("true"),
+  ),
+
+  // How long a server that was told to stop keeps answering, so a load balancer
+  // has time to notice that /api/health/ready says no. Render needs none: it
+  // takes a server out before telling it to stop.
+  SHUTDOWN_DELAY_SECONDS: blankToUndefined(z.coerce.number().int().min(0).max(60).default(0)),
+
+  // Where to send traces, for example http://localhost:4318. Empty: no tracing.
+  // The exporter reads this and the other OTEL_EXPORTER_OTLP_* names by itself
+  // (see src/telemetry.js).
+  OTEL_EXPORTER_OTLP_ENDPOINT: blankToUndefined(z.string().url().optional()),
+  // The share of requests that is traced: 1 is all of them, 0.1 every tenth.
+  OTEL_TRACES_SAMPLER_ARG: blankToUndefined(z.coerce.number().min(0).max(1).default(1)),
+
+  // Lets Prometheus read GET /api/metrics. Without it there is no such page.
+  METRICS_TOKEN: blankToUndefined(z.string().min(32, "METRICS_TOKEN needs at least 32 characters").optional()),
+
   // "warn" in production keeps the noise down; "debug" while developing.
   LOG_LEVEL: blankToUndefined(
     z
-      .enum(["fatal", "error", "warn", "info", "debug", "trace"])
+      .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
       .default("info"),
   ),
 
@@ -101,8 +141,14 @@ const envSchema = z.object({
     z
       .enum(["true", "false"])
       .transform((v) => v === "true")
-      .default("false"),
+      .default(PUBLIC_SERVER ? "true" : "false"),
   ),
+
+  // How new passwords are stored. Old hashes of the other kind stay valid either
+  // way (utils/password.js). Left empty, a developer's machine that is connected
+  // to a shared database keeps writing bcrypt, so it can never store a hash that
+  // the deployed server does not know yet. Everywhere else it is argon2id.
+  PASSWORD_HASHING: blankToUndefined(z.enum(["argon2id", "bcrypt"]).optional()),
 
   // Razorpay. Optional in development so the API boots without an account,
   // but checked below and required in production — see the guard further down.
@@ -263,6 +309,14 @@ const envSchema = z.object({
   // Placing an order and talking to Razorpay can legitimately take longer
   // (stock reservation transaction + a provider round trip).
   PAYMENT_REQUEST_TIMEOUT_MS: blankToUndefined(z.coerce.number().int().min(0).default(25000)),
+  // The cache in front of the catalogue. In Redis when REDIS_URL is set,
+  // otherwise in this process's memory (short-lived and limited in size).
+  CACHE_ENABLED: blankToUndefined(
+    z
+      .enum(["true", "false"])
+      .transform((v) => v === "true")
+      .default("true"),
+  ),
   RATE_LIMIT_NAMESPACE: blankToUndefined(
     z
       .string()
@@ -275,7 +329,7 @@ const envSchema = z.object({
       .enum(["true", "false"])
       .transform((v) => v === "true")
       .default(
-        process.env.NODE_ENV === "production" || process.env.REDIS_URL
+        PUBLIC_SERVER || process.env.REDIS_URL
           ? "true"
           : "false",
       ),
@@ -337,17 +391,6 @@ if (!parsed.success) {
     console.error(`  ${issue.path.join(".")}: ${issue.message}`);
   }
   console.error("\nCheck your .env file against .env.example.\n");
-  process.exit(1);
-}
-
-if (
-  parsed.data.NODE_ENV === "production" &&
-  parsed.data.RATE_LIMIT_ENABLED &&
-  !parsed.data.REDIS_URL
-) {
-  console.error(
-    "Refusing to start: REDIS_URL is required when production rate limiting is enabled.",
-  );
   process.exit(1);
 }
 
@@ -476,14 +519,54 @@ const OAUTH_PROVIDERS = {
   },
 };
 
+// "development" on a hosted server is a mistake in its settings, not a
+// developer's machine. Whatever only a developer should see asks for this.
+const LOCAL_DEV = parsed.data.NODE_ENV === "development" && !HOSTED;
+
+const isLocalAddress = (url) => {
+  try {
+    return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+};
+
+const PASSWORD_HASHING =
+  parsed.data.PASSWORD_HASHING ??
+  (LOCAL_DEV && !isLocalAddress(parsed.data.DATABASE_URL) ? "bcrypt" : "argon2id");
+
+// Things that work with one server and go wrong quietly with two or more.
+// server.js puts them into the log at every start.
+const SINGLE_SERVER_ONLY = [];
+if (PUBLIC_SERVER && !parsed.data.REDIS_URL) {
+  SINGLE_SERVER_ONLY.push(
+    "REDIS_URL is not set: rate limits, the cache and live notifications work per server",
+  );
+}
+if (PUBLIC_SERVER && !(parsed.data.STORAGE_ACCESS_KEY && parsed.data.STORAGE_SECRET_KEY)) {
+  SINGLE_SERVER_ONLY.push(
+    "STORAGE_ACCESS_KEY is not set: uploaded pictures go to this server's own disk",
+  );
+}
+
 // The dev tunnel is never used in production, whatever the env file says.
 const DEV_TUNNEL_ORIGIN =
   parsed.data.NODE_ENV !== "production" && parsed.data.NGROK_AUTHTOKEN && parsed.data.NGROK_DOMAIN
     ? `https://${parsed.data.NGROK_DOMAIN}`
     : null;
 
+// Which server wrote a log line. Render sets the two RENDER_ values itself.
+const APP_VERSION = (process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || "dev").slice(0, 7);
+const INSTANCE_ID = process.env.RENDER_INSTANCE_ID || require("node:os").hostname();
+
 module.exports = {
   ...parsed.data,
+  APP_VERSION,
+  INSTANCE_ID,
+  PUBLIC_SERVER,
+  LOCAL_DEV,
+  PASSWORD_HASHING,
+  SINGLE_SERVER_ONLY,
   MAIL_ENABLED,
   PAYMENTS_ENABLED,
   OAUTH_PROVIDERS,

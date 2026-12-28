@@ -28,7 +28,9 @@ Default endpoint budgets (all Redis sliding windows):
 | Change password                                             | 5 / 60 seconds               | Verified user or IP                 | Closed                        |
 | POST /api/orders                                            | 5 / 60 seconds               | Verified user or IP                 | Closed                        |
 | Payment create-order and verify (separate budgets)          | 5 / 60 seconds each          | Verified user or IP                 | Closed                        |
-| File and avatar uploads                                     | 5 / 60 seconds per operation | Verified user or IP                 | Closed                        |
+| Avatar uploads                                              | 5 / 60 seconds               | Verified user or IP                 | Closed                        |
+| Product photos (`POST /api/upload`)                         | 30 / 60 seconds              | Verified user or IP                 | Closed                        |
+| Messages from Razorpay, renewing a session                  | 100 / 60 seconds each        | IP                                  | Closed                        |
 | Other auth and account-security operations                  | General/write tier           | Appropriate user or IP              | Closed                        |
 
 The original longer IP budgets also apply: login 10/15 minutes, register 20/hour,
@@ -40,8 +42,8 @@ An earlier layer may consume a slot even if a later layer rejects; this is
 conservative admission accounting, not a transaction spanning every policy.
 
 Public authentication always uses IP even when a bearer token is supplied.
-Other routes use the cryptographically verified token subject (or existing
-`req.user`) and fall back to IP. Database authentication still checks activity
+Other routes use the cryptographically verified token subject, from the header or
+the session cookie (or existing `req.user`), and fall back to IP. Database authentication still checks activity
 and roles afterward. No ADMIN exemption exists. IPv4-mapped IPv6 is normalized
 to IPv4; IPv6 addresses are grouped by /64 to limit privacy-address rotation.
 This can group legitimate users in a shared subnet, just as IPv4 NAT can.
@@ -114,15 +116,23 @@ turns all enforcement off and should not be used for a public production API.
 Per-policy aggregate rejection/fallback logs are rate-limited to one per minute
 per event, with cumulative counts. Connection events are likewise bounded.
 These local observability counters never influence enforcement. `/api/health`
-includes rateLimiter=ready/unavailable/disabled and reports status=degraded when
+includes rateLimiter=ready/unavailable/memory/disabled and reports status=degraded when
 Redis enforcement is unavailable while the database is reachable; it remains a
-200 liveness response in that case. Monitor the degraded field for readiness.
+200 response in that case. The pages for a load balancer are `/api/health/live` and
+`/api/health/ready`: see [Monitoring](MONITORING.md#health-pages).
 
 ## Configuration and deployment
 
 Set REDIS_URL explicitly. It has no implicit localhost default in source.
-Production refuses startup without it when enforcement is enabled. Development
-without it can serve ordinary reads but sensitive requests return 503.
+
+Without REDIS_URL the same rules are kept in the memory of the process
+(`src/lib/rateLimiter/memoryStore.js`). That is right for one server. With several,
+each would count for itself, so they need Redis; the log says so at every start.
+With REDIS_URL set, Redis alone decides: while it is unavailable, sensitive requests
+return 503 as described above, and nothing falls back to memory.
+
+RATE_LIMIT_ENABLED is on by default on a hosted server, and on a developer's computer
+only when REDIS_URL is set.
 
 Use `rediss://` with Redis credentials for an external TLS endpoint. Keep Redis
 private and restrict ACLs to the required script/connection commands. Do not use
@@ -137,11 +147,19 @@ eviction or restoration of old Redis data can reset quotas; application code
 cannot reconstruct missing counters. Recovery from a temporarily disconnected
 Redis retains counters that have not naturally expired.
 
-TRUST_PROXY defaults to false. Set it to the actual trusted proxy IPs/CIDRs or
-appropriate Express subnet names. Never set true or guess a hop count. Ensure the
-edge strips/replaces untrusted forwarding headers and clients cannot reach a
-trusted proxy path directly. The repository has no deployed proxy configuration,
-so the production addresses must be supplied by the deployment operator.
+TRUST_PROXY decides whose word counts for a visitor's address. On Render it defaults to
+`cloudflare`: Cloudflare's published networks and private addresses, which is the way
+every request takes there (`src/config/proxies.js`). Everywhere else it defaults to
+false. Behind another proxy, set its real IPs/CIDRs or an Express subnet name. Never set
+true or guess a hop count. Ensure the edge strips/replaces untrusted forwarding headers
+and clients cannot reach a trusted proxy path directly.
+
+The shop on Netlify is a special case. Its requests reach the API through Netlify, so all
+visitors would have Netlify's address and share one limit. Netlify sends the real address in
+`X-Nf-Client-Connection-Ip`, and a signature in `X-Nf-Sign` when `apps/web/netlify.toml` names
+a secret. `src/utils/visitorAddress.js` believes the address only with a valid signature,
+made with `NETLIFY_PROXY_SECRET`. Otherwise it uses the address found through TRUST_PROXY,
+and logs `netlify_signature_refused` once if a signature was there but wrong.
 
 ## Local verification (PowerShell)
 

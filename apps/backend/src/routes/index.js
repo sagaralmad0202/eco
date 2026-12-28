@@ -1,5 +1,6 @@
 const express = require("express");
 const healthController = require("../controllers/health.controller");
+const metricsController = require("../controllers/metrics.controller");
 
 const authRoutes = require("./auth.routes");
 const userRoutes = require("./user.routes");
@@ -23,6 +24,9 @@ const notificationRoutes = require("./notification.routes");
 const router = express.Router();
 
 router.get("/health", healthController.getHealth);
+router.get("/health/live", healthController.getLiveness);
+router.get("/health/ready", healthController.getReadiness);
+router.get("/metrics", metricsController.getMetrics);
 router.use("/auth", authRoutes);
 router.use("/users", userRoutes);
 router.use("/account", userRoutes); // /api/account alias for REST convention

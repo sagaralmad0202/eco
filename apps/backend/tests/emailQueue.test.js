@@ -10,6 +10,7 @@ jest.mock("pg-boss", () =>
     createQueue: jest.fn(async (name) => {
       if (!mockQueues.has(name)) mockQueues.set(name, { jobs: [], handler: null });
     }),
+    updateQueue: jest.fn(),
     send: jest.fn(async (name, data) => {
       const queue = mockQueues.get(name);
       if (!queue) return null;
@@ -35,6 +36,8 @@ jest.mock("../src/config/env", () => ({
 }));
 
 const env = require("../src/config/env");
+const logger = require("../src/lib/logger");
+const requestContext = require("../src/lib/requestContext");
 const queue = require("../src/lib/jobQueue");
 const { registerEmailWorker, handleEmailJob } = require("../src/workers/emailWorker");
 const { buildEmail } = require("../src/lib/emailTemplate");
@@ -64,6 +67,21 @@ it("hands the worker one job at a time", async () => {
   expect(mockSend).toHaveBeenCalledTimes(1);
 });
 
+it("remembers which request a job comes from, for the log", async () => {
+  await requestContext.run({ requestId: "request-7", userId: "user-1" }, () => queue.enqueue("send-email", job.data));
+  let context;
+  const work = async () => (context = requestContext.current());
+  await queue.registerWorker("send-email", work);
+  const { jobs, handler } = mockQueues.get("send-email");
+  await handler(jobs.slice(-1));
+  expect(context).toEqual({ jobId: jobs.at(-1).id, requestId: "request-7" });
+  // The same for a job this server does itself.
+  queue.runLocally("on-this-server", work);
+  await requestContext.run({ requestId: "request-8" }, () => queue.enqueue("on-this-server", {}));
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(context).toEqual({ jobId: expect.any(String), requestId: "request-8" });
+});
+
 it("sends to today's address, once, and remembers it", async () => {
   user.email = "new@example.com";
   await handleEmailJob(job);
@@ -83,7 +101,10 @@ it("does not write to an account that is switched off or not confirmed", async (
 
 it("fails the job when the mail server is away, so it is tried again", async () => {
   mockSend.mockRejectedValueOnce(new Error("connection refused"));
-  await expect(handleEmailJob(job)).rejects.toThrow("connection refused");
+  await expect(handleEmailJob(job)).rejects.toMatchObject({
+    code: "UPSTREAM_UNAVAILABLE",
+    cause: { message: "connection refused" },
+  });
   expect(mockStore.db.notifications[0].emailedAt).toBeNull();
   await handleEmailJob(job);
   expect(mockSend).toHaveBeenCalledTimes(2);
@@ -99,15 +120,22 @@ it("a server without a mail account leaves the shared queue alone", async () => 
   env.MAIL_ENABLED = true;
 });
 
-it("does not call an email sent that was only printed", async () => {
-  jest.spyOn(console, "log").mockImplementation(() => {});
-  env.MAIL_ENABLED = false;
+it.each([
+  ["a developer's machine prints it", true],
+  ["the log of a server never contains it", false],
+])("without a mail account an email does not count as sent, and %s", async (_, localDev) => {
+  const printed = jest.spyOn(console, "log").mockImplementation(() => {});
+  const warned = jest.spyOn(logger, "warn").mockImplementation(() => {});
+  Object.assign(env, { MAIL_ENABLED: false, LOCAL_DEV: localDev });
   await handleEmailJob(job);
-  env.MAIL_ENABLED = true;
-  expect(console.log).toHaveBeenCalled();
+  Object.assign(env, { MAIL_ENABLED: true, LOCAL_DEV: false });
   expect(mockSend).not.toHaveBeenCalled();
   expect(mockStore.db.notifications[0].emailedAt).toBeNull();
-  console.log.mockRestore();
+  const output = JSON.stringify([printed.mock.calls, warned.mock.calls]);
+  expect(output.includes("On its way.")).toBe(localDev);
+  expect(output.includes("asha@example.com")).toBe(localDev);
+  printed.mockRestore();
+  warned.mockRestore();
 });
 
 it("writes names as text, in both versions of the email", () => {

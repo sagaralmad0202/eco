@@ -2,11 +2,12 @@ const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const compression = require("compression");
-const pinoHttp = require("pino-http");
 
 const env = require("../config/env");
+const { trustedProxies } = require("../config/proxies");
 const logger = require("../lib/logger");
 const requestId = require("../middleware/requestId");
+const requestLog = require("../middleware/requestLog");
 const GATEWAY_CONFIG = require("./gateway.config");
 const { createCoreProxy } = require("./middleware/proxy");
 const { gatewayHealthHandler } = require("./middleware/gatewayHealth");
@@ -14,12 +15,7 @@ const { gatewayHealthHandler } = require("./middleware/gatewayHealth");
 const gatewayApp = express();
 
 // Trust reverse proxies / load balancers in front of the gateway if configured
-gatewayApp.set(
-  "trust proxy",
-  env.TRUST_PROXY === "false"
-    ? false
-    : env.TRUST_PROXY.split(",").map((entry) => entry.trim()),
-);
+gatewayApp.set("trust proxy", trustedProxies());
 
 // Do not advertise the framework
 gatewayApp.disable("x-powered-by");
@@ -70,18 +66,7 @@ gatewayApp.use((req, res, next) => {
 });
 
 // Structured request logging at the Gateway
-gatewayApp.use(
-  pinoHttp({
-    logger,
-    genReqId: (req) => req.id,
-    customLogLevel(req, res, err) {
-      if (err || res.statusCode >= 500) return "error";
-      if (res.statusCode >= 400) return "warn";
-      if (req.url === "/gateway/health" || req.url === "/api/health") return "silent";
-      return "debug";
-    },
-  }),
-);
+gatewayApp.use(requestLog);
 
 const devOrigins = [
   "http://localhost:5173",

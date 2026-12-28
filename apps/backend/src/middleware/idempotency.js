@@ -88,27 +88,18 @@ async function atomicClaimOrFetch({
 }) {
   // Try to insert. ON CONFLICT DO NOTHING means a concurrent insert for the
   // same (userId, key) silently becomes a no-op rather than throwing.
-  const insertCount = await prisma.$executeRawUnsafe(
-    `INSERT INTO "idempotency_keys" ("id", "key", "userId", "requestPath", "requestHash", "status", "createdAt", "updatedAt", "expiresAt")
-     VALUES (gen_random_uuid(), $1, $2::uuid, $3, $4, 'PROCESSING', NOW(), NOW(), $5)
-     ON CONFLICT ("userId", "key") DO NOTHING`,
-    key,
-    userId,
-    requestPath,
-    requestHash,
-    expiresAt,
-  );
+  const insertCount = await prisma.$executeRaw`
+    INSERT INTO "idempotency_keys" ("id", "key", "userId", "requestPath", "requestHash", "status", "createdAt", "updatedAt", "expiresAt")
+    VALUES (gen_random_uuid(), ${key}, ${userId}::uuid, ${requestPath}, ${requestHash}, 'PROCESSING', timezone('UTC', now()), timezone('UTC', now()), ${expiresAt})
+    ON CONFLICT ("userId", "key") DO NOTHING`;
 
   // Whether we just inserted or the row already existed, fetch it.
-  const rows = await prisma.$queryRawUnsafe(
-    `SELECT "id", "key", "userId", "requestPath", "requestHash",
-            "status"::"text" AS "status", "responseStatus", "responseBody",
-            "createdAt", "updatedAt", "expiresAt"
-     FROM "idempotency_keys"
-     WHERE "userId" = $1::uuid AND "key" = $2`,
-    userId,
-    key,
-  );
+  const rows = await prisma.$queryRaw`
+    SELECT "id", "key", "userId", "requestPath", "requestHash",
+           "status"::"text" AS "status", "responseStatus", "responseBody",
+           "createdAt", "updatedAt", "expiresAt"
+    FROM "idempotency_keys"
+    WHERE "userId" = ${userId}::uuid AND "key" = ${key}`;
 
   if (!rows[0]) return null;
 
@@ -124,17 +115,13 @@ async function atomicClaimOrFetch({
  * PROCESSING and its updatedAt is old enough (lock expired).
  */
 async function reclaimStaleRecord(id, requestHash, lockCutoff) {
-  const result = await prisma.$executeRawUnsafe(
-    `UPDATE "idempotency_keys"
-     SET "status" = 'PROCESSING', "updatedAt" = NOW()
-     WHERE "id" = $1::uuid
-       AND "status" = 'PROCESSING'
-       AND "requestHash" = $2
-       AND "updatedAt" < $3`,
-    id,
-    requestHash,
-    lockCutoff,
-  );
+  const result = await prisma.$executeRaw`
+    UPDATE "idempotency_keys"
+    SET "status" = 'PROCESSING', "updatedAt" = timezone('UTC', now())
+    WHERE "id" = ${id}::uuid
+      AND "status" = 'PROCESSING'
+      AND "requestHash" = ${requestHash}
+      AND "updatedAt" < ${lockCutoff}`;
   return result > 0;
 }
 
@@ -184,11 +171,9 @@ async function deleteFailedRecord(id) {
 
 /** Current status of a record, or null if it was deleted. */
 async function readRecord(id) {
-  const rows = await prisma.$queryRawUnsafe(
-    `SELECT "id", "status"::"text" AS "status", "responseStatus", "responseBody", "updatedAt"
-     FROM "idempotency_keys" WHERE "id" = $1::uuid`,
-    id,
-  );
+  const rows = await prisma.$queryRaw`
+    SELECT "id", "status"::"text" AS "status", "responseStatus", "responseBody", "updatedAt"
+    FROM "idempotency_keys" WHERE "id" = ${id}::uuid`;
   return rows[0] ?? null;
 }
 
@@ -290,15 +275,16 @@ function idempotency({ ttlHours = DEFAULT_TTL_HOURS, inProgressWaitMs = 8000 } =
 
     // 3. Handle existing vs new records --------------------------------------
     if (!record.isNewClaim) {
-      // Validate request hash
-      if (record.requestHash !== requestHash) {
+      // The same key for something else: another body, or another address. The
+      // stored answer belongs to neither.
+      if (record.requestHash !== requestHash || record.requestPath !== requestPath) {
         log.warn(
           { idempotencyKey: key, userId },
           "idempotency.request_conflict",
         );
         return next(
           ApiError.conflict(
-            "Idempotency-Key has already been used with a different request payload",
+            "Idempotency-Key has already been used with a different request",
           ),
         );
       }

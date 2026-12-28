@@ -1,19 +1,49 @@
+const { spawn } = require("child_process");
 const http = require("http");
+const path = require("path");
 const request = require("supertest");
 
-// Point upstream to an isolated test port before requiring gatewayApp
 const TEST_UPSTREAM_PORT = 5499;
-process.env.UPSTREAM_CORE_URL = `http://127.0.0.1:${TEST_UPSTREAM_PORT}`;
-process.env.GATEWAY_PORT = "5000";
+const GATEWAY_PORT = 5498;
+// The proxy library is an ES module, which Jest cannot load. The gateway runs in
+// a process of its own here, as it does in production.
+const gatewayApp = `http://127.0.0.1:${GATEWAY_PORT}`;
 
-const gatewayApp = require("../src/gateway/gateway.app");
+async function startGateway() {
+  const child = spawn(process.execPath, [path.resolve(__dirname, "../src/gateway/gateway.server.js")], {
+    env: {
+      ...process.env,
+      GATEWAY_PORT: String(GATEWAY_PORT),
+      UPSTREAM_CORE_URL: `http://127.0.0.1:${TEST_UPSTREAM_PORT}`,
+      // Tracing is on, but nobody takes the traces.
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9",
+    },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  let output = "";
+  child.stderr.on("data", (data) => {
+    output += data;
+  });
+  for (let i = 0; i < 100; i += 1) {
+    if (child.exitCode !== null) throw new Error(`The gateway did not start: ${output}`);
+    try {
+      await fetch(`${gatewayApp}/gateway/routes`);
+      return child;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+  child.kill("SIGKILL");
+  throw new Error("The gateway did not answer in 10 seconds");
+}
 
 describe("API Gateway", () => {
+  let gateway;
   let mockUpstreamServer;
   let receivedUpstreamHeaders = {};
   let receivedUpstreamBody = null;
 
-  beforeAll((done) => {
+  beforeAll(async () => {
     // Start a mock upstream server representing the Core Backend
     mockUpstreamServer = http.createServer((req, res) => {
       receivedUpstreamHeaders = req.headers;
@@ -45,11 +75,16 @@ describe("API Gateway", () => {
       res.end(JSON.stringify({ error: "not found" }));
     });
 
-    mockUpstreamServer.listen(TEST_UPSTREAM_PORT, done);
-  });
+    await new Promise((resolve) => mockUpstreamServer.listen(TEST_UPSTREAM_PORT, resolve));
+    gateway = await startGateway();
+  }, 15_000);
 
-  afterAll((done) => {
-    mockUpstreamServer.close(done);
+  afterAll(async () => {
+    const stopped = new Promise((resolve) => gateway?.once("exit", resolve));
+    gateway?.kill("SIGTERM");
+    if (gateway) await stopped;
+    mockUpstreamServer.closeAllConnections();
+    await new Promise((resolve) => mockUpstreamServer.close(resolve));
   });
 
   describe("Gateway Route Catalog & Health", () => {
@@ -87,6 +122,8 @@ describe("API Gateway", () => {
       // Verify Gateway forwarded headers to upstream
       expect(receivedUpstreamHeaders["x-request-id"]).toBe("client-trace-12345");
       expect(receivedUpstreamHeaders).toHaveProperty("x-gateway-timestamp");
+      // The API continues the trace of the gateway.
+      expect(receivedUpstreamHeaders.traceparent).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
     });
 
     it("proxies POST requests with body payloads intact", async () => {

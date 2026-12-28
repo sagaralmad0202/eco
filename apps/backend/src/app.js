@@ -4,11 +4,12 @@ const cors = require("cors");
 const helmet = require("helmet");
 const compression = require("compression");
 const cookieParser = require("cookie-parser");
-const pinoHttp = require("pino-http");
 
 const env = require("./config/env");
-const logger = require("./lib/logger");
+const { trustedProxies } = require("./config/proxies");
 const requestId = require("./middleware/requestId");
+const requestLog = require("./middleware/requestLog");
+const requestMetrics = require("./middleware/requestMetrics");
 const requestTimeout = require("./middleware/requestTimeout");
 const { createRateLimiterMiddleware } = require("./middleware/rateLimiter");
 const routes = require("./routes");
@@ -19,12 +20,7 @@ const app = express();
 
 // Configure actual proxy addresses in deployments. Direct clients must not be
 // able to select their rate-limit identity with X-Forwarded-For.
-app.set(
-  "trust proxy",
-  env.TRUST_PROXY === "false"
-    ? false
-    : env.TRUST_PROXY.split(",").map((entry) => entry.trim()),
-);
+app.set("trust proxy", trustedProxies());
 
 // Do not advertise the framework. It is one less hint for an attacker
 // fingerprinting which CVEs might apply.
@@ -60,26 +56,15 @@ app.use(
   }),
 );
 
-// gzip/deflate. Product listings are the largest responses this API serves
-// and compress to roughly a fifth of their size.
+// Brotli, or gzip for clients without it. Product listings are the largest
+// responses this API serves and compress to roughly a tenth of their size.
 app.use(compression());
 
 app.use(requestId);
 
 // Structured request logging, correlated by the id assigned above.
-app.use(
-  pinoHttp({
-    logger,
-    genReqId: (req) => req.id,
-    customLogLevel(req, res, err) {
-      if (req.rateLimitHandled) return "silent";
-      if (err || res.statusCode >= 500) return "error";
-      if (res.statusCode >= 400) return "warn";
-      if (req.url === "/api/health") return "silent";
-      return "debug";
-    },
-  }),
-);
+app.use(requestLog);
+app.use(requestMetrics);
 
 const devOrigins = [
   "http://localhost:5173",

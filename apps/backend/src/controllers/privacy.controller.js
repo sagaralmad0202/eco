@@ -1,5 +1,5 @@
 const asyncHandler = require("../utils/asyncHandler");
-const { clearAuthCookies } = require("./auth.controller");
+const { clearAuthCookies } = require("../utils/cookies");
 const privacyService = require("../services/privacy.service");
 
 // Every handler works on req.user (set by authenticate), never on an id from

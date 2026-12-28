@@ -3,25 +3,18 @@ const ApiError = require("../utils/ApiError");
 const asyncHandler = require("../utils/asyncHandler");
 const oauthService = require("../services/oauth.service");
 const authService = require("../services/auth.service");
-const {
-  setAuthCookies,
-  absorbGuestCart,
-} = require("./auth.controller");
+const { askProvider } = require("../lib/oauth.providers");
+const { absorbGuestCart } = require("./auth.controller");
+const { setAuthCookies } = require("../utils/cookies");
+const { allowedReturnUrl, defaultReturnUrl } = require("../utils/returnUrl");
 
 const PROVIDERS = ["google", "facebook", "twitter"];
 
-// The SPA page the browser lands on after the provider callback. It reads
+// The page the browser lands on after the provider callback. It reads
 // ?code= / ?error= and finishes the login with a POST to /oauth/exchange.
-// CLIENT_ORIGIN may be a comma-separated list; the first is the canonical
-// site, same convention as the verification and reset links.
-function frontendCallbackUrl(params, customReturn) {
-  let url;
-  if (customReturn) {
-    url = new URL(customReturn);
-  } else {
-    const base = env.CLIENT_ORIGIN.split(",")[0].trim().replace(/\/$/, "");
-    url = new URL(`${base}/oauth/callback`);
-  }
+// `returnUrl` is one that allowedReturnUrl() accepted, or null.
+function frontendCallbackUrl(params, returnUrl) {
+  const url = new URL(returnUrl ?? defaultReturnUrl());
   for (const [key, value] of Object.entries(params)) {
     url.searchParams.set(key, value);
   }
@@ -31,8 +24,24 @@ function frontendCallbackUrl(params, customReturn) {
 // Redirects always carry a 303. A 302/307 can turn the browser's re-POST of
 // the callback into a duplicated code exchange on some clients; nobody should
 // be re-POSTing here, and 303 says so.
-function redirectToFrontend(res, params, customReturn) {
-  res.redirect(303, frontendCallbackUrl(params, customReturn));
+function redirectToFrontend(res, params, returnUrl) {
+  res.redirect(303, frontendCallbackUrl(params, returnUrl));
+}
+
+// An address that is not on the list is dropped, not followed: the sign-in then
+// ends on the shop's own page.
+function requestedReturnUrl(req) {
+  const requested = req.query.return_url || req.query.redirect_uri;
+  const returnUrl = allowedReturnUrl(requested);
+  if (requested && !returnUrl) req.log?.warn({ provider: req.oauthProvider }, "OAuth return address refused");
+  return returnUrl;
+}
+
+// createState() puts the address behind the random part of the state. Checked
+// again here, because anybody can call the callback with a state of their own.
+function returnUrlFromState(state) {
+  const encoded = typeof state === "string" ? state.split(".")[1] : null;
+  return encoded ? allowedReturnUrl(Buffer.from(encoded, "base64url").toString("utf8")) : null;
 }
 
 // Validates :provider against a fixed list BEFORE it reaches anything that
@@ -70,8 +79,11 @@ function parseProvider(req, res, next) {
 
 // GET /api/auth/oauth/:provider — the browser is sent to the provider.
 const start = asyncHandler(async (req, res) => {
-  const returnUrl = req.query.return_url || req.query.redirect_uri;
-  const authUrl = await oauthService.createState(req.oauthProvider, returnUrl, redirectUriFor(req, req.oauthProvider));
+  const authUrl = await oauthService.createState(
+    req.oauthProvider,
+    requestedReturnUrl(req),
+    redirectUriFor(req, req.oauthProvider),
+  );
   // Fire-and-forget cleanup of expired state rows; see the service.
   oauthService.pruneExpiredStates();
   res.redirect(302, authUrl);
@@ -82,8 +94,11 @@ const start = asyncHandler(async (req, res) => {
 // route, but the in-app browser starts on accounts.google.com rather than on
 // the API's localhost origin.
 const startUrl = asyncHandler(async (req, res) => {
-  const returnUrl = req.query.return_url || req.query.redirect_uri;
-  const authUrl = await oauthService.createState(req.oauthProvider, returnUrl, redirectUriFor(req, req.oauthProvider));
+  const authUrl = await oauthService.createState(
+    req.oauthProvider,
+    requestedReturnUrl(req),
+    redirectUriFor(req, req.oauthProvider),
+  );
   oauthService.pruneExpiredStates();
   res.json({ success: true, url: authUrl });
 });
@@ -94,16 +109,7 @@ const startUrl = asyncHandler(async (req, res) => {
 // message — the provider's error details stay in the server logs.
 const callback = asyncHandler(async (req, res) => {
   const provider = req.oauthProvider;
-  const rawState = req.query.state || "";
-  let customReturn = null;
-  const stateParts = rawState.split(".");
-  if (stateParts.length > 1) {
-    try {
-      customReturn = Buffer.from(stateParts[1], "base64url").toString("utf8");
-    } catch (e) {
-      // Ignore parsing error
-    }
-  }
+  const returnUrl = returnUrlFromState(req.query.state);
 
   try {
     const user = await oauthService.handleCallback(provider, {
@@ -121,7 +127,7 @@ const callback = asyncHandler(async (req, res) => {
     // (browser history, Referer headers, proxy logs).
     const exchangeCode = await oauthService.issueExchangeCode(user.id);
 
-    redirectToFrontend(res, { code: exchangeCode }, customReturn);
+    redirectToFrontend(res, { code: exchangeCode }, returnUrl);
   } catch (err) {
     req.log?.warn(
       { provider, err: { message: err.message } },
@@ -131,7 +137,7 @@ const callback = asyncHandler(async (req, res) => {
       err.statusCode && err.statusCode < 500
         ? err.message
         : "Social login failed. Please try again or use email and password.";
-    redirectToFrontend(res, { error: errorMsg }, customReturn);
+    redirectToFrontend(res, { error: errorMsg }, returnUrl);
   }
 });
 
@@ -176,15 +182,13 @@ const nativeGoogle = asyncHandler(async (req, res) => {
     throw ApiError.serviceUnavailable("Google sign-in is not configured");
   }
 
-  let tokenInfoRes;
-  try {
-    tokenInfoRes = await fetch(
-      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
-    );
-  } catch {
-    throw ApiError.badGateway("Could not reach Google to verify the sign-in token");
+  const tokenInfoRes = await askProvider(
+    "google",
+    `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
+  );
+  if (tokenInfoRes.status >= 500) {
+    throw ApiError.badGateway("Google could not check this sign-in. Please try again.");
   }
-
   if (!tokenInfoRes.ok) {
     throw ApiError.unauthorized("This Google sign-in could not be verified. Please try again.");
   }
@@ -243,44 +247,4 @@ const nativeGoogle = asyncHandler(async (req, res) => {
   });
 });
 
-// POST /api/auth/oauth/mobile — Mobile app Google authentication
-const mobileOAuth = asyncHandler(async (req, res) => {
-  const { provider = "google", email, fullName, avatarUrl } = req.body;
-
-  if (!email || typeof email !== "string") {
-    throw ApiError.badRequest("Valid email address is required for Google login");
-  }
-
-  const normalizedEmail = email.trim().toLowerCase();
-
-  const user = await oauthService.resolveOAuthUser({
-    provider,
-    profile: {
-      providerUserId: `google_${normalizedEmail}`,
-      email: normalizedEmail,
-      emailVerified: true,
-      fullName: fullName || normalizedEmail.split("@")[0] || "Google User",
-      avatarUrl: avatarUrl || null,
-    },
-  });
-
-  await absorbGuestCart(req, res, user.id);
-
-  const tokens = await authService.issueTokens(user);
-
-  setAuthCookies(res, {
-    accessToken: tokens.accessToken,
-    refreshToken: tokens.refreshToken,
-  });
-
-  res.json({
-    success: true,
-    data: {
-      user: authService.toPublicUserFromRow(user),
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
-    },
-  });
-});
-
-module.exports = { parseProvider, start, startUrl, callback, exchange, mobileOAuth, nativeGoogle };
+module.exports = { parseProvider, start, startUrl, callback, exchange, nativeGoogle };

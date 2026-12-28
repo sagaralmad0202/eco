@@ -1,5 +1,7 @@
 const { PrismaClient } = require("../../node_modules/.prisma/admin-reads");
 const env = require("../config/env");
+const { logProblems, options } = require("./databaseLog");
+const { withReconnect } = require("./reconnect");
 
 // Reads for the admin screens. This client loads a record and everything that
 // belongs to it in one joined query; the shop's client (./prisma) asks once per
@@ -11,7 +13,7 @@ const env = require("../config/env");
 // Never write with this client.
 const adminReads =
   globalThis.__adminReads ??
-  new PrismaClient({ log: env.NODE_ENV === "development" ? ["warn", "error"] : ["error"] });
+  withReconnect(logProblems(new PrismaClient(options)), { onlyReads: true });
 
 if (env.NODE_ENV !== "production") globalThis.__adminReads = adminReads;
 

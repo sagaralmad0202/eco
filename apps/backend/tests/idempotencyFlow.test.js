@@ -13,7 +13,8 @@ jest.mock("../src/lib/prisma", () => {
   const copy = (r) => (r ? [{ ...r }] : []);
   return {
     __rows: rows,
-    async $executeRawUnsafe(sql, ...args) {
+    async $executeRaw(strings, ...args) {
+      const sql = strings.join("?");
       if (sql.includes("INSERT INTO")) {
         const [key, userId, requestPath, requestHash, expiresAt] = args;
         if (find(userId, key)) return 0;
@@ -34,7 +35,8 @@ jest.mock("../src/lib/prisma", () => {
       }
       throw new Error(`unexpected SQL: ${sql}`);
     },
-    async $queryRawUnsafe(sql, ...args) {
+    async $queryRaw(strings, ...args) {
+      const sql = strings.join("?");
       if (sql.includes(`WHERE "userId"`)) return copy(find(args[0], args[1]));
       if (sql.includes(`WHERE "id"`)) return copy(rows.get(args[0]));
       throw new Error(`unexpected SQL: ${sql}`);

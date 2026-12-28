@@ -1,6 +1,7 @@
 const { getRedisClient, isRedisReady } = require("../redis");
 const logger = require("../logger");
 const cacheEventEmitter = require("./cacheEventEmitter");
+const cacheService = require("./cacheService");
 
 /**
  * Cache Inspector: Safe discovery, inspection, and administration of Redis keys.
@@ -280,23 +281,16 @@ async function deleteKey(key, userAudit = {}) {
     throw new Error("Invalid key for individual deletion");
   }
 
-  const startTime = Date.now();
-  const deleted = await client.del(key);
-  const durationMs = Date.now() - startTime;
-
-  logger.info(
-    { key, adminUser: userAudit.email || "system", deletedCount: deleted },
-    "Admin audit: Cache key deleted",
-  );
-
-  cacheEventEmitter.recordEvent({
-    type: "CACHE_DELETE",
-    key,
-    durationMs,
-    count: deleted,
+  const deleted = await cacheService.remove("CACHE_DELETE", key, {
     caller: `Admin: ${userAudit.email || "system"}`,
     details: { reason: "Admin UI action" },
   });
+  if (deleted === null) throw new Error("Redis is unavailable");
+
+  logger.info(
+    { key, deletedCount: deleted },
+    "Admin audit: Cache key deleted",
+  );
 
   return { success: true, key, deletedCount: deleted };
 }
@@ -326,50 +320,18 @@ async function invalidatePattern(pattern, userAudit = {}) {
   }
 
   const startTime = Date.now();
-  let cursor = "0";
-  let totalDeleted = 0;
-  const deletedKeyNames = [];
-
-  do {
-    const [nextCursor, keys] = await client.scan(cursor, "MATCH", pattern, "COUNT", 100);
-    cursor = nextCursor;
-
-    if (keys && keys.length > 0) {
-      if (typeof client.unlink === "function") {
-        await client.unlink(...keys);
-      } else {
-        await client.del(...keys);
-      }
-      totalDeleted += keys.length;
-      if (deletedKeyNames.length < 50) {
-        deletedKeyNames.push(...keys.slice(0, 50 - deletedKeyNames.length));
-      }
-    }
-  } while (cursor !== "0" && cursor !== 0);
-
+  const totalDeleted = await cacheService.remove("CACHE_INVALIDATE", pattern, {
+    caller: `Admin: ${userAudit.email || "system"}`,
+  });
+  if (totalDeleted === null) throw new Error("Redis is unavailable");
   const durationMs = Date.now() - startTime;
 
   logger.info(
-    { pattern, totalDeleted, adminUser: userAudit.email || "system" },
+    { pattern, totalDeleted },
     "Admin audit: Cache pattern invalidated",
   );
 
-  cacheEventEmitter.recordEvent({
-    type: "CACHE_INVALIDATE",
-    key: pattern,
-    count: totalDeleted,
-    durationMs,
-    caller: `Admin: ${userAudit.email || "system"}`,
-    details: { sampleKeys: deletedKeyNames },
-  });
-
-  return {
-    success: true,
-    pattern,
-    totalDeleted,
-    durationMs,
-    sampleKeys: deletedKeyNames,
-  };
+  return { success: true, pattern, totalDeleted, durationMs };
 }
 
 /**
@@ -378,8 +340,7 @@ async function invalidatePattern(pattern, userAudit = {}) {
 async function getOverviewMetrics() {
   const client = getRedisClient();
   const ready = isRedisReady();
-  const { getMetrics } = require("./cacheService");
-  const cacheStats = getMetrics();
+  const cacheStats = cacheService.getMetrics();
 
   let serverInfo = {};
   let memoryStats = {};
@@ -442,9 +403,10 @@ async function getOverviewMetrics() {
     connection: {
       status: ready ? "connected" : "disconnected",
       isReady: ready,
-      redisHost: process.env.REDIS_URL ? new URL(process.env.REDIS_URL).host : "127.0.0.1:6379",
+      redisHost: process.env.REDIS_URL ? new URL(process.env.REDIS_URL).host : null,
     },
     cache: {
+      store: cacheStats.store, // where values are kept right now: redis, memory or off
       hits: cacheStats.hits,
       misses: cacheStats.misses,
       sets: cacheStats.sets,

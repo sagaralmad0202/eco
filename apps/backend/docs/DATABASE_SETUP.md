@@ -177,6 +177,8 @@ setup worked.
 | `npm run db:generate` | Rebuild the Prisma client after editing the schema   |
 | `npm run db:reset`    | **Deletes everything**, rebuilds, re-seeds           |
 | `npm run db:deploy`   | Apply migrations in production (never `migrate dev`) |
+| `npm run db:backup`   | Save the database into a file: [Backup and recovery](../../../docs/architecture/BACKUP_AND_RECOVERY.md) |
+| `npm run db:restore-drill` | Check that the newest backup can be restored    |
 
 ---
 
@@ -189,7 +191,10 @@ setup worked.
 
 Those migration files are the history of your database. They let any teammate
 rebuild the exact same structure from scratch, and they let you deploy changes
-to production safely. Always commit them.
+to production safely. Always commit them. A test builds a new database from them and
+compares it with `schema.prisma`, so a forgotten migration is noticed
+([Testing](TESTING.md)). What a change may contain while customers are shopping:
+[Changes to the database](../../../docs/architecture/DEPLOYMENT_AND_ROLLBACK.md#changes-to-the-database).
 
 ---
 

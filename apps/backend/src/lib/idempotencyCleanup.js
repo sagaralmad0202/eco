@@ -9,6 +9,7 @@
 
 const prisma = require("./prisma");
 const logger = require("./logger");
+const { step } = require("./tracing");
 
 const GRACE_MS = 1 * 60 * 60 * 1000; // 1 hour past expiresAt
 const INTERVAL_MS = 1 * 60 * 60 * 1000; // run every hour
@@ -33,7 +34,7 @@ async function pruneExpiredIdempotencyKeys() {
 // Returns a stop function so the server can clear the timer on shutdown.
 function startIdempotencyCleanup() {
   const run = () =>
-    pruneExpiredIdempotencyKeys().catch((err) =>
+    step("delete expired idempotency keys", {}, pruneExpiredIdempotencyKeys).catch((err) =>
       logger.error({ err }, "Idempotency key cleanup failed"),
     );
 

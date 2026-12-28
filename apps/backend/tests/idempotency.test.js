@@ -11,8 +11,8 @@ const { createHash } = require("crypto");
 // ---- Prisma mock -----------------------------------------------------------
 
 const mockPrisma = {
-  $executeRawUnsafe: jest.fn(),
-  $queryRawUnsafe: jest.fn(),
+  $executeRaw: jest.fn(),
+  $queryRaw: jest.fn(),
   idempotencyKey: {
     update: jest.fn(),
     deleteMany: jest.fn(),
@@ -174,8 +174,8 @@ describe("idempotency middleware", () => {
   test("creates a new record and calls next() for a first-time key", async () => {
     const freshRecord = makeRecord();
 
-    mockPrisma.$executeRawUnsafe.mockResolvedValue(1);
-    mockPrisma.$queryRawUnsafe.mockResolvedValue([freshRecord]);
+    mockPrisma.$executeRaw.mockResolvedValue(1);
+    mockPrisma.$queryRaw.mockResolvedValue([freshRecord]);
 
     const req = makeReq();
     const res = makeRes();
@@ -184,8 +184,8 @@ describe("idempotency middleware", () => {
     await middleware(req, res, next);
 
     // Should have called INSERT ... ON CONFLICT
-    expect(mockPrisma.$executeRawUnsafe).toHaveBeenCalledWith(
-      expect.stringContaining("ON CONFLICT"),
+    expect(mockPrisma.$executeRaw).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.stringContaining("ON CONFLICT")]),
       IDEM_KEY,
       USER_ID,
       "/api/orders",
@@ -210,8 +210,8 @@ describe("idempotency middleware", () => {
       },
     });
 
-    mockPrisma.$executeRawUnsafe.mockResolvedValue(0);
-    mockPrisma.$queryRawUnsafe.mockResolvedValue([completedRecord]);
+    mockPrisma.$executeRaw.mockResolvedValue(0);
+    mockPrisma.$queryRaw.mockResolvedValue([completedRecord]);
 
     const req = makeReq();
     const res = makeRes();
@@ -233,8 +233,8 @@ describe("idempotency middleware", () => {
       requestHash: bodyHash({ amount: 1000 }), // original was { addressId: "addr-123" }
     });
 
-    mockPrisma.$executeRawUnsafe.mockResolvedValue(0);
-    mockPrisma.$queryRawUnsafe.mockResolvedValue([existingRecord]);
+    mockPrisma.$executeRaw.mockResolvedValue(0);
+    mockPrisma.$queryRaw.mockResolvedValue([existingRecord]);
 
     const req = makeReq(); // body is { addressId: "addr-123" } → different hash
     const res = makeRes();
@@ -245,7 +245,7 @@ describe("idempotency middleware", () => {
     expect(next).toHaveBeenCalledWith(
       expect.objectContaining({
         statusCode: 409,
-        message: expect.stringContaining("different request payload"),
+        message: expect.stringContaining("different request"),
       }),
     );
   });
@@ -258,8 +258,8 @@ describe("idempotency middleware", () => {
       updatedAt: new Date(Date.now() - 5000),
     });
 
-    mockPrisma.$executeRawUnsafe.mockResolvedValue(0);
-    mockPrisma.$queryRawUnsafe.mockResolvedValue([processingRecord]);
+    mockPrisma.$executeRaw.mockResolvedValue(0);
+    mockPrisma.$queryRaw.mockResolvedValue([processingRecord]);
 
     const req = makeReq();
     const res = makeRes();
@@ -285,10 +285,10 @@ describe("idempotency middleware", () => {
       updatedAt: new Date(Date.now() - LOCK_TIMEOUT_MS - 5000),
     });
 
-    mockPrisma.$executeRawUnsafe
+    mockPrisma.$executeRaw
       .mockResolvedValueOnce(0) // Initial INSERT (conflict)
       .mockResolvedValueOnce(1); // Reclaim UPDATE succeeds
-    mockPrisma.$queryRawUnsafe.mockResolvedValue([staleRecord]);
+    mockPrisma.$queryRaw.mockResolvedValue([staleRecord]);
 
     const req = makeReq();
     const res = makeRes();
@@ -297,12 +297,12 @@ describe("idempotency middleware", () => {
     await middleware(req, res, next);
 
     // Should have attempted to reclaim
-    expect(mockPrisma.$executeRawUnsafe).toHaveBeenCalledTimes(2);
+    expect(mockPrisma.$executeRaw).toHaveBeenCalledTimes(2);
 
     // The second call should be the reclaim UPDATE
-    const reclaimCall = mockPrisma.$executeRawUnsafe.mock.calls[1];
-    expect(reclaimCall[0]).toContain("UPDATE");
-    expect(reclaimCall[0]).toContain("PROCESSING");
+    const reclaim = mockPrisma.$executeRaw.mock.calls[1][0].join("");
+    expect(reclaim).toContain("UPDATE");
+    expect(reclaim).toContain("PROCESSING");
 
     // Should proceed to the handler
     expect(next).toHaveBeenCalledWith();
@@ -314,10 +314,10 @@ describe("idempotency middleware", () => {
       updatedAt: new Date(Date.now() - LOCK_TIMEOUT_MS - 5000),
     });
 
-    mockPrisma.$executeRawUnsafe
+    mockPrisma.$executeRaw
       .mockResolvedValueOnce(0)  // Initial INSERT (conflict)
       .mockResolvedValueOnce(0); // Reclaim UPDATE fails (another retry won)
-    mockPrisma.$queryRawUnsafe.mockResolvedValue([staleRecord]);
+    mockPrisma.$queryRaw.mockResolvedValue([staleRecord]);
 
     const req = makeReq();
     const res = makeRes();
@@ -338,10 +338,10 @@ describe("idempotency middleware", () => {
     const failedRecord = makeRecord({ status: "FAILED" });
     const freshRecord = makeRecord({ status: "PROCESSING" });
 
-    mockPrisma.$executeRawUnsafe
+    mockPrisma.$executeRaw
       .mockResolvedValueOnce(0)  // First INSERT (conflict — old record exists)
       .mockResolvedValueOnce(1); // Second INSERT (after delete, success)
-    mockPrisma.$queryRawUnsafe
+    mockPrisma.$queryRaw
       .mockResolvedValueOnce([failedRecord])  // First SELECT finds FAILED
       .mockResolvedValueOnce([freshRecord]);  // Second SELECT finds new PROCESSING
     mockPrisma.idempotencyKey.deleteMany.mockResolvedValue({ count: 1 });
@@ -365,8 +365,8 @@ describe("idempotency middleware", () => {
   test("captures response via res.json and stores it as COMPLETED", async () => {
     const freshRecord = makeRecord();
 
-    mockPrisma.$executeRawUnsafe.mockResolvedValue(1);
-    mockPrisma.$queryRawUnsafe.mockResolvedValue([freshRecord]);
+    mockPrisma.$executeRaw.mockResolvedValue(1);
+    mockPrisma.$queryRaw.mockResolvedValue([freshRecord]);
     mockPrisma.idempotencyKey.update.mockResolvedValue({});
 
     const req = makeReq();
@@ -397,8 +397,8 @@ describe("idempotency middleware", () => {
     // User A's request creates a new record
     const userARecord = makeRecord({ userId: USER_ID });
 
-    mockPrisma.$executeRawUnsafe.mockResolvedValue(1);
-    mockPrisma.$queryRawUnsafe.mockResolvedValue([userARecord]);
+    mockPrisma.$executeRaw.mockResolvedValue(1);
+    mockPrisma.$queryRaw.mockResolvedValue([userARecord]);
 
     const reqA = makeReq({ user: { id: USER_ID } });
     const resA = makeRes();
@@ -414,8 +414,8 @@ describe("idempotency middleware", () => {
       userId: OTHER_USER_ID,
     });
 
-    mockPrisma.$executeRawUnsafe.mockResolvedValue(1);
-    mockPrisma.$queryRawUnsafe.mockResolvedValue([userBRecord]);
+    mockPrisma.$executeRaw.mockResolvedValue(1);
+    mockPrisma.$queryRaw.mockResolvedValue([userBRecord]);
 
     const reqB = makeReq({ user: { id: OTHER_USER_ID } });
     const resB = makeRes();
@@ -425,8 +425,8 @@ describe("idempotency middleware", () => {
     expect(nextB).toHaveBeenCalledWith();
 
     // The INSERT call should use the respective user IDs
-    expect(mockPrisma.$executeRawUnsafe).toHaveBeenCalledWith(
-      expect.stringContaining("ON CONFLICT"),
+    expect(mockPrisma.$executeRaw).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.stringContaining("ON CONFLICT")]),
       IDEM_KEY,
       OTHER_USER_ID,
       expect.any(String),

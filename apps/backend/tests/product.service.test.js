@@ -48,8 +48,9 @@ const productService = require("../src/services/product.service");
 const cartService = require("../src/services/cart.service");
 
 describe("Product, Variant, Category & Cart Architecture Tests", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     jest.clearAllMocks();
+    await productService.clearCatalogueCaches();
   });
 
   // listProducts loads a light index of every active style (select), then the
@@ -242,7 +243,6 @@ describe("Product, Variant, Category & Cart Architecture Tests", () => {
     ];
 
     beforeEach(() => {
-      productService.resetSuggestionSnapshot();
       mockCatalogue(products, categories);
     });
 
@@ -276,7 +276,6 @@ describe("Product, Variant, Category & Cart Architecture Tests", () => {
     });
 
     it("reads the department from the category tree, not the product name", async () => {
-      productService.resetSuggestionSnapshot();
       mockCatalogue(
         [
           style("trousers", { name: "Pleated Wide-Leg Trousers", categoryId: "wt", category: { name: "Trousers" }, variants: [v({ sku: "P1" })] }),
@@ -306,9 +305,9 @@ describe("Product, Variant, Category & Cart Architecture Tests", () => {
       expect(indexLoads).toHaveLength(1);
     });
 
-    it("reloads after a reset", async () => {
+    it("reads the catalogue again after a change", async () => {
       await productService.suggestProducts({ q: "tote", limit: 6 });
-      productService.resetSuggestionSnapshot();
+      await productService.clearCatalogueCaches();
       await productService.suggestProducts({ q: "tote", limit: 6 });
       expect(mockPrisma.product.findMany.mock.calls.filter(([args]) => args.select)).toHaveLength(2);
     });

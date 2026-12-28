@@ -1,5 +1,6 @@
 const {
   addItemSchema,
+  listWishlistSchema,
   productIdParamSchema,
 } = require("../src/middleware/validators/wishlist.validators");
 
@@ -20,6 +21,19 @@ describe("wishlist validators", () => {
     (productId) => {
       expect(() => addItemSchema.parse({ productId })).toThrow();
       expect(() => productIdParamSchema.parse({ productId })).toThrow();
+    },
+  );
+
+  test("returns the whole list unless a page is asked for", () => {
+    expect(listWishlistSchema.parse({})).toEqual({});
+    expect(listWishlistSchema.parse({ page: "2" })).toEqual({ page: 2, limit: 20 });
+    expect(listWishlistSchema.parse({ limit: "5" })).toEqual({ page: 1, limit: 5 });
+  });
+
+  test.each([{ page: "0" }, { page: "x" }, { limit: "0" }, { limit: "51" }, { page: "1.5" }])(
+    "rejects the page %p",
+    (query) => {
+      expect(() => listWishlistSchema.parse(query)).toThrow();
     },
   );
 });

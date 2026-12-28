@@ -132,7 +132,7 @@ describe("changing an order's status", () => {
       where: { id: ID, status: "CONFIRMED" },
       data: { status: "PACKED" },
     });
-    expect(prisma.productVariant.updateMany).not.toHaveBeenCalled();
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
   it("gives back the stock and the coupon use when it cancels", async () => {
@@ -140,10 +140,8 @@ describe("changing an order's status", () => {
       .mockResolvedValueOnce(order())
       .mockResolvedValueOnce(order({ status: "CANCELLED" }));
     expect((await change("CONFIRMED", "CANCELLED")).status).toBe(200);
-    expect(prisma.productVariant.updateMany).toHaveBeenCalledWith({
-      where: { id: VARIANT },
-      data: { stock: { increment: 2 } },
-    });
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(prisma.$queryRaw).toHaveBeenCalledWith(expect.anything(), [VARIANT], [2]);
     expect(prisma.coupon.updateMany).toHaveBeenCalledTimes(1);
   });
 
@@ -165,7 +163,7 @@ describe("changing an order's status", () => {
       .mockResolvedValueOnce(order({ status: "SHIPPED" }))
       .mockResolvedValueOnce(order({ status: "PACKED" }));
     expect((await change("SHIPPED", "PACKED")).status).toBe(200);
-    expect(prisma.productVariant.updateMany).not.toHaveBeenCalled();
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
   it("refuses when the order changed since the admin opened it", async () => {
@@ -177,7 +175,7 @@ describe("changing an order's status", () => {
     prisma.order.findUnique.mockResolvedValueOnce(order());
     prisma.order.updateMany.mockResolvedValueOnce({ count: 0 });
     expect((await change("CONFIRMED", "CANCELLED")).status).toBe(409);
-    expect(prisma.productVariant.updateMany).not.toHaveBeenCalled();
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 });
 

@@ -1,22 +1,16 @@
 const crypto = require("crypto");
-const bcrypt = require("bcryptjs");
 const prisma = require("../lib/prisma");
 const ApiError = require("../utils/ApiError");
 const events = require("./notifications/events");
 const { signupConsents } = require("../config/privacy.constants");
 const env = require("../config/env");
 const { expiryDateFrom, hashToken } = require("../utils/jwt");
+const { hashPassword } = require("../utils/password");
 const {
   buildAuthorizationUrl,
   exchangeCode,
   fetchProfile,
 } = require("../lib/oauth.providers");
-
-// Users created through a provider have no password to hash. A random value
-// is still stored rather than null/empty: password-login then compares
-// against an unmatchable hash and fails the same way a wrong password does,
-// and schema.prisma's NOT NULL stays honest.
-const OAUTH_PASSWORD_ROUNDS = 12;
 
 function randomToken() {
   return crypto.randomBytes(32).toString("hex");
@@ -175,6 +169,10 @@ async function linkProviderAccount({
 async function createOAuthUser({ provider, profile, normalizedEmail }) {
   // A provider-verified email counts as verified here too — the whole point
   // of email verification is proving inbox control, and the provider just did.
+  // There is no password to store. A random one that nobody knows is stored
+  // instead of nothing, so signing in with a password fails here the same way a
+  // wrong password does.
+  const passwordHash = await hashPassword(randomToken());
   const account = await prisma.oAuthAccount.create({
     data: {
       provider,
@@ -185,7 +183,7 @@ async function createOAuthUser({ provider, profile, normalizedEmail }) {
           email: normalizedEmail,
           fullName: profile.fullName || normalizedEmail.split("@")[0],
           avatarUrl: profile.avatarUrl,
-          passwordHash: bcrypt.hashSync(randomToken(), OAUTH_PASSWORD_ROUNDS),
+          passwordHash,
           emailVerifiedAt: new Date(),
           // The sign-in screens show the privacy notice and the 18+ statement
           // beside every social button, so continuing is the clear action the

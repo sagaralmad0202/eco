@@ -9,7 +9,7 @@ const events = require("./notifications/events");
 const ApiError = require("../utils/ApiError");
 const { toMinorUnits, toMoneyString } = require("../utils/money");
 const { orderInclude, serialiseOrder } = require("./order.service");
-const { getRazorpayClient } = require("../lib/razorpay.client");
+const { razorpay } = require("../lib/razorpay");
 
 const CREATING_PREFIX = "creating_";
 const completeOrderInclude = orderInclude;
@@ -209,15 +209,17 @@ async function createRazorpayOrder(userId, orderId) {
   const amount = toMinorUnits(claimed.order.total);
 
   try {
-    const gatewayOrder = await getRazorpayClient().orders.create({
-      amount,
-      currency: claimed.order.currency,
-      receipt: claimed.order.orderNumber,
-      notes: {
-        internalOrderId: claimed.order.id,
-        internalOrderNumber: claimed.order.orderNumber,
-      },
-    });
+    const gatewayOrder = await razorpay((client) =>
+      client.orders.create({
+        amount,
+        currency: claimed.order.currency,
+        receipt: claimed.order.orderNumber,
+        notes: {
+          internalOrderId: claimed.order.id,
+          internalOrderNumber: claimed.order.orderNumber,
+        },
+      }),
+    );
 
     if (
       !gatewayOrder?.id?.startsWith("order_") ||
@@ -296,29 +298,24 @@ function assertGatewayPayment(payment, internalPayment) {
 async function removeOrderedItemsFromCart(tx, userId, orderItems) {
   if (!userId) return;
 
-  const cart = await tx.cart.findUnique({ where: { userId } });
-  if (!cart) return;
+  const bought = orderItems.filter((item) => item.variantId);
+  if (!bought.length) return;
+  const ids = bought.map((item) => item.variantId);
+  const quantities = bought.map((item) => item.quantity);
 
-  for (const item of orderItems) {
-    if (!item.variantId) continue;
-
-    const cartItem = await tx.cartItem.findUnique({
-      where: {
-        cartId_variantId: { cartId: cart.id, variantId: item.variantId },
-      },
-    });
-
-    if (!cartItem) continue;
-
-    if (cartItem.quantity <= item.quantity) {
-      await tx.cartItem.delete({ where: { id: cartItem.id } });
-    } else {
-      await tx.cartItem.update({
-        where: { id: cartItem.id },
-        data: { quantity: { decrement: item.quantity } },
-      });
-    }
-  }
+  // Only what was bought leaves the cart. Pieces that were added while the
+  // customer was paying stay in it.
+  await tx.$executeRaw`
+    WITH line AS (
+      SELECT i."id", i."quantity" - bought."quantity" AS "left"
+      FROM unnest(${ids}::uuid[], ${quantities}::int[]) AS bought ("variantId", "quantity")
+      JOIN "cart_items" i ON i."variantId" = bought."variantId"
+      JOIN "carts" c ON c."id" = i."cartId" AND c."userId" = ${userId}::uuid
+    ), gone AS (
+      DELETE FROM "cart_items" i USING line WHERE i."id" = line."id" AND line."left" <= 0
+    )
+    UPDATE "cart_items" i SET "quantity" = line."left", "updatedAt" = timezone('UTC', now())
+    FROM line WHERE i."id" = line."id" AND line."left" > 0`;
 }
 
 async function recordCapturedButUnfulfillable({
@@ -429,10 +426,18 @@ async function finalizeCapturedPayment({
 
       // Stock was already reserved atomically at order creation (createOrder).
       // Payment confirmation commits the reservation and moves order to CONFIRMED.
-      await tx.order.update({
-        where: { id: payment.order.id },
+      // Only from PENDING: the customer or the expiry sweep may have cancelled the
+      // order since it was read above, and then its stock is already given back.
+      const confirmed = await tx.order.updateMany({
+        where: { id: payment.order.id, status: "PENDING" },
         data: { status: "CONFIRMED" },
       });
+      if (confirmed.count !== 1) {
+        throw new StockUnavailableError({
+          productName: "Order",
+          variantTitle: "CANCELLED",
+        });
+      }
 
       await removeOrderedItemsFromCart(
         tx,
@@ -473,10 +478,11 @@ async function finalizeCapturedPayment({
 async function reconcileCapturedPayment(payment) {
   let collection;
   try {
-    collection = await getRazorpayClient().orders.fetchPayments(
-      payment.providerOrderId,
+    collection = await razorpay((client) =>
+      client.orders.fetchPayments(payment.providerOrderId),
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
     throw new ApiError(
       502,
       "Could not check the existing payment with Razorpay. Please retry.",
@@ -551,10 +557,11 @@ async function verifyRazorpayPayment(userId, data) {
 
   let gatewayPayment;
   try {
-    gatewayPayment = await getRazorpayClient().payments.fetch(
-      data.razorpayPaymentId,
+    gatewayPayment = await razorpay((client) =>
+      client.payments.fetch(data.razorpayPaymentId),
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
     throw new ApiError(502, "Could not confirm payment with Razorpay. Retry.");
   }
 

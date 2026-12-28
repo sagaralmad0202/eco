@@ -58,6 +58,8 @@ The API Gateway automatically inspects and injects standard tracing headers on a
    - ISO-8601 timestamp added to upstream requests indicating when the Gateway received the request.
 3. **`X-Gateway-Response-Time`**:
    - Injected in HTTP response back to the client indicating total latency introduced across the gateway and upstream (e.g. `14ms`).
+4. **`traceparent`**:
+   - Only when tracing is on (`OTEL_EXPORTER_OTLP_ENDPOINT`): the core service continues the gateway's trace, so both appear as one ([Monitoring](MONITORING.md#traces)).
 
 ---
 

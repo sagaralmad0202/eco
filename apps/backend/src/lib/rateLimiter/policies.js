@@ -50,12 +50,20 @@ const EXPENSIVE_OPERATIONS = new Set([
   "POST:/api/orders",
   "POST:/api/payments/razorpay/create-order",
   "POST:/api/payments/razorpay/verify",
-  "POST:/api/payments/webhook",
-  "POST:/api/upload",
   "POST:/api/users/avatar",
   // Reads every table that holds the customer's data.
   "GET:/api/users/me/export",
 ]);
+// What one sender rightly does many times in a minute. Like the operations above,
+// they are refused while Redis is down.
+const BUSY_OPERATIONS = {
+  // Up to 20 photos for one product.
+  "POST:/api/upload": "write",
+  // Several messages for one payment, all from Razorpay's few addresses.
+  "POST:/api/payments/webhook": "general",
+  // Once for every page a visitor opens, and visitors may share an address.
+  "POST:/api/auth/refresh": "general",
+};
 const PUBLIC_AUTH = new Set([
   "POST:/api/auth/login",
   "POST:/api/auth/register",
@@ -73,12 +81,13 @@ function resolvePolicies(method, route) {
   const canonical = canonicalOperation(method, route);
   const operation = `${canonical.method}:${canonical.route}`;
   const write = ["POST", "PUT", "PATCH", "DELETE"].includes(canonical.method);
-  let category = write ? "write" : "general";
+  let category = BUSY_OPERATIONS[operation] || (write ? "write" : "general");
   if (AUTH_OPERATIONS.has(operation)) category = "auth";
   if (EXPENSIVE_OPERATIONS.has(operation)) category = "expensive";
   const sensitive =
     category === "auth" ||
     category === "expensive" ||
+    operation in BUSY_OPERATIONS ||
     canonical.route.startsWith("/api/auth/") ||
     (write && canonical.route.startsWith("/api/users"));
   const primary = {

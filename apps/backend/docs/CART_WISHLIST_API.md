@@ -228,6 +228,10 @@ this jacket", not "the blue one in medium". The size is chosen at purchase.
 Newest first. `available: false` means the product was deactivated after it was
 saved — the row stays and is flagged rather than vanishing without explanation.
 
+With `?page=1&limit=20` (at most 50) only that page comes back, together with
+`"pagination": { "page": 1, "limit": 20, "total": 43, "totalPages": 3, "hasNext": true, "hasPrev": false }`.
+Without them the whole list is returned, as the shop and the phone app expect.
+
 ### POST /wishlist/toggle
 
 ```json

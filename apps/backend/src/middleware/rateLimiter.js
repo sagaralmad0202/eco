@@ -1,7 +1,10 @@
 const env = require("../config/env");
 const { checkSlidingWindow } = require("../lib/rateLimiter/limiter");
+const { ACCESS_COOKIE } = require("../utils/cookies");
 const { verifyAccessToken } = require("../utils/jwt");
+const { visitorAddress } = require("../utils/visitorAddress");
 const {
+  isVisitorAddress,
   normalizeIp,
   identityDigest,
   makeKey,
@@ -17,9 +20,11 @@ function resolveClientIdentifier(req, strategy = "user-or-ip") {
   if (strategy !== "ip") {
     if (req.user?.id) return { type: "user", id: req.user.id };
     const header = req.headers.authorization || "";
-    if (header.startsWith("Bearer ")) {
+    // The shop and the admin site have only the cookie after a page was reloaded.
+    const token = header.startsWith("Bearer ") ? header.slice(7).trim() : req.cookies?.[ACCESS_COOKIE];
+    if (token) {
       try {
-        const payload = verifyAccessToken(header.slice(7).trim());
+        const payload = verifyAccessToken(token);
         if (typeof payload.sub === "string" && payload.sub)
           return { type: "user", id: payload.sub };
       } catch {
@@ -29,18 +34,24 @@ function resolveClientIdentifier(req, strategy = "user-or-ip") {
   }
   return {
     type: "ip",
-    id: normalizeIp(req.ip || req.socket?.remoteAddress || "unknown"),
+    id: normalizeIp(visitorAddress(req) || req.socket?.remoteAddress || "unknown"),
   };
 }
 function createRateLimiterMiddleware({ method, route } = {}) {
   if (!route) throw new TypeError("A canonical registered route is required");
   return async function rateLimiter(req, res, next) {
+    // For the log and the metrics: one name for all orders, not one per order.
+    req.routePattern = route;
     if (!env.RATE_LIMIT_ENABLED) return next();
     try {
       const policies = resolvePolicies(method || req.method, route);
       let primary;
       for (const policy of policies) {
         const client = resolveClientIdentifier(req, policy.identity);
+        if (client.type === "ip" && !isVisitorAddress(visitorAddress(req))) {
+          recordEvent(policy.id, "visitor_address_unknown");
+          continue;
+        }
         const key = makeKey(policy.id, identityDigest(client.type, client.id));
         const result = await checkSlidingWindow(
           key,
@@ -56,7 +67,7 @@ function createRateLimiterMiddleware({ method, route } = {}) {
         if (result.failedOpen) recordEvent(policy.id, "unavailable_open");
         primary ||= result;
       }
-      setRateLimitHeaders(res, primary);
+      if (primary) setRateLimitHeaders(res, primary);
       return next();
     } catch (err) {
       return next(err);

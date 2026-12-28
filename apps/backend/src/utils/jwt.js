@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 const env = require("../config/env");
+const { durationMs } = require("./duration");
 
 // Two different secrets on purpose. If the access secret ever leaks, an
 // attacker still cannot mint refresh tokens and keep the session alive.
@@ -11,10 +12,15 @@ function signAccessToken(user) {
   });
 }
 
+// With an id of its own (jti): a token only holds the user and the time in
+// seconds, so two sessions opened in the same second had the same token. Only
+// one of them could be stored, and the other person's sign-in failed.
 function signRefreshToken(user) {
-  return jwt.sign({ sub: user.id, type: "refresh" }, env.JWT_REFRESH_SECRET, {
-    expiresIn: env.JWT_REFRESH_EXPIRES_IN,
-  });
+  return jwt.sign(
+    { sub: user.id, type: "refresh", jti: crypto.randomUUID() },
+    env.JWT_REFRESH_SECRET,
+    { expiresIn: env.JWT_REFRESH_EXPIRES_IN },
+  );
 }
 
 function verifyAccessToken(token) {
@@ -37,13 +43,7 @@ function hashToken(token) {
 
 // Turns "7d" / "15m" / "30s" into a future Date, for the DB expiry column.
 function expiryDateFrom(duration) {
-  const match = /^(\d+)([smhd])$/.exec(duration);
-  if (!match) throw new Error(`Invalid duration format: ${duration}`);
-
-  const value = Number(match[1]);
-  const unitMs = { s: 1000, m: 60000, h: 3600000, d: 86400000 }[match[2]];
-
-  return new Date(Date.now() + value * unitMs);
+  return new Date(Date.now() + durationMs(duration));
 }
 
 module.exports = {

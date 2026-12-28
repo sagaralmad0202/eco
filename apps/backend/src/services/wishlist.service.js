@@ -1,6 +1,7 @@
 const prisma = require("../lib/prisma");
 const ApiError = require("../utils/ApiError");
 const { toMoneyString } = require("../utils/money");
+const pagination = require("../utils/pagination");
 const publicMediaUrl = require("../utils/publicMediaUrl");
 
 // A wishlist saves PRODUCTS, not variants. Someone hearting a jacket is
@@ -54,16 +55,26 @@ function serialiseEntry(entry) {
   };
 }
 
-async function listWishlist(userId) {
+async function listWishlist(userId, { page, limit } = {}) {
   const entries = await prisma.wishlist.findMany({
     where: { userId },
     // Most recently saved first — the thing they just hearted should be at
     // the top when they open the page.
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    ...(limit && { skip: (page - 1) * limit, take: limit }),
     include: { product: { select: productSelect } },
   });
 
   return entries.map(serialiseEntry);
+}
+
+/** One page of the wishlist, with the totals a pager needs. */
+async function pageOfWishlist(userId, { page, limit }) {
+  const [total, items] = await Promise.all([
+    prisma.wishlist.count({ where: { userId } }),
+    listWishlist(userId, { page, limit }),
+  ]);
+  return { items, pagination: pagination(page, limit, total) };
 }
 
 async function addItem(userId, { productId }) {
@@ -79,12 +90,9 @@ async function addItem(userId, { productId }) {
   // Saving something already saved is not an error worth surfacing — the
   // heart is a toggle and a double-tap should leave it filled, not 409.
   // The unique constraint on [userId, productId] makes this safe against two
-  // requests racing.
-  await prisma.wishlist.upsert({
-    where: { userId_productId: { userId, productId } },
-    create: { userId, productId },
-    update: {},
-  });
+  // requests racing. createMany, because only it can skip a row that exists
+  // in a single statement.
+  await prisma.wishlist.createMany({ data: [{ userId, productId }], skipDuplicates: true });
 
   return listWishlist(userId);
 }
@@ -121,22 +129,14 @@ async function clearWishlist(userId) {
  * one idempotent endpoint does not.
  */
 async function toggleItem(userId, { productId }) {
-  const existing = await prisma.wishlist.findUnique({
-    where: { userId_productId: { userId, productId } },
-    select: { id: true },
-  });
-
-  if (existing) {
-    await prisma.wishlist.delete({ where: { id: existing.id } });
-    return { saved: false, items: await listWishlist(userId) };
-  }
-
-  await addItem(userId, { productId });
-  return { saved: true, items: await listWishlist(userId) };
+  const { count } = await prisma.wishlist.deleteMany({ where: { userId, productId } });
+  if (count) return { saved: false, items: await listWishlist(userId) };
+  return { saved: true, items: await addItem(userId, { productId }) };
 }
 
 module.exports = {
   listWishlist,
+  pageOfWishlist,
   addItem,
   removeItem,
   toggleItem,

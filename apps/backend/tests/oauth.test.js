@@ -290,7 +290,7 @@ describe("handleCallback user resolution", () => {
     expect(createData.user.create.emailVerifiedAt).toBeInstanceOf(Date);
     // A password hash IS stored (NOT NULL column) but is random — password
     // login can never succeed for it.
-    expect(createData.user.create.passwordHash).toMatch(/^\$2[aby]\$/);
+    expect(createData.user.create.passwordHash).toMatch(/^\$argon2id\$/);
     delete prisma.user;
   });
 });

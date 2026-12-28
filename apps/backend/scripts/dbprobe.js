@@ -6,9 +6,8 @@ const { PrismaClient } = require("@prisma/client");
 async function test(label, url) {
   const prisma = new PrismaClient({ datasources: { db: { url } } });
   try {
-    const r = await prisma.$queryRawUnsafe(
-      "SELECT current_database() AS db, current_user AS usr, version() AS ver",
-    );
+    const r = await prisma.$queryRaw`
+      SELECT current_database() AS db, current_user AS usr, version() AS ver`;
     console.log(`OK    ${label}  ->  db=${r[0].db} user=${r[0].usr}`);
     console.log(`        ${r[0].ver.split(" on ")[0]}`);
     return true;

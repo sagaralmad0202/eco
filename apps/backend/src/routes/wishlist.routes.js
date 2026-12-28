@@ -5,6 +5,7 @@ const { authenticate } = require("../middleware/authenticate");
 const controller = require("../controllers/wishlist.controller");
 const {
   addItemSchema,
+  listWishlistSchema,
   productIdParamSchema,
 } = require("../middleware/validators/wishlist.validators");
 
@@ -19,7 +20,7 @@ const router = createRateLimitedRouter("/api/wishlist", {
   middleware: [authenticate],
 });
 
-router.get("/", controller.list);
+router.get("/", validate(listWishlistSchema, "query"), controller.list);
 
 router.post("/items", validate(addItemSchema), controller.addItem);
 

@@ -104,7 +104,7 @@ async function createCategory(adminId, { name, parentId, isActive }) {
     },
     select: { id: true, name: true, slug: true, isActive: true },
   });
-  clearCatalogueCaches();
+  await clearCatalogueCaches();
   logger.info({ audit: "category.create", adminId, after: saved }, "Admin added a category");
   return saved;
 }
@@ -120,7 +120,7 @@ async function deleteCategory(adminId, id) {
   if (!count) {
     throw ApiError.conflict("This category still has products or categories in it. Move those first, or hide it instead.");
   }
-  clearCatalogueCaches();
+  await clearCatalogueCaches();
   logger.info({ audit: "category.delete", adminId, before: current }, "Admin deleted a category");
 }
 
@@ -134,7 +134,7 @@ async function updateCategory(adminId, id, changes) {
     data: changes,
     select: { id: true, name: true, slug: true, isActive: true },
   });
-  clearCatalogueCaches();
+  await clearCatalogueCaches();
   logger.info(
     { audit: "category.update", adminId, categoryId: id, before: { name: current.name, isActive: current.isActive }, after: changes },
     "Admin changed a category",

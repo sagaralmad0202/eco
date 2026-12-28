@@ -5,6 +5,8 @@ const { recordEvent } = require("./rateLimiter/response");
 
 let redisClient = null;
 let commandsReady = false;
+// A client that was connected once gets its connection back by itself.
+let connectedBefore = false;
 
 class RedisUnavailableError extends Error {
   constructor() {
@@ -24,6 +26,11 @@ function deadline(action, milliseconds) {
       );
     }),
   ]).finally(() => clearTimeout(timer));
+}
+
+/** Whether there is a Redis to use at all; isRedisReady() tells if it answers. */
+function isRedisConfigured() {
+  return Boolean(redisClient || env.REDIS_URL || process.env.USE_REDIS_MOCK === "true");
 }
 
 function getRedisClient() {
@@ -56,7 +63,7 @@ function getRedisClient() {
   redisClient = client;
   commandsReady = client.status === "ready";
   client.on("ready", () => {
-    if (redisClient === client) commandsReady = true;
+    if (redisClient === client) commandsReady = connectedBefore = true;
     logger.info("Redis ready");
   });
   client.on("error", () => {
@@ -87,11 +94,15 @@ async function initializeRedis() {
   if (isRedisReady()) return true;
   let ready;
   try {
+    // At the start nobody waits out the deadline for a Redis that refuses the
+    // connection: it keeps trying in the background. After an interruption the
+    // end of the old connection says nothing about the next one.
     await deadline(
       () =>
         new Promise((resolve) => {
           ready = resolve;
           client.once("ready", ready);
+          if (!connectedBefore) client.once("close", ready);
         }),
       env.REDIS_CONNECT_TIMEOUT_MS,
     );
@@ -100,7 +111,10 @@ async function initializeRedis() {
     recordEvent("redis", "startup_unavailable");
     return false;
   } finally {
-    if (ready) client.removeListener("ready", ready);
+    if (ready) {
+      client.removeListener("ready", ready);
+      client.removeListener("close", ready);
+    }
   }
 }
 
@@ -139,7 +153,7 @@ async function executeRedisScript(name, lua, keys, args) {
 async function closeRedis() {
   const client = redisClient;
   redisClient = null;
-  commandsReady = false;
+  commandsReady = connectedBefore = false;
   if (!client) return;
   try {
     if (client.status === "ready") {
@@ -161,6 +175,7 @@ function _setRedisClientForTesting(client, ready = true) {
 }
 module.exports = {
   getRedisClient,
+  isRedisConfigured,
   isRedisReady,
   initializeRedis,
   executeRedisScript,

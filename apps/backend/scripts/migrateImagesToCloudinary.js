@@ -52,6 +52,10 @@ const PUBLIC_DIR = path.resolve(__dirname, "../public");
 const MAX_ATTEMPTS = 3;
 const TEST_BATCH_SIZE = 5;
 
+// A table or column name cannot be a bound parameter, so this script builds its
+// SQL from the two fixed maps below. Every value is still a bound parameter.
+/* eslint-disable no-restricted-properties */
+
 /** Every column that holds an image URL. Raw SQL names, fixed here and never taken from input. */
 const COLUMNS = {
   "product_images.url": { table: "product_images", column: "url" },

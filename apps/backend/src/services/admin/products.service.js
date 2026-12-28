@@ -237,7 +237,7 @@ async function updateProduct(adminId, id, { variants, images, ...fields }) {
   }, CHECKOUT_TRANSACTION_OPTIONS);
 
   const saved = await getProduct(id);
-  clearProductCaches(saved);
+  await clearProductCaches(saved);
   logger.info({ audit: "product.update", adminId, productId: id }, "Admin edited a product");
   return saved;
 }
@@ -250,7 +250,7 @@ async function setActive(adminId, id, isActive) {
     data: { isActive, ...(isActive && !current.publishedAt && { publishedAt: new Date() }) },
   });
   const saved = await getProduct(id);
-  clearProductCaches(saved);
+  await clearProductCaches(saved);
   logger.info({ audit: "product.active", adminId, productId: id, after: isActive }, "Admin showed or hid a product");
   return saved;
 }
@@ -263,7 +263,7 @@ async function deleteProduct(adminId, id) {
     where: { id, variants: { none: { orderItems: { some: {} } } } },
   });
   if (!count) throw ApiError.conflict("This product is part of an order, so it cannot be deleted. Hide it instead.");
-  clearProductCaches(product);
+  await clearProductCaches(product);
   logger.info({ audit: "product.delete", adminId, before: product }, "Admin deleted a product");
 }
 

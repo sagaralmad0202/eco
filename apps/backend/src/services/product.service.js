@@ -3,7 +3,7 @@ const logger = require("../lib/logger");
 const ApiError = require("../utils/ApiError");
 const publicMediaUrl = require("../utils/publicMediaUrl");
 const { toMoneyString } = require("../utils/money");
-const { wrap, del, delPattern, cacheKeys, hashQuery, CACHE_TTL } = require("../lib/cache");
+const { wrap, del, delPattern, versionOf, cacheKeys, hashQuery, CACHE_TTL } = require("../lib/cache");
 const {
   COLOR_FAMILIES,
   SIZE_SYSTEMS,
@@ -285,6 +285,76 @@ async function loadCatalogue() {
   return { index: withCategoryContext(index, graph), graph };
 }
 
+// Lists, filters, the menu and the search box all need the whole catalogue, so
+// it is read once and shared by all of them for a minute. A change drops it at
+// once, also one made on another server when they share a Redis: versionOf()
+// tells whether anything changed since it was read.
+const SNAPSHOT_MS = 60 * 1000;
+let snapshot = null; // { version, loadedAt, value }
+let loading = null; // { version, promise }: shared by requests at the same time
+
+// Every active category with its ancestors' names and the distinct number of
+// active styles in its subtree (the same count the menus show).
+function flattenCategories(index, graph) {
+  const counts = new Map();
+  for (const product of index) {
+    for (const id of new Set(product.categoryIds.flatMap(graph.ancestors))) {
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+  }
+  const flat = [];
+  (function walk(nodes, path) {
+    for (const node of nodes) {
+      flat.push({ slug: node.slug, name: node.name, path, productCount: counts.get(node.id) ?? 0 });
+      walk(node.children, [...path, node.name]);
+    }
+  })(graph.roots, []);
+  return flat;
+}
+
+function loadSnapshot(version) {
+  if (loading?.version === version) return loading.promise;
+  const load = { version };
+  load.promise = loadCatalogue()
+    .then(({ index, graph }) => {
+      const value = { index, graph, categories: flattenCategories(index, graph) };
+      // Not when something changed meanwhile and a newer load has begun.
+      if (loading === load) snapshot = { version, loadedAt: Date.now(), value };
+      return value;
+    })
+    .finally(() => {
+      if (loading === load) loading = null;
+    });
+  loading = load;
+  return load.promise;
+}
+
+/**
+ * The catalogue, at most a minute old. With `orOlder`, an older one is used
+ * while a new one loads: the search box must answer while people type.
+ */
+async function catalogue({ orOlder = false } = {}) {
+  const version = await versionOf("products");
+  if (snapshot?.version !== version) return loadSnapshot(version);
+  if (Date.now() - snapshot.loadedAt <= SNAPSHOT_MS) return snapshot.value;
+  if (!orOlder) return loadSnapshot(version);
+  loadSnapshot(version).catch((err) =>
+    logger.warn({ err: err.message }, "Refreshing the catalogue failed; the search box uses the previous one"),
+  );
+  return snapshot.value;
+}
+
+/** Reads the catalogue ahead of the first visitor, at server start. */
+function warmCatalogue() {
+  return catalogue().then(
+    () => true,
+    (err) => {
+      logger.warn({ err: err.message }, "Reading the catalogue ahead failed; the first visitor will wait for it");
+      return false;
+    },
+  );
+}
+
 function requestedCategorySlugs(query) {
   return String(query.categories || query.category || "")
     .split(",")
@@ -315,7 +385,7 @@ const LIST_INCLUDE = {
 
 async function fetchListProductsFromDb(query) {
   const { page, limit } = query;
-  const { index, graph } = await loadCatalogue();
+  const { index, graph } = await catalogue();
   const result = queryCatalogue(index, query, { resolveCategories: graph.resolve });
   const pageIds = result.page.map((m) => m.id);
 
@@ -385,7 +455,7 @@ async function listProducts(query) {
 // Filter options and distinct style counts for the current selection,
 // computed across all matching styles before pagination.
 async function fetchFacetsFromDb(query) {
-  const { index, graph } = await loadCatalogue();
+  const { index, graph } = await catalogue();
   const facets = catalogueFacets(index, query, {
     resolveCategories: graph.resolve,
     categoryAncestors: graph.ancestors,
@@ -429,85 +499,13 @@ async function listFacets(query) {
 // Search suggestions (typeahead)
 // ---------------------------------------------------------------------------
 
-// The search box asks for suggestions whenever the shopper pauses typing, so
-// suggestions are answered from a catalogue snapshot held in memory instead
-// of reloading every product per request. After SUGGESTION_SNAPSHOT_TTL_MS the
-// old snapshot keeps answering while one refresh runs in the background; a
-// product write in this process drops it at once.
-const SUGGESTION_SNAPSHOT_TTL_MS = 60 * 1000;
-let suggestionSnapshot = null; // { loadedAt, value }
-let suggestionRefresh = null; // the in-flight load, shared by concurrent requests
-let suggestionGeneration = 0; // bumped on reset so an older load is discarded
-
-// Every active category with its ancestors' names and the distinct number of
-// active styles in its subtree (the same count the menus show).
-function flattenCategories(index, graph) {
-  const counts = new Map();
-  for (const product of index) {
-    for (const id of new Set(product.categoryIds.flatMap(graph.ancestors))) {
-      counts.set(id, (counts.get(id) ?? 0) + 1);
-    }
-  }
-  const flat = [];
-  (function walk(nodes, path) {
-    for (const node of nodes) {
-      flat.push({ slug: node.slug, name: node.name, path, productCount: counts.get(node.id) ?? 0 });
-      walk(node.children, [...path, node.name]);
-    }
-  })(graph.roots, []);
-  return flat;
-}
-
-function refreshSuggestionSnapshot() {
-  if (!suggestionRefresh) {
-    const generation = suggestionGeneration;
-    suggestionRefresh = loadCatalogue()
-      .then(({ index, graph }) => {
-        const value = { index, graph, categories: flattenCategories(index, graph) };
-        if (generation === suggestionGeneration) suggestionSnapshot = { loadedAt: Date.now(), value };
-        return value;
-      })
-      .finally(() => {
-        suggestionRefresh = null;
-      });
-  }
-  return suggestionRefresh;
-}
-
-async function suggestionCatalogue() {
-  if (!suggestionSnapshot) return refreshSuggestionSnapshot();
-  if (Date.now() - suggestionSnapshot.loadedAt > SUGGESTION_SNAPSHOT_TTL_MS) {
-    refreshSuggestionSnapshot().catch((err) =>
-      logger.warn({ err: err.message }, "Search suggestion snapshot refresh failed; serving the previous one"),
-    );
-  }
-  return suggestionSnapshot.value;
-}
-
-/** Loads the snapshot ahead of the first search, e.g. at server start. */
-function warmSuggestionSnapshot() {
-  return refreshSuggestionSnapshot().then(
-    () => true,
-    (err) => {
-      logger.warn({ err: err.message }, "Search suggestion warm-up failed; the first search will load the catalogue");
-      return false;
-    },
-  );
-}
-
-/** Forget the snapshot, so the next suggestion reloads the catalogue. */
-function resetSuggestionSnapshot() {
-  suggestionGeneration += 1;
-  suggestionSnapshot = null;
-}
-
 /**
  * Typeahead for the search box: up to `limit` products, in the order the shop
  * lists them for the same words, the categories whose names match, and the
  * shop's total. Each product carries only what a suggestion row shows.
  */
 async function suggestProducts({ q, limit = 6 }) {
-  const { index, graph, categories } = await suggestionCatalogue();
+  const { index, graph, categories } = await catalogue({ orOlder: true });
   const result = suggestCatalogue(index, q, { limit, categories, resolveCategories: graph.resolve });
   return {
     query: q,
@@ -534,25 +532,32 @@ const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0
 async function fetchProductBySlugFromDb(slugOrId) {
   const where = UUID_RE.test(slugOrId) ? { id: slugOrId } : { slug: slugOrId };
 
-  const product = await prisma.product.findUnique({
-    where,
-    include: {
-      ...LIST_INCLUDE,
-      reviews: {
-        orderBy: { createdAt: "desc" },
-        take: 10,
-        select: {
-          id: true,
-          rating: true,
-          title: true,
-          comment: true,
-          createdAt: true,
-          updatedAt: true,
-          user: { select: { fullName: true } },
+  const [product, ratings] = await Promise.all([
+    prisma.product.findUnique({
+      where,
+      include: {
+        ...LIST_INCLUDE,
+        reviews: {
+          orderBy: { createdAt: "desc" },
+          take: 10,
+          select: {
+            id: true,
+            rating: true,
+            title: true,
+            comment: true,
+            createdAt: true,
+            updatedAt: true,
+            user: { select: { fullName: true } },
+          },
         },
       },
-    },
-  });
+    }),
+    prisma.review.aggregate({
+      where: { product: where },
+      _avg: { rating: true },
+      _count: { rating: true },
+    }),
+  ]);
 
   // A retired style's old links say why it can't be bought. Anything else
   // inactive is simply missing: revealing "this exists but is disabled" tells
@@ -566,12 +571,6 @@ async function fetchProductBySlugFromDb(slugOrId) {
   if (!product || !product.isActive) {
     throw ApiError.notFound("Product not found");
   }
-
-  const ratings = await prisma.review.aggregate({
-    where: { productId: product.id },
-    _avg: { rating: true },
-    _count: { rating: true },
-  });
 
   return {
     ...serialiseProduct(product),
@@ -609,7 +608,7 @@ function isBetterCover(candidate, current) {
 // distinct active style count and a cover image from one of its products.
 // Empty nodes are left out so menus only offer what can be bought.
 async function fetchCategoriesFromDb() {
-  const { index, graph } = await loadCatalogue();
+  const { index, graph } = await catalogue();
   const styles = new Map();
   const covers = new Map();
   for (const product of index) {
@@ -753,42 +752,43 @@ async function createProduct(data) {
     include: LIST_INCLUDE,
   });
 
-  clearProductCaches(product);
+  await clearProductCaches(product);
 
   return serialiseProduct(product);
 }
 
 /**
- * Call after a product was written: drops every list and facet result, the
- * category tree and this product's pages, so shoppers see the change.
+ * Call after the catalogue changed: drops the catalogue, every list and facet
+ * result and the menu. The deletions never fail; a Redis that is away gets
+ * them later (lib/cache).
  */
-function clearCatalogueCaches() {
-  resetSuggestionSnapshot();
-  Promise.allSettled([
-    delPattern(cacheKeys.allProductListsPattern()),
-    del(cacheKeys.categoryTree()),
-  ]).catch(() => {});
+async function clearCatalogueCaches() {
+  await Promise.all([delPattern(cacheKeys.allProductListsPattern()), del(cacheKeys.categoryTree())]);
 }
 
-function clearProductCaches(product) {
-  clearCatalogueCaches();
-  Promise.allSettled([
-    del(cacheKeys.productBySlug(product.slug)),
-    del(cacheKeys.productById(product.id)),
-  ]).catch(() => {});
+/** Drops the pages of these products: they show the stock, the price and the photos. */
+async function clearProductPages(products) {
+  await Promise.all(
+    products.flatMap(({ id, slug }) => [del(cacheKeys.productById(id)), del(cacheKeys.productBySlug(slug))]),
+  );
+}
+
+/** Call after a product was written. Wait for it, so the next page that is opened shows the change. */
+async function clearProductCaches(product) {
+  await Promise.all([clearCatalogueCaches(), clearProductPages([product])]);
 }
 
 module.exports = {
   listProducts,
   listFacets,
   suggestProducts,
-  warmSuggestionSnapshot,
-  resetSuggestionSnapshot,
+  warmCatalogue,
   getProductBySlug,
   listCategories,
   getCategory,
   createProduct,
   clearCatalogueCaches,
+  clearProductPages,
   clearProductCaches,
   // shared with import scripts and tests
   variantData,

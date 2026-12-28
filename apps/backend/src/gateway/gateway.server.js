@@ -1,3 +1,5 @@
+process.env.SERVICE_NAME ??= "eco-gateway";
+const { stopTracing } = require("../telemetry"); // before everything else, see there
 const gatewayApp = require("./gateway.app");
 const GATEWAY_CONFIG = require("./gateway.config");
 const env = require("../config/env");
@@ -19,8 +21,10 @@ function startGateway() {
     );
   });
 
-  server.headersTimeout = 65000;
-  server.requestTimeout = 60000;
+  // See server.js.
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
+  server.requestTimeout = 60_000;
 
   let shuttingDown = false;
 
@@ -36,7 +40,8 @@ function startGateway() {
     }, 10000);
     forceExit.unref();
 
-    server.close(() => {
+    server.close(async () => {
+      await stopTracing();
       clearTimeout(forceExit);
       logger.info("API Gateway closed cleanly");
       process.exit(code);

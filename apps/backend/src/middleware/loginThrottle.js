@@ -1,4 +1,4 @@
-// Reserve account capacity before bcrypt, then finish the reservation after
+// Reserve account capacity before the password is checked, then finish the reservation after
 // authentication. Redis shares failures and in-flight attempts across instances;
 // unanswered leases count as failures. Login fails closed on outages or expiry.
 const crypto = require("crypto");
@@ -6,7 +6,8 @@ const fs = require("fs");
 const path = require("path");
 const env = require("../config/env");
 const ApiError = require("../utils/ApiError");
-const { executeRedisScript } = require("../lib/redis");
+const { executeRedisScript, isRedisConfigured } = require("../lib/redis");
+const memoryStore = require("../lib/rateLimiter/memoryStore");
 const { identityDigest, makeKey } = require("../lib/rateLimiter/keys");
 const {
   recordEvent,
@@ -31,6 +32,18 @@ function unavailableResult() {
 }
 
 async function updateAttempt(operation, attempt) {
+  if (!isRedisConfigured()) {
+    return {
+      limit: env.LOGIN_MAX_ATTEMPTS,
+      ...memoryStore.loginAttempt(operation, {
+        ...attempt,
+        limit: env.LOGIN_MAX_ATTEMPTS,
+        windowMs: env.LOGIN_WINDOW_MS,
+        cooldownMs: env.LOGIN_BLOCK_DURATION_MS,
+        leaseMs: env.LOGIN_ATTEMPT_LEASE_MS,
+      }),
+    };
+  }
   const result = await executeRedisScript(
     "loginAttempts",
     LUA_SCRIPT,

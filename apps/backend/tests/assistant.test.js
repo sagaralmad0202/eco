@@ -169,6 +169,24 @@ it("moves to the second model when the first one's limit is used up", async () =
   expect(fetch.mock.calls.map(([url]) => url.split("/").at(-1))).toEqual(["first:generateContent", "second:generateContent"]);
 });
 
+it("moves to the second model when the first one gives no answer at all", async () => {
+  fetch.mockRejectedValueOnce(new TypeError("fetch failed")).mockResolvedValueOnce(text("Hello."));
+  await expect(question("Hi")).resolves.toMatchObject({ reply: "Hello." });
+  expect(fetch.mock.calls.map(([url]) => url.split("/").at(-1))).toEqual(["first:generateContent", "second:generateContent"]);
+});
+
+it("leaves a model alone that keeps failing, and says so when both are down", async () => {
+  fetch.mockImplementation(async (url) => {
+    if (url.includes("/first:")) throw new TypeError("fetch failed");
+    return text("Hello.");
+  });
+  for (let i = 0; i < 6; i += 1) await question("Hi");
+  // Five failures in a row, then only the second one is asked.
+  expect(fetch.mock.calls.filter(([url]) => url.includes("/first:"))).toHaveLength(5);
+  fetch.mockRejectedValue(new TypeError("fetch failed"));
+  await expect(question("Hi")).rejects.toMatchObject({ statusCode: 503 });
+});
+
 it("explains a used up limit and a refused key in plain words", async () => {
   fetch.mockImplementation(async () => reply(429, {}));
   await expect(question("Hi")).rejects.toMatchObject({ statusCode: 429 });

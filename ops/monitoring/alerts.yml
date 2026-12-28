@@ -1,0 +1,140 @@
+# When somebody should have a look at the eco API. Each alert says what to do;
+# apps/backend/docs/MONITORING.md has the reasons for the numbers.
+#
+# The targets are those of the product requirements (13.1), the same as in
+# apps/backend/src/lib/latency.js: 95% of the answers within 0.4 s for search
+# suggestions, 0.7 s for everything that reads and 0.8 s for everything that
+# changes something, without the time other companies take.
+groups:
+  - name: eco-api
+    rules:
+      - record: eco:request_duration_seconds:p95_10m
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le, method, route) (rate(eco_request_duration_seconds_bucket{status!="499"}[10m])))
+
+      # ------------------------------ the shop is down ------------------------------
+
+      - alert: EcoServerDown
+        expr: up{job="eco-api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.instance }} does not answer"
+          description: >-
+            Prometheus could not read the numbers for 2 minutes. Open /api/health/live. If it does not
+            answer either, look at the log and the last deployment (docs/architecture/DEPLOYMENT_AND_ROLLBACK.md).
+
+      - alert: EcoDatabaseDown
+        expr: eco_database_up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "The database does not answer {{ $labels.instance }}"
+          description: >-
+            Nobody can buy or sign in. Look at the status page and the console of the database. The API
+            connects again by itself; a restart does not help.
+
+      - alert: EcoManyErrors
+        expr: |
+          (
+            sum(rate(eco_request_duration_seconds_count{status=~"5.."}[5m]))
+              / sum(rate(eco_request_duration_seconds_count[5m]))
+          ) > 0.02
+          and sum(increase(eco_request_duration_seconds_count{status=~"5.."}[5m])) >= 5
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the requests fail"
+          description: >-
+            The goal is 99.5% availability a month; with 2% errors that is used up in about a week. Search the
+            log for "Request failed". If it began with a deployment, go back to the version before.
+
+      # ------------------------------ money and messages ------------------------------
+
+      - alert: EcoPaymentMessagesOpen
+        expr: max by (status) (eco_payment_webhooks_open) > 0
+        for: 15m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $value }} messages from Razorpay are not settled ({{ $labels.status }})"
+          description: >-
+            Somebody may have paid without their order knowing. Compare the payment in Razorpay with the
+            page Transactions of the admin website.
+
+      - alert: EcoOutsideServicePaused
+        expr: max by (service) (eco_outside_service_paused) == 1
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} does not answer"
+          description: >-
+            It failed five times in a row and no call has worked since. Look at its status page. The shop
+            goes on without it as far as it can and tries again by itself.
+
+      - alert: EcoJobsGivenUp
+        expr: max by (queue) (eco_jobs_waiting{queue=~".+-failed"}) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value }} jobs in {{ $labels.queue }} failed every time"
+          description: >-
+            For example emails that could not be sent. npm run jobs:failed lists them with the reason;
+            npm run jobs:failed -- --retry puts back those that still make sense.
+
+      - alert: EcoJobsPileUp
+        expr: max by (queue) (eco_jobs_waiting{queue!~".+-failed"}) > 50
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value }} jobs wait in {{ $labels.queue }}"
+          description: >-
+            Nobody does them, or not fast enough. Is the worker running (npm run worker), or RUN_JOBS=true
+            on the API?
+
+      # ------------------------------ slow or short of something ------------------------------
+
+      - alert: EcoAddressSlow
+        expr: |
+          (
+            eco:request_duration_seconds:p95_10m{route="/api/products/suggestions"} > 0.4
+            or eco:request_duration_seconds:p95_10m{method=~"GET|HEAD", route!="/api/products/suggestions"} > 0.7
+            or eco:request_duration_seconds:p95_10m{method!~"GET|HEAD"} > 0.8
+          )
+          and on (method, route)
+          sum by (method, route) (increase(eco_request_duration_seconds_count{status!="499"}[10m])) >= 20
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.method }} {{ $labels.route }} is slow: 95% within {{ $value | humanizeDuration }}"
+          description: >-
+            The page Performance of the admin website shows since when. A trace of one such request shows
+            which step takes the time.
+
+      - alert: EcoServerBusy
+        expr: nodejs_eventloop_lag_p99_seconds{job="eco-api"} > 0.2
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.instance }} is busy computing"
+          description: >-
+            Every request waits up to {{ $value | humanizeDuration }} before the server gets to it. Add a server or give
+            it a faster processor; move the background jobs to a worker.
+
+      - alert: EcoMemoryHigh
+        # 512 MB is what the small plans of Render have. Change it with the plan.
+        expr: process_resident_memory_bytes{job="eco-api"} > 0.88 * 512 * 1024 * 1024
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.instance }} uses {{ $value | humanize1024 }}B of memory"
+          description: The host stops the server when the memory of its plan is used up.
+
+      - alert: EcoRateLimiterWithoutRedis
+        expr: sum by (policy) (increase(eco_rate_limit_events_total{event=~"unavailable_.+"}[5m])) > 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Redis does not answer the rate limiter ({{ $labels.policy }})"
+          description: >-
+            Signing in, ordering and paying are refused until Redis is back, so that nobody can guess
+            passwords in the meantime.

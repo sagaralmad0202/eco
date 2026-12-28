@@ -1,4 +1,5 @@
 const bcrypt = require("bcryptjs");
+const { verifyPassword } = require("../src/utils/password");
 
 // ---- Mocks ----
 
@@ -257,7 +258,8 @@ describe("deleteAccount", () => {
       isActive: false,
       deletedAt: expect.any(Date),
     });
-    expect(await bcrypt.compare(PASSWORD, data.passwordHash)).toBe(false);
+    expect(data.passwordHash).not.toBe(PASSWORD_HASH);
+    expect(await verifyPassword(PASSWORD, data.passwordHash)).toBe(false);
   });
 
   it("removes the uploaded photo and clears cached copies", async () => {

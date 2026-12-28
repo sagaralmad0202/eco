@@ -1,4 +1,4 @@
-/** The pagination block every admin list returns. */
+/** The pagination block of a list that is returned page by page. */
 module.exports = function pagination(page, limit, total) {
   return {
     page,

@@ -114,6 +114,10 @@ until approval. That is deliberate (see "Account linking" below).
 `CLIENT_ORIGIN` (comma-separated) must include the frontend origin, since the
 callback redirects to `${CLIENT_ORIGIN}/oauth/callback`.
 
+The one-time code is only sent to an address on a fixed list (`src/utils/returnUrl.js`):
+the origins in `CLIENT_ORIGIN` and the phone app's own scheme. Expo Go (`exp://…`) and
+any `localhost` page are accepted with `NODE_ENV=development` only.
+
 ## Account linking rules
 
 1. `(provider, provider user id)` already linked → sign that user in.

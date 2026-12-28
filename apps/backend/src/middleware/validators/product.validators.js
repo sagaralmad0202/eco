@@ -127,7 +127,7 @@ const createProductSchema = z.object({
   patterns: z.array(z.enum(PATTERNS)).max(4).optional(),
   occasions: z.array(z.enum(OCCASIONS)).max(7).optional(),
   attributes: z
-    .record(z.string().max(40), z.union([z.string().max(80), z.boolean(), z.number(), z.array(z.string().max(80))]))
+    .record(z.string().max(40), z.union([z.string().max(80), z.boolean(), z.number(), z.array(z.string().max(80)).max(30)]))
     .optional(),
   careInstructions: z.string().trim().max(1000).optional(),
   sizeChart: z
@@ -135,7 +135,7 @@ const createProductSchema = z.object({
       basis: z.enum(["garment", "body"]),
       unit: z.enum(["cm", "in"]),
       columns: z.array(z.string().max(40)).min(1).max(12),
-      rows: z.array(z.object({ size: z.string().max(40), values: z.array(z.union([z.number(), z.string().max(20), z.null()])) })).max(40),
+      rows: z.array(z.object({ size: z.string().max(40), values: z.array(z.union([z.number(), z.string().max(20), z.null()])).max(12) })).max(40),
     })
     .optional(),
   variants: z.array(variantSchema).min(1).max(200),

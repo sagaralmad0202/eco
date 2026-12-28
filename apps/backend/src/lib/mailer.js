@@ -2,16 +2,18 @@
 //
 // Two modes, chosen automatically:
 //   SMTP configured  -> real email is sent
-//   SMTP blank       -> the message is printed to the console
+//   SMTP blank       -> on a developer's machine the message is printed to the
+//                       console; anywhere else the log only says it was not sent
 //
 // The console fallback is deliberate. A developer cloning this repo can test
-// the whole forgot-password flow before they own a mail server, and env.js
-// refuses to boot production without SMTP, so the fallback cannot silently
-// escape to real users.
+// the whole forgot-password flow before they own a mail server. On a server the
+// log is no place for it: whoever reads it could use the link.
 
 const nodemailer = require("nodemailer");
 const env = require("../config/env");
+const logger = require("./logger");
 const { buildEmail } = require("./emailTemplate");
+const { callUpstream } = require("../utils/upstream");
 
 // One transport for the process, not one per email. Nodemailer pools TCP
 // connections; building a transport per send would open a new SMTP handshake
@@ -32,6 +34,10 @@ function getTransport() {
       auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
       pool: true,
       maxConnections: 3,
+      // Nodemailer would wait minutes for a mail server that does not answer.
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 30_000,
     });
   }
 
@@ -53,11 +59,14 @@ async function sendMail({ to, subject, text, html }) {
   const mailer = getTransport();
 
   if (!mailer) {
-    logToConsole({ to, subject, text });
+    if (env.LOCAL_DEV) logToConsole({ to, subject, text });
+    else logger.warn({ subject }, "Email not sent: this server has no SMTP settings");
     return { delivered: false, reason: "smtp-not-configured" };
   }
 
-  await mailer.sendMail({ from: env.MAIL_FROM, to, subject, text, html });
+  await callUpstream("Email", () => mailer.sendMail({ from: env.MAIL_FROM, to, subject, text, html }), {
+    timeoutMs: 60_000,
+  });
   return { delivered: true };
 }
 

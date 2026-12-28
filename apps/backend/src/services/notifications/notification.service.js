@@ -169,6 +169,7 @@ async function create(event, to, content) {
     include,
   });
 
+  const unread = await unreadEverywhere(created.filter((row) => row.inApp).map((row) => row.userId));
   await Promise.all(
     created.map(async (row) => {
       const plan = plans.get(row.userId);
@@ -176,7 +177,7 @@ async function create(event, to, content) {
         live.publish(row.userId, {
           type: "notification",
           notification: serialise(row),
-          ...(await unreadEverywhere(row.userId)),
+          ...unread.get(row.userId),
         });
       }
       if (plan.email) {
@@ -220,10 +221,27 @@ const seen = (userId, app) => ({
 
 const unreadCount = (userId, app) => prisma.notification.count({ where: { ...seen(userId, app), readAt: null } });
 
-/** For the live connection, which serves the tabs of both apps. */
-async function unreadEverywhere(userId) {
-  const [unread, ...each] = await Promise.all([undefined, ...APPS].map((app) => unreadCount(userId, app)));
-  return { unread, unreadIn: Object.fromEntries(APPS.map((app, i) => [app, each[i]])) };
+/**
+ * For the live connection, which serves the tabs of both apps.
+ * @returns {Promise<Map<string, { unread: number, unreadIn: object }>>} per person, from one query for all of them
+ */
+async function unreadEverywhere(userIds) {
+  if (!userIds.length) return new Map();
+  const groups = await prisma.notification.groupBy({
+    by: ["userId", "category"],
+    where: { userId: { in: userIds }, inApp: true, readAt: null },
+    _count: { _all: true },
+  });
+  const count = (userId, hidden = []) =>
+    groups
+      .filter((group) => group.userId === userId && !hidden.includes(group.category))
+      .reduce((sum, group) => sum + group._count._all, 0);
+  return new Map(
+    userIds.map((id) => [
+      id,
+      { unread: count(id), unreadIn: Object.fromEntries(APPS.map((app) => [app, count(id, hiddenIn(app))])) },
+    ]),
+  );
 }
 
 async function list(userId, { app, page, limit, status, type, category, sort }) {
@@ -260,7 +278,7 @@ async function get(userId, id) {
 
 /** After every change: the new count, also for the person's other open tabs. */
 async function changed(userId, app) {
-  const news = await unreadEverywhere(userId);
+  const news = (await unreadEverywhere([userId])).get(userId);
   live.publish(userId, { type: "changed", ...news });
   return { unread: app ? news.unreadIn[app] : news.unread };
 }

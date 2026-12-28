@@ -1,9 +1,11 @@
 const logger = require("../logger");
+const { rateLimitEvents } = require("../metrics");
 
 // Bounded per-policy totals are observability only; enforcement lives in Redis.
 // No user, IP, email, token or raw URL enters the log.
 const events = new Map();
 function recordEvent(policy, event) {
+  rateLimitEvents.inc({ policy, event });
   const key = `${policy}:${event}`;
   const now = Date.now();
   const entry = events.get(key) || { count: 0, loggedAt: 0 };

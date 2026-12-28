@@ -29,6 +29,19 @@ function isPaymentPath(req) {
   );
 }
 
+// Checking and storing a password is slow on purpose. In the older form (bcrypt)
+// each takes about five seconds on a tenth of a processor, and changing a password
+// needs both. Cut off after nine seconds, the visitor would only try again.
+const PASSWORD_PATHS = [
+  /^POST \/api\/auth\/(login|register|reset-password|change-password|oauth\/google\/native)\/*$/,
+  /^GET \/api\/auth\/oauth\/\w+\/callback\/*$/,
+  /^DELETE \/api\/(users|account)\/me\/*$/,
+];
+function isPasswordPath(req) {
+  const request = `${req.method} ${req.originalUrl.split("?")[0]}`;
+  return PASSWORD_PATHS.some((path) => path.test(request));
+}
+
 module.exports = function requestTimeout({
   ms = env.REQUEST_TIMEOUT_MS,
   uploadMs = env.UPLOAD_REQUEST_TIMEOUT_MS,
@@ -41,7 +54,7 @@ module.exports = function requestTimeout({
 
     let limit = ms;
     if (req.is("multipart/form-data")) limit = uploadMs;
-    else if (isPaymentPath(req)) limit = paymentMs;
+    else if (isPaymentPath(req) || isPasswordPath(req)) limit = paymentMs;
     // Several answers of the model in a row, with lookups in between.
     else if (req.originalUrl.startsWith("/api/admin/assistant")) limit = assistantMs;
     const controller = new AbortController();

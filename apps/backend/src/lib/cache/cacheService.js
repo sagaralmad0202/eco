@@ -1,6 +1,14 @@
-const { getRedisClient, isRedisReady } = require("../redis");
+const crypto = require("crypto");
+const env = require("../../config/env");
+const { getRedisClient, isRedisConfigured, isRedisReady } = require("../redis");
 const logger = require("../logger");
+const { cacheReads } = require("../metrics");
 const cacheEventEmitter = require("./cacheEventEmitter");
+const memory = require("./memoryStore");
+
+// Values are kept in Redis, which all servers share. While there is no Redis, or
+// it does not answer, they are kept in the memory of this server (memoryStore.js),
+// so the shop stays quick and nobody notices.
 
 /**
  * Cache metrics for operational observability
@@ -20,6 +28,82 @@ const cacheMetrics = {
  */
 const inFlightPromises = new Map();
 
+// ------------------------------- versions ----------------------------------
+
+// Every group of keys (cache:<group>:…) has a version that changes with each
+// deletion in it. It answers "has anything changed since I began reading?":
+// without it, data that was read just before a change could be stored just
+// after it, and the shop would show the old price until the entry runs out.
+const localVersions = new Map();
+const groupOf = (key) => key.split(":")[1] ?? "";
+const versionKey = (group) => `cache:version:${group}`;
+
+/** Changes whenever something in this group was deleted, by any server that shares the Redis. */
+async function versionOf(group) {
+  const local = localVersions.get(group) ?? 0;
+  const client = usableRedis();
+  if (!client) return `memory.${local}`;
+  try {
+    await deleteMissed();
+    return `${(await client.get(versionKey(group))) ?? "none"}.${local}`;
+  } catch {
+    return `memory.${local}`;
+  }
+}
+
+function usableRedis() {
+  const client = getRedisClient();
+  return client && isRedisReady() ? client : null;
+}
+
+// ------------------------- deletions Redis missed ---------------------------
+
+// While Redis is away, prices and stock still change. What should have been
+// deleted meanwhile is deleted before Redis is read again.
+const MAX_MISSED = 500;
+let missed = new Set();
+let deletingMissed = null;
+
+function rememberMissed(pattern) {
+  missed.add(pattern);
+  // Too many to remember one by one: everything in their groups goes instead.
+  if (missed.size > MAX_MISSED) missed = new Set([...missed].map((key) => `cache:${groupOf(key)}:*`));
+}
+
+function deleteMissed() {
+  if (missed.size && !deletingMissed) {
+    const patterns = [...missed];
+    missed.clear();
+    deletingMissed = Promise.all(patterns.map((pattern) => deleteFromRedis(pattern).catch(() => rememberMissed(pattern))))
+      .finally(() => {
+        deletingMissed = null;
+      });
+  }
+  return deletingMissed;
+}
+
+async function deleteFromRedis(pattern) {
+  const client = usableRedis();
+  if (!client) throw new Error("Redis is not available");
+  // First the version: from here on, nobody stores what was read before.
+  await client.set(versionKey(groupOf(pattern)), crypto.randomUUID());
+  if (!pattern.includes("*")) return client.del(pattern);
+
+  // SCAN instead of KEYS, which would stop Redis for everybody else meanwhile.
+  let cursor = "0";
+  let deleted = 0;
+  do {
+    const [nextCursor, keys] = await client.scan(cursor, "MATCH", pattern, "COUNT", 100);
+    cursor = String(nextCursor);
+    if (keys?.length) {
+      deleted += typeof client.unlink === "function" ? await client.unlink(...keys) : await client.del(...keys);
+    }
+  } while (cursor !== "0");
+  return deleted;
+}
+
+// ------------------------------- basics ------------------------------------
+
 /**
  * Calculate TTL with optional jitter (+/- 10%) to prevent simultaneous cache expirations
  * (thundering herd problem).
@@ -32,7 +116,7 @@ function calculateJitteredTtl(ttlSeconds, useJitter = true) {
 }
 
 /**
- * Safely parse JSON from Redis
+ * Safely parse JSON from the cache
  */
 function safeJsonParse(data) {
   if (data === null || data === undefined) return null;
@@ -45,7 +129,7 @@ function safeJsonParse(data) {
 }
 
 /**
- * Safely serialize value to JSON for Redis storage
+ * Safely serialize value to JSON for storage
  */
 function safeJsonStringify(value) {
   try {
@@ -56,59 +140,50 @@ function safeJsonStringify(value) {
   }
 }
 
+function record(type, key, started, more, options = {}) {
+  cacheEventEmitter.recordEvent({
+    type,
+    key,
+    durationMs: performance.now() - started,
+    caller: options.caller || null,
+    correlationId: options.correlationId || null,
+    ...more,
+  });
+}
+
+function recordFailure(operation, key, started, err) {
+  cacheMetrics.errors++;
+  record("CACHE_ERROR", key, started, { details: { error: err.message, operation } });
+  logger.warn({ err: err.message, key, operation }, "Redis did not answer; carrying on without it");
+}
+
 /**
- * Get cached item by key. Returns null on miss or Redis unavailability.
+ * Get cached item by key. Returns null when it is not there.
  */
 async function get(key, options = {}) {
-  const client = getRedisClient();
-  if (!client || !isRedisReady()) return null;
-
-  const start = Date.now();
+  if (!env.CACHE_ENABLED) return null;
+  const started = performance.now();
+  const client = usableRedis();
+  let raw;
   try {
-    const raw = await client.get(key);
-    const durationMs = Date.now() - start;
-
-    if (raw === null || raw === undefined) {
-      cacheMetrics.misses++;
-      cacheEventEmitter.recordEvent({
-        type: "CACHE_MISS",
-        key,
-        durationMs,
-        source: "database",
-        caller: options.caller || null,
-        correlationId: options.correlationId || null,
-      });
-      return null;
-    }
-
-    cacheMetrics.hits++;
-    const parsed = safeJsonParse(raw);
-
-    cacheEventEmitter.recordEvent({
-      type: "CACHE_HIT",
-      key,
-      durationMs,
-      source: "cache",
-      valuePreview: parsed,
-      caller: options.caller || null,
-      correlationId: options.correlationId || null,
-    });
-
-    return parsed;
+    if (client) await deleteMissed();
+    raw = client ? await client.get(key) : memory.get(key);
   } catch (err) {
-    cacheMetrics.errors++;
-    const durationMs = Date.now() - start;
+    recordFailure("get", key, started, err);
+    raw = memory.get(key);
+  }
 
-    cacheEventEmitter.recordEvent({
-      type: "CACHE_ERROR",
-      key,
-      durationMs,
-      details: { error: err.message, operation: "get" },
-    });
-
-    logger.warn({ err: err.message, key }, "Redis get error, failing open to database");
+  const value = safeJsonParse(raw);
+  if (value === null) {
+    cacheMetrics.misses++;
+    cacheReads.inc({ result: "miss" });
+    record("CACHE_MISS", key, started, { source: "database" }, options);
     return null;
   }
+  cacheMetrics.hits++;
+  cacheReads.inc({ result: "hit" });
+  record("CACHE_HIT", key, started, { source: "cache", details: { size: raw.length } }, options);
+  return value;
 }
 
 /**
@@ -116,143 +191,65 @@ async function get(key, options = {}) {
  * Silently catches errors to preserve system availability.
  */
 async function set(key, value, ttlSeconds = 300, options = {}) {
-  const client = getRedisClient();
-  if (!client || !isRedisReady()) return false;
-
+  if (!env.CACHE_ENABLED) return false;
   const serialized = safeJsonStringify(value);
-  if (serialized === null) return false;
+  if (serialized === null || serialized === undefined) return false;
 
-  const finalTtl = calculateJitteredTtl(ttlSeconds, options.jitter !== false);
-  const start = Date.now();
-
+  let ttl = calculateJitteredTtl(ttlSeconds, options.jitter !== false);
+  const started = performance.now();
+  const client = usableRedis();
   try {
-    await client.setex(key, finalTtl, serialized);
-    const durationMs = Date.now() - start;
-
-    cacheMetrics.sets++;
-    cacheEventEmitter.recordEvent({
-      type: "CACHE_SET",
-      key,
-      ttl: finalTtl,
-      durationMs,
-      source: "database",
-      valuePreview: value,
-      caller: options.caller || null,
-      correlationId: options.correlationId || null,
-    });
-
-    return true;
+    if (client) await client.setex(key, ttl, serialized);
+    else ttl = memory.set(key, serialized, ttl);
   } catch (err) {
-    cacheMetrics.errors++;
-    const durationMs = Date.now() - start;
-
-    cacheEventEmitter.recordEvent({
-      type: "CACHE_ERROR",
-      key,
-      durationMs,
-      details: { error: err.message, operation: "setex" },
-    });
-
-    logger.warn({ err: err.message, key }, "Redis setex error, proceeding without cache");
-    return false;
+    recordFailure("setex", key, started, err);
+    ttl = memory.set(key, serialized, ttl);
   }
+  if (!ttl) return false;
+
+  cacheMetrics.sets++;
+  record("CACHE_SET", key, started, { ttl, source: "database", details: { size: serialized.length } }, options);
+  return true;
 }
 
 /**
- * Delete a specific cache key.
+ * Deletes one key, or every key that fits a pattern.
+ * @param {"CACHE_DELETE" | "CACHE_INVALIDATE"} type - what the monitor shows
+ * @returns {Promise<number | null>} how many; null when Redis missed it (it is told later)
+ */
+async function remove(type, pattern, options) {
+  const started = performance.now();
+  const group = groupOf(pattern);
+  localVersions.set(group, (localVersions.get(group) ?? 0) + 1);
+  // Always from both: this server may have used its own memory a moment ago.
+  let deleted = memory.removePattern(pattern);
+  if (isRedisConfigured()) {
+    try {
+      deleted += await deleteFromRedis(pattern);
+    } catch (err) {
+      rememberMissed(pattern);
+      recordFailure(type === "CACHE_DELETE" ? "del" : "delPattern", pattern, started, err);
+      return null;
+    }
+  }
+  cacheMetrics.deletes += deleted;
+  record(type, pattern, started, { count: deleted, details: options.details }, options);
+  return deleted;
+}
+
+/**
+ * Delete a specific cache key. Returns false when Redis could not be reached;
+ * the key is then deleted as soon as it can be.
  */
 async function del(key, options = {}) {
-  const client = getRedisClient();
-  if (!client || !isRedisReady()) return false;
-
-  const start = Date.now();
-  try {
-    const deletedCount = await client.del(key);
-    const durationMs = Date.now() - start;
-
-    cacheMetrics.deletes += deletedCount;
-    cacheEventEmitter.recordEvent({
-      type: "CACHE_DELETE",
-      key,
-      durationMs,
-      count: deletedCount,
-      caller: options.caller || null,
-      correlationId: options.correlationId || null,
-    });
-
-    return true;
-  } catch (err) {
-    cacheMetrics.errors++;
-    const durationMs = Date.now() - start;
-
-    cacheEventEmitter.recordEvent({
-      type: "CACHE_ERROR",
-      key,
-      durationMs,
-      details: { error: err.message, operation: "del" },
-    });
-
-    logger.warn({ err: err.message, key }, "Redis del error");
-    return false;
-  }
+  return (await remove("CACHE_DELETE", key, options)) !== null;
 }
 
 /**
- * Invalidate keys matching a pattern. Uses SCAN instead of KEYS to avoid blocking
- * Redis single-threaded event loop in production.
+ * Invalidate keys matching a pattern, such as "cache:products:list:*".
  */
 async function delPattern(pattern, options = {}) {
-  const client = getRedisClient();
-  if (!client || !isRedisReady()) return false;
-
-  const start = Date.now();
-  try {
-    let cursor = "0";
-    let totalDeleted = 0;
-
-    do {
-      // SCAN cursor MATCH pattern COUNT 100
-      const [nextCursor, keys] = await client.scan(cursor, "MATCH", pattern, "COUNT", 100);
-      cursor = nextCursor;
-
-      if (keys && keys.length > 0) {
-        // Unlink or del in batches
-        if (typeof client.unlink === "function") {
-          await client.unlink(...keys);
-        } else {
-          await client.del(...keys);
-        }
-        totalDeleted += keys.length;
-      }
-    } while (cursor !== "0" && cursor !== 0);
-
-    const durationMs = Date.now() - start;
-    cacheMetrics.deletes += totalDeleted;
-
-    cacheEventEmitter.recordEvent({
-      type: "CACHE_INVALIDATE",
-      key: pattern,
-      durationMs,
-      count: totalDeleted,
-      caller: options.caller || null,
-      correlationId: options.correlationId || null,
-    });
-
-    return true;
-  } catch (err) {
-    cacheMetrics.errors++;
-    const durationMs = Date.now() - start;
-
-    cacheEventEmitter.recordEvent({
-      type: "CACHE_ERROR",
-      key: pattern,
-      durationMs,
-      details: { error: err.message, operation: "delPattern" },
-    });
-
-    logger.warn({ err: err.message, pattern }, "Redis delPattern error");
-    return false;
-  }
+  return (await remove("CACHE_INVALIDATE", pattern, options)) !== null;
 }
 
 /**
@@ -264,40 +261,25 @@ async function delPattern(pattern, options = {}) {
  * @param {Object} [options] - Optional settings (e.g. { jitter: true, caller: 'listProducts' })
  */
 async function wrap(key, ttlSeconds, fetchFn, options = {}) {
-  // 1. Try reading from Redis first
   const cached = await get(key, options);
-  if (cached !== null) {
-    return cached;
-  }
+  if (cached !== null) return cached;
 
-  // 2. Cache miss: Check if there's already an in-flight fetch for this identical key
-  if (inFlightPromises.has(key)) {
-    try {
-      return await inFlightPromises.get(key);
-    } catch {
-      // In-flight request failed; fall through to direct execution
-    }
-  }
-
-  // 3. Initiate single-flight execution
-  const fetchPromise = (async () => {
-    try {
-      const freshData = await fetchFn();
-      if (freshData !== undefined && freshData !== null) {
-        try {
-          await set(key, freshData, ttlSeconds, options);
-        } catch (err) {
-          logger.warn({ err: err.message, key }, "Cache population failed");
-        }
+  // Requests that miss the same key at the same time share one query. The local
+  // version keeps a request after a change from sharing a query from before it.
+  const group = groupOf(key);
+  const flight = `${localVersions.get(group) ?? 0}|${key}`;
+  if (!inFlightPromises.has(flight)) {
+    const fetching = (async () => {
+      const before = await versionOf(group);
+      const fresh = await fetchFn();
+      if (fresh !== undefined && fresh !== null && before === (await versionOf(group))) {
+        await set(key, fresh, ttlSeconds, options);
       }
-      return freshData;
-    } finally {
-      inFlightPromises.delete(key);
-    }
-  })();
-
-  inFlightPromises.set(key, fetchPromise);
-  return fetchPromise;
+      return fresh;
+    })().finally(() => inFlightPromises.delete(flight));
+    inFlightPromises.set(flight, fetching);
+  }
+  return inFlightPromises.get(flight);
 }
 
 /**
@@ -312,6 +294,8 @@ function getMetrics() {
     totalQueries,
     hitRatio: parseFloat(hitRatio),
     isReady: isRedisReady(),
+    // Where values are kept right now.
+    store: !env.CACHE_ENABLED ? "off" : usableRedis() ? "redis" : "memory",
   };
 }
 
@@ -327,9 +311,11 @@ function resetMetricsForTesting() {
 
 async function clearCacheForTesting() {
   resetMetricsForTesting();
+  memory.clear();
+  missed.clear();
   const client = getRedisClient();
-  if (client && typeof client.flushall === "function") {
-    await client.flushall();
+  if (client && typeof client.flushdb === "function") {
+    await client.flushdb();
   }
 }
 
@@ -339,6 +325,8 @@ module.exports = {
   del,
   delPattern,
   wrap,
+  remove,
+  versionOf,
   getMetrics,
   calculateJitteredTtl,
   resetMetricsForTesting,

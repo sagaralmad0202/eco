@@ -8,9 +8,8 @@
 //   { type: "password-reset" | "verification", to, fullName, resetUrl?, verifyUrl?, expiresInLabel }
 //   { type: "notification", notificationId, userId, mail }  (services/notifications)
 //
-// Retries are handled by pg-boss (3 attempts, exponential backoff configured
-// in jobQueue.js). After all retries fail, the job lands in the dead-letter
-// archive and is logged here.
+// Retries are handled by the queue (lib/jobQueue.js). After the last one the job
+// is logged and kept in "send-email-failed" (npm run jobs:failed).
 
 const {
   sendPasswordResetEmail,
@@ -96,7 +95,7 @@ async function handleEmailJob(job) {
 }
 
 /**
- * Called once at server startup after `startQueue()`.
+ * Called once at startup (lib/backgroundWork.js).
  *
  * Several servers can share one database, and so one queue. One without a mail
  * account only prints emails, so it must not take jobs another could send.

@@ -12,7 +12,6 @@ const mockTx = {
   order: {
     findFirst: jest.fn(),
     findUnique: jest.fn(),
-    update: jest.fn(),
     updateMany: jest.fn(),
   },
   payment: {
@@ -21,13 +20,9 @@ const mockTx = {
     update: jest.fn(),
     updateMany: jest.fn(),
   },
-  productVariant: { updateMany: jest.fn() },
-  cart: { findUnique: jest.fn() },
-  cartItem: {
-    findUnique: jest.fn(),
-    delete: jest.fn(),
-    update: jest.fn(),
-  },
+  // Takes what was bought out of the cart; the stock was reserved with the order.
+  $executeRaw: jest.fn(),
+  $queryRaw: jest.fn(),
 };
 
 const mockPrisma = {
@@ -132,9 +127,6 @@ beforeEach(() => {
   mockTx.payment.updateMany.mockResolvedValue({ count: 1 });
   mockTx.payment.update.mockResolvedValue(payment({ status: "PAID" }));
   mockTx.order.updateMany.mockResolvedValue({ count: 1 });
-  mockTx.order.update.mockResolvedValue({});
-  mockTx.productVariant.updateMany.mockResolvedValue({ count: 1 });
-  mockTx.cart.findUnique.mockResolvedValue(null);
   mockTx.order.findUnique.mockResolvedValue(
     order({
       status: "CONFIRMED",
@@ -215,7 +207,7 @@ describe("createRazorpayOrder", () => {
       }),
     );
     expect(mockGateway.orders.create).not.toHaveBeenCalled();
-    expect(mockTx.productVariant.updateMany).not.toHaveBeenCalled();
+    expect(mockTx.$queryRaw).not.toHaveBeenCalled();
     expect(mockPrisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
       maxWait: 10000,
       timeout: 30000,
@@ -230,17 +222,27 @@ describe("createRazorpayOrder", () => {
     ).rejects.toMatchObject({ statusCode: 404 });
   });
 
-  test("rejects an already paid order", async () => {
+  test("answers an order that is already paid with the finished order, not a second payment", async () => {
+    const paid = order({ status: "CONFIRMED", payments: [payment({ status: "PAID" })] });
+    mockTx.order.findFirst.mockResolvedValue(paid);
+    mockPrisma.order.findUnique.mockResolvedValue(paid);
+
+    expect(await paymentService.createRazorpayOrder(USER_ID, ORDER_ID)).toMatchObject({
+      created: false,
+      confirmed: true,
+      order: { id: ORDER_ID, status: "CONFIRMED" },
+    });
+    expect(mockGateway.orders.create).not.toHaveBeenCalled();
+    expect(mockTx.payment.create).not.toHaveBeenCalled();
+  });
+
+  test("a payment that is not booked yet does not start a second one", async () => {
     mockTx.order.findFirst.mockResolvedValue(
-      order({ status: "CONFIRMED", payments: [payment({ status: "PAID" })] }),
+      order({ status: "PENDING", payments: [payment({ status: "PAID" })] }),
     );
 
-    await expect(
-      paymentService.createRazorpayOrder(USER_ID, ORDER_ID),
-    ).rejects.toMatchObject({
-      statusCode: 409,
-      message: "Order is already paid",
-    });
+    await expect(paymentService.createRazorpayOrder(USER_ID, ORDER_ID)).rejects.toMatchObject({ statusCode: 409 });
+    expect(mockGateway.orders.create).not.toHaveBeenCalled();
   });
 
   test("rejects a zero amount before calling Razorpay", async () => {
@@ -254,15 +256,16 @@ describe("createRazorpayOrder", () => {
     expect(mockGateway.orders.create).not.toHaveBeenCalled();
   });
 
-  test("marks the attempt failed when Razorpay order creation fails", async () => {
+  test.each([
+    ["refuses the order", { statusCode: 400, error: { code: "BAD_REQUEST_ERROR" } }, { statusCode: 502 }],
+    ["does not answer", new Error("gateway unavailable"), { statusCode: 503, code: "UPSTREAM_UNAVAILABLE", retryAfter: 5 }],
+  ])("marks the attempt failed when Razorpay %s", async (_, reason, expected) => {
     mockTx.order.findFirst.mockResolvedValue(order({ payments: [payment()] }));
-    mockGateway.orders.create.mockRejectedValue(
-      new Error("gateway unavailable"),
-    );
+    mockGateway.orders.create.mockRejectedValue(reason);
 
     await expect(
       paymentService.createRazorpayOrder(USER_ID, ORDER_ID),
-    ).rejects.toMatchObject({ statusCode: 502 });
+    ).rejects.toMatchObject(expected);
     expect(mockPrisma.payment.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: "FAILED" }),
@@ -291,13 +294,6 @@ describe("verifyRazorpayPayment", () => {
 
   test("verifies HMAC, confirms the order, and deducts stock once", async () => {
     prepareVerification();
-    mockTx.cart.findUnique.mockResolvedValue({
-      id: "13656f30-b4bd-449e-a826-bf539450bc29",
-    });
-    mockTx.cartItem.findUnique.mockResolvedValue({
-      id: "a49f1f9c-444f-4ad9-9f97-b87750462861",
-      quantity: 2,
-    });
 
     const result = await paymentService.verifyRazorpayPayment(USER_ID, {
       orderId: ORDER_ID,
@@ -307,14 +303,14 @@ describe("verifyRazorpayPayment", () => {
     });
 
     expect(result.confirmed).toBe(true);
-    expect(mockTx.productVariant.updateMany).not.toHaveBeenCalled();
-    expect(mockTx.order.update).toHaveBeenCalledWith({
-      where: { id: ORDER_ID },
+    expect(mockTx.$queryRaw).not.toHaveBeenCalled();
+    expect(mockTx.order.updateMany).toHaveBeenCalledWith({
+      where: { id: ORDER_ID, status: "PENDING" },
       data: { status: "CONFIRMED" },
     });
-    expect(mockTx.cartItem.delete).toHaveBeenCalledWith({
-      where: { id: "a49f1f9c-444f-4ad9-9f97-b87750462861" },
-    });
+    const [{ variantId, quantity }] = order().items;
+    expect(mockTx.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(mockTx.$executeRaw).toHaveBeenCalledWith(expect.anything(), [variantId], [quantity], USER_ID);
   });
 
   test("rejects an invalid signature without contacting Razorpay", async () => {
@@ -348,7 +344,7 @@ describe("verifyRazorpayPayment", () => {
     });
 
     expect(result.confirmed).toBe(true);
-    expect(mockTx.productVariant.updateMany).not.toHaveBeenCalled();
+    expect(mockTx.$queryRaw).not.toHaveBeenCalled();
   });
 
   test("duplicate captured finalization does not deduct stock twice", async () => {
@@ -368,8 +364,8 @@ describe("verifyRazorpayPayment", () => {
     });
 
     expect(result.confirmed).toBe(true);
-    expect(mockTx.productVariant.updateMany).not.toHaveBeenCalled();
-    expect(mockTx.cartItem.delete).not.toHaveBeenCalled();
+    expect(mockTx.$queryRaw).not.toHaveBeenCalled();
+    expect(mockTx.$executeRaw).not.toHaveBeenCalled();
   });
 
   test("records failed gateway payment state", async () => {

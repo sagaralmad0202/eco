@@ -19,6 +19,8 @@ const ApiError = require("../utils/ApiError");
 const env = require("../config/env");
 const logger = require("../lib/logger");
 const { sendRateLimitResponse } = require("../lib/rateLimiter/response");
+const { dropDeadConnections } = require("../lib/reconnect");
+const { safeUrl } = require("../utils/safeUrl");
 
 const CODE_BY_STATUS = {
   400: "BAD_REQUEST",
@@ -50,8 +52,14 @@ const TRANSIENT_NET_CODES = new Set([
   "UND_ERR_CONNECT_TIMEOUT",
 ]);
 // P1001 can't reach DB, P1002 timed out, P1008 operation timed out,
-// P1017 server closed the connection, P2024 connection-pool timeout.
-const TRANSIENT_PRISMA_CODES = new Set(["P1001", "P1002", "P1008", "P1017", "P2024"]);
+// P1017 server closed the connection, P2024 connection-pool timeout,
+// P2028 transaction timed out, P2034 deadlock or write conflict,
+// P2037 the database has no connection left.
+const TRANSIENT_PRISMA_CODES = new Set(["P1001", "P1002", "P1008", "P1017", "P2024", "P2028", "P2034", "P2037"]);
+// A raw query (P2010) reports the database's own code instead: none when no
+// answer came in time, 08 connection, 40 deadlock, 53 too many connections,
+// 55P03 locked, 57 stopped by the server.
+const TRANSIENT_SQL_CODES = /^(N\/A$|08|40|53|55P03|57)/;
 
 function isTransientDependencyError(err) {
   if (!err) return false;
@@ -98,7 +106,10 @@ function classify(err) {
     if (err.code === "P2025") {
       return { statusCode: 404, code: "NOT_FOUND", message: "Record not found" };
     }
-    if (err.code === "P2028" || TRANSIENT_PRISMA_CODES.has(err.code)) {
+    if (
+      TRANSIENT_PRISMA_CODES.has(err.code) ||
+      (err.code === "P2010" && TRANSIENT_SQL_CODES.test(err.meta?.code))
+    ) {
       return {
         statusCode: 503,
         code: "DATABASE_UNAVAILABLE",
@@ -143,18 +154,18 @@ function sendError(err, req, res) {
   const { statusCode, code, message, details, retryAfter } = classify(err);
   const log = req.log ?? logger;
 
+  // The line of the request itself (middleware/requestLog.js) says why it was refused.
+  if (res.locals) res.locals.refusal = { code, ...(statusCode < 500 && { reason: message }) };
   if (statusCode >= 500) {
-    log.error({ err, reqId: req.id, code, method: req.method, url: req.originalUrl }, "Request failed");
-  } else {
-    log.warn(
-      { reqId: req.id, statusCode, code, reason: message, method: req.method, url: req.originalUrl },
-      "Request rejected",
-    );
+    log.error({ err, code, method: req.method, url: safeUrl(req.originalUrl) }, "Request failed");
   }
+  // This request met a dead connection. The next one should not.
+  if (err?.code === "P1017") dropDeadConnections(require("../lib/prisma")).catch(() => {});
 
   if (retryAfter) res.setHeader("Retry-After", String(retryAfter));
 
-  const exposeStack = env.NODE_ENV === "development" && statusCode >= 500;
+  // Never on a public server, whatever NODE_ENV says there.
+  const exposeStack = env.LOCAL_DEV && statusCode >= 500;
   res.status(statusCode).json({
     success: false,
     error: {
@@ -181,7 +192,7 @@ function errorHandler(err, req, res, next) {
   // ERR_HTTP_HEADERS_SENT; log it and stop.
   if (res.headersSent) {
     (req.log ?? logger).warn(
-      { reqId: req.id, err: { message: err?.message, code: err?.code }, timedOut: Boolean(req.timedOut) },
+      { err: { message: err?.message, code: err?.code }, timedOut: Boolean(req.timedOut) },
       "Error after response was sent",
     );
     return undefined;

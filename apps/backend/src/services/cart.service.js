@@ -373,7 +373,7 @@ async function mergeGuestCart({ userId, sessionId }) {
 
   const guestCart = await prisma.cart.findUnique({
     where: { sessionId },
-    include: { items: { include: { variant: { select: { stock: true } } } } },
+    select: { id: true, _count: { select: { items: true } } },
   });
 
   if (!guestCart) return;
@@ -381,56 +381,41 @@ async function mergeGuestCart({ userId, sessionId }) {
   // Nothing to move, but the empty shell still holds the sessionId, which is
   // unique — leaving it behind would collide the next time that cookie value
   // came round.
-  if (guestCart.items.length === 0) {
+  if (guestCart._count.items === 0) {
     await prisma.cart.delete({ where: { id: guestCart.id } });
     return;
   }
 
   const userCart = await getOrCreateCart({ userId });
 
-  const existingItems = await prisma.cartItem.findMany({
-    where: { cartId: userCart.id },
-  });
-
-  const quantityByVariant = new Map(
-    existingItems.map((item) => [item.variantId, item.quantity]),
-  );
-
-  // Every write is queued first and handed to $transaction as an array.
+  // One statement for all items, however many there are: this runs on the
+  // login path. An item whose stock ran out while the guest was browsing is
+  // left behind rather than failing the whole login. The time an item was
+  // added goes with it, so the basket keeps its order.
   //
-  // The array form matters here rather than the callback form: this runs on
-  // the login path, straight after a ~250ms bcrypt compare, and an interactive
-  // transaction would hold a connection open across all of those awaits with a
-  // 5s timeout hanging over it. A cold Neon connection can miss that window,
-  // and the merge failing is exactly the lost basket it exists to prevent.
-  const writes = [];
-
-  for (const item of guestCart.items) {
-    const combined =
-      (quantityByVariant.get(item.variantId) ?? 0) + item.quantity;
-    const quantity = Math.min(combined, item.variant.stock);
-
-    // Stock ran out while the guest was browsing. Skip rather than fail the
-    // whole login over one item.
-    if (quantity < 1) continue;
-
-    writes.push(
-      prisma.cartItem.upsert({
-        where: {
-          cartId_variantId: { cartId: userCart.id, variantId: item.variantId },
-        },
-        create: { cartId: userCart.id, variantId: item.variantId, quantity },
-        update: { quantity },
-      }),
-    );
-  }
-
   // Deleting the guest cart cascades to its items, and it goes in the same
-  // transaction as the upserts: a merge that half-applied would leave the same
-  // items in two carts with no way to tell which was authoritative.
-  writes.push(prisma.cart.delete({ where: { id: guestCart.id } }));
-
-  await prisma.$transaction(writes);
+  // transaction: a merge that half-applied would leave the same items in two
+  // carts with no way to tell which was authoritative.
+  //
+  // The array form of $transaction matters here rather than the callback form:
+  // an interactive transaction would hold a connection open between the two
+  // with a 5s timeout hanging over it. A cold Neon connection can miss that
+  // window, and the merge failing is exactly the lost basket it exists to
+  // prevent.
+  await prisma.$transaction([
+    prisma.$executeRaw`
+      INSERT INTO "cart_items" ("id", "cartId", "variantId", "quantity", "createdAt", "updatedAt")
+      SELECT gen_random_uuid(), ${userCart.id}::uuid, guest."variantId",
+             LEAST(guest."quantity" + COALESCE(own."quantity", 0), v."stock"),
+             guest."createdAt", timezone('UTC', now())
+      FROM "cart_items" guest
+      JOIN "product_variants" v ON v."id" = guest."variantId"
+      LEFT JOIN "cart_items" own ON own."cartId" = ${userCart.id}::uuid AND own."variantId" = guest."variantId"
+      WHERE guest."cartId" = ${guestCart.id}::uuid AND v."stock" > 0
+      ON CONFLICT ("cartId", "variantId")
+      DO UPDATE SET "quantity" = EXCLUDED."quantity", "updatedAt" = EXCLUDED."updatedAt"`,
+    prisma.cart.delete({ where: { id: guestCart.id } }),
+  ]);
 }
 
 module.exports = {

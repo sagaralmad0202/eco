@@ -1,4 +1,3 @@
-const env = require("../config/env");
 const ApiError = require("../utils/ApiError");
 const asyncHandler = require("../utils/asyncHandler");
 const authService = require("../services/auth.service");
@@ -9,55 +8,7 @@ const {
 } = require("../middleware/cartSession");
 const { completeLoginAttempt } = require("../middleware/loginThrottle");
 const { extractAccessToken } = require("../middleware/authenticate");
-
-const ACCESS_COOKIE_NAME = "accessToken";
-const REFRESH_COOKIE_NAME = "refreshToken";
-
-// 15 minutes in milliseconds for access cookie
-const ACCESS_COOKIE_MAX_AGE = 15 * 60 * 1000;
-// 7 days in milliseconds for refresh cookie
-const REFRESH_COOKIE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
-
-function setAuthCookies(res, { accessToken, refreshToken }) {
-  if (accessToken) {
-    res.cookie(ACCESS_COOKIE_NAME, accessToken, {
-      httpOnly: true,
-      secure: env.COOKIE_SECURE,
-      sameSite: "lax",
-      path: "/",
-      maxAge: ACCESS_COOKIE_MAX_AGE,
-    });
-  }
-
-  if (refreshToken) {
-    res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
-      httpOnly: true,
-      secure: env.COOKIE_SECURE,
-      sameSite: "lax",
-      path: "/api/auth",
-      maxAge: REFRESH_COOKIE_MAX_AGE,
-    });
-  }
-}
-
-function clearAuthCookies(res) {
-  res.clearCookie(ACCESS_COOKIE_NAME, {
-    httpOnly: true,
-    secure: env.COOKIE_SECURE,
-    sameSite: "lax",
-    path: "/",
-  });
-  res.clearCookie(REFRESH_COOKIE_NAME, {
-    httpOnly: true,
-    secure: env.COOKIE_SECURE,
-    sameSite: "lax",
-    path: "/api/auth",
-  });
-}
-
-// Backward-compatibility aliases
-const setRefreshCookie = (res, refreshToken) => setAuthCookies(res, { refreshToken });
-const clearRefreshCookie = (res) => clearAuthCookies(res);
+const { REFRESH_COOKIE, setAuthCookies, clearAuthCookies } = require("../utils/cookies");
 
 // Folds whatever the visitor had in their guest basket into the account they
 // just authenticated as, then retires the guest cookie so the same items
@@ -126,7 +77,7 @@ const login = asyncHandler(async (req, res) => {
 
 const refresh = asyncHandler(async (req, res) => {
   const tokenFromCookieOrBody =
-    req.cookies?.[REFRESH_COOKIE_NAME] || req.body?.refreshToken;
+    req.cookies?.[REFRESH_COOKIE] || req.body?.refreshToken;
   if (!tokenFromCookieOrBody) {
     clearAuthCookies(res);
     throw ApiError.unauthorized("Refresh token is required");
@@ -156,7 +107,7 @@ const refresh = asyncHandler(async (req, res) => {
 // client whose access token has already expired.
 const logout = asyncHandler(async (req, res) => {
   const tokenFromCookieOrBody =
-    req.cookies?.[REFRESH_COOKIE_NAME] || req.body?.refreshToken;
+    req.cookies?.[REFRESH_COOKIE] || req.body?.refreshToken;
   await authService.logout({
     refreshToken: tokenFromCookieOrBody,
     userId: req.user?.id,
@@ -256,11 +207,5 @@ module.exports = {
   changePassword,
   verifyEmail,
   resendVerification,
-  setAuthCookies,
-  clearAuthCookies,
-  setRefreshCookie,
-  clearRefreshCookie,
   absorbGuestCart,
-  ACCESS_COOKIE_NAME,
-  REFRESH_COOKIE_NAME,
 };

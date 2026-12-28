@@ -198,6 +198,8 @@ integration("Real Redis integration (TEST_REDIS_URL)", () => {
       LOGIN_BLOCK_DURATION_MS: 30000,
       LOGIN_ATTEMPT_LEASE_MS: 30000,
     });
+    // Clearing the cache (tests/setup.js) has opened a connection as well.
+    await closeRedis();
     client = await connect(testUrl);
     clients.push(client);
     _setRedisClientForTesting(client, true);

@@ -1,7 +1,6 @@
 const crypto = require("crypto");
 const fs = require("fs/promises");
 const path = require("path");
-const bcrypt = require("bcryptjs");
 
 const prisma = require("../lib/prisma");
 const logger = require("../lib/logger");
@@ -9,6 +8,7 @@ const live = require("../lib/live");
 const { deleteObject } = require("../lib/storage");
 const ApiError = require("../utils/ApiError");
 const { del, delPattern, cacheKeys } = require("../lib/cache");
+const { hashPassword, verifyPassword } = require("../utils/password");
 const { PRIVACY_NOTICE_VERSION, CONSENT_PURPOSE } = require("../config/privacy.constants");
 
 // Orders still in checkout or on their way. Deleting the account mid-delivery
@@ -346,7 +346,7 @@ async function deleteAccount(userId, { password, adminId } = {}) {
     }
     // 403, not 401: a wrong password here is not an expired session, and a
     // 401 would send the web app into its refresh-and-retry loop.
-    const matches = await bcrypt.compare(password, user.passwordHash);
+    const matches = await verifyPassword(password, user.passwordHash);
     if (!matches) throw ApiError.forbidden("Your password is incorrect");
   }
 
@@ -368,7 +368,7 @@ async function deleteAccount(userId, { password, adminId } = {}) {
 
   const now = new Date();
   // A random hash nobody knows: the stub can never be signed in to again.
-  const unusableHash = await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 10);
+  const unusableHash = await hashPassword(crypto.randomBytes(32).toString("hex"));
 
   // One batch transaction: either every trace goes, or nothing changes.
   await prisma.$transaction([

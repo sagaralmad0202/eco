@@ -1,6 +1,6 @@
 jest.mock("../src/lib/logger", () => require("pino")({ level: "silent" }));
 jest.mock("../src/lib/prisma", () => ({
-  $queryRaw: jest.fn(),
+  category: { findFirst: jest.fn() },
   user: { findUnique: jest.fn() },
 }));
 jest.mock("../src/services/product.service", () => ({
@@ -24,6 +24,7 @@ const productService = require("../src/services/product.service");
 const oauthService = require("../src/services/oauth.service");
 const { _setRedisClientForTesting, closeRedis } = require("../src/lib/redis");
 const { checkSlidingWindow } = require("../src/lib/rateLimiter/limiter");
+const { resolvePolicies } = require("../src/lib/rateLimiter/policies");
 const { resolveClientIdentifier } = require("../src/middleware/rateLimiter");
 const { signAccessToken } = require("../src/utils/jwt");
 const app = require("../src/app");
@@ -84,7 +85,7 @@ beforeEach(async () => {
   initialTime = Date.now();
   await setServerTime(initialTime);
   _setRedisClientForTesting(redisMock, true);
-  prisma.$queryRaw.mockResolvedValue([{ "?column?": 1 }]);
+  prisma.category.findFirst.mockResolvedValue({ id: "1" });
   productService.listProducts.mockResolvedValue({ items: [], pagination: {} });
   productService.listCategories.mockResolvedValue([]);
   productService.getProductBySlug.mockImplementation(async (slug) => ({
@@ -375,6 +376,30 @@ describe("Rate limiting on the actual application routes", () => {
       (await request(app).get("/api/products").auth(token, { type: "bearer" }))
         .status,
     ).toBe(429);
+  });
+
+  test("a cookie says who it is, like a bearer token", () => {
+    const accessToken = signAccessToken({ id: "user-a", role: "CUSTOMER" });
+    const who = (cookies) => resolveClientIdentifier({ headers: {}, cookies, ip: "192.0.2.20" });
+    expect(who({ accessToken })).toEqual({ type: "user", id: "user-a" });
+    expect(who({ accessToken: "invalid" }).type).toBe("ip");
+    expect(who({}).type).toBe("ip");
+  });
+
+  test("what is rightly done often in a minute has room, but not while Redis is down", () => {
+    Object.assign(env, {
+      RATE_LIMIT_GENERAL_MAX_REQUESTS: 100,
+      RATE_LIMIT_WRITE_MAX_REQUESTS: 30,
+      RATE_LIMIT_EXPENSIVE_MAX_REQUESTS: 5,
+    });
+    const budget = (route) => {
+      const [{ limit, failOpen }] = resolvePolicies("POST", route);
+      return { limit, failOpen };
+    };
+    expect(budget("/api/upload/image")).toEqual({ limit: 30, failOpen: false });
+    expect(budget("/api/payments/webhook")).toEqual({ limit: 100, failOpen: false });
+    expect(budget("/api/auth/refresh")).toEqual({ limit: 100, failOpen: false });
+    expect(budget("/api/orders")).toEqual({ limit: 5, failOpen: false });
   });
 
   test("invalid bearer tokens fall back to the guest identity", () => {

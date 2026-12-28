@@ -14,7 +14,26 @@ const logger = require("../logger");
 
 const MAX_EVENT_BUFFER_SIZE = 500;
 const MAX_TIME_SERIES_BUCKETS = 60; // 60 minutes of 1-minute buckets
-const SENSITIVE_KEYS_REGEX = /(?:password|secret|token|hash|auth|credit|card|cvv|api[_-]?key)/i;
+const MAX_TRACKED_KEYS = 1000;
+const SENSITIVE_KEYS_REGEX = /(?:password|secret|token|hash|auth|credit|card|cvv|api[_-]?key|email|phone)/i;
+
+/**
+ * Whether a key contains a pattern such as "cache:*:list". Without a regular
+ * expression, because the pattern comes from the address of a request and some
+ * patterns would keep a regular expression busy for minutes.
+ */
+function keyMatches(key, pattern) {
+  const text = key.toLowerCase();
+  let from = 0;
+  return pattern
+    .toLowerCase()
+    .split("*")
+    .every((part) => {
+      const at = text.indexOf(part, from);
+      from = at + part.length;
+      return at !== -1;
+    });
+}
 
 class CacheEventEmitter extends EventEmitter {
   constructor() {
@@ -96,7 +115,8 @@ class CacheEventEmitter extends EventEmitter {
    * @param {string} [event.source] - "cache" | "database"
    * @param {string} [event.caller] - Calling function or route context
    * @param {string} [event.correlationId] - Correlation / Request ID
-   * @param {any} [event.valuePreview] - Raw value to be safely redacted for preview
+   * @param {any} [event.valuePreview] - Raw value to be safely redacted for preview. Only for small values:
+   *   hundreds of events are kept
    * @param {number} [event.count] - For batch invalidations, number of keys affected
    */
   recordEvent(eventData) {
@@ -130,6 +150,10 @@ class CacheEventEmitter extends EventEmitter {
         if (!history) {
           history = [];
           this.keyLifecycles.set(event.key, history);
+          // Every new search is a new key, so this must be limited right here.
+          if (this.keyLifecycles.size > MAX_TRACKED_KEYS) {
+            this.keyLifecycles.delete(this.keyLifecycles.keys().next().value);
+          }
         }
         history.push(event);
         if (history.length > this.maxKeyLifecycleHistory) {
@@ -207,14 +231,6 @@ class CacheEventEmitter extends EventEmitter {
         this.timeSeriesBuckets.delete(key);
       }
     }
-
-    // Also prune stale key lifecycles if Map exceeds 1,000 keys
-    if (this.keyLifecycles.size > 1000) {
-      const keysToDelete = Array.from(this.keyLifecycles.keys()).slice(0, 200);
-      for (const k of keysToDelete) {
-        this.keyLifecycles.delete(k);
-      }
-    }
   }
 
   /**
@@ -276,8 +292,7 @@ class CacheEventEmitter extends EventEmitter {
     }
 
     if (keyPattern) {
-      const reg = new RegExp(keyPattern.replace(/\*/g, ".*"), "i");
-      events = events.filter((e) => reg.test(e.key));
+      events = events.filter((e) => keyMatches(e.key, keyPattern));
     }
 
     return events.slice(-limit);

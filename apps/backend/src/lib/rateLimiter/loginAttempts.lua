@@ -1,5 +1,5 @@
 -- One bounded hash per HMAC account identity. Outstanding attempts reserve
--- capacity before bcrypt. Unanswered leases become failures at their expiry;
+-- capacity before the password is checked. Unanswered leases become failures at their expiry;
 -- Redis time and TTL retain enough history to account for delayed completions.
 -- ARGV: operation, limit, failure window ms, cooldown ms, lease ms,
 --       reservation id, generation (candidate for acquire, expected for finish).

@@ -1,0 +1,29 @@
+# Collects the numbers of the eco API. How to use it: apps/backend/docs/MONITORING.md
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: eco-api
+    metrics_path: /api/metrics
+    scheme: https
+    authorization:
+      # A file with the value of METRICS_TOKEN and nothing else. Never commit it.
+      credentials_file: /etc/prometheus/eco-metrics-token
+    static_configs:
+      # Every server by its own address, not the load balancer: each one only
+      # knows its own numbers.
+      - targets: [api.example.com]
+
+      # Several instances on Render: let Prometheus run there as a private
+      # service and ask for all of them (https://render.com/docs/private-network).
+      # Instead of the lines above:
+      #
+      #   scheme: http
+      #   dns_sd_configs:
+      #     - names: [the-internal-hostname-discovery]
+      #       type: A
+      #       port: 10000

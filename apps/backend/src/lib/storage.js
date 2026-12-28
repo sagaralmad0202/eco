@@ -7,6 +7,10 @@ const {
 } = require("@aws-sdk/client-s3");
 const env = require("../config/env");
 const logger = require("./logger");
+const { callUpstream } = require("../utils/upstream");
+
+// A photo from a phone, over a slow connection.
+const TIMEOUT_MS = 30_000;
 
 let s3ClientInstance = null;
 
@@ -32,6 +36,14 @@ function getS3Client() {
   s3ClientInstance = new S3Client(config);
   return s3ClientInstance;
 }
+
+/** One request to the storage. `use` turns the answer into the result, within the same time limit. */
+const ask = (command, use = (result) => result) =>
+  callUpstream(
+    "File storage",
+    async (signal) => use(await getS3Client().send(command, { abortSignal: signal })),
+    { timeoutMs: TIMEOUT_MS },
+  );
 
 /**
  * Derives the direct public HTTP URL for an object key in the bucket.
@@ -102,9 +114,8 @@ function getObjectKeyFromPublicUrl(value) {
 async function objectExists(key) {
   if (!env.STORAGE_BUCKET) return false;
 
-  const client = getS3Client();
   try {
-    await client.send(
+    await ask(
       new HeadObjectCommand({
         Bucket: env.STORAGE_BUCKET,
         Key: key.replace(/^\/+/, ""),
@@ -139,7 +150,6 @@ async function objectExists(key) {
 async function uploadObject({ key, body, contentType, cacheControl, isPublic = true }) {
   const cleanKey = key.replace(/^\/+/, "");
   const bucket = env.STORAGE_BUCKET || "ecommerce";
-  const client = getS3Client();
 
   const commandParams = {
     Bucket: bucket,
@@ -149,7 +159,7 @@ async function uploadObject({ key, body, contentType, cacheControl, isPublic = t
   };
   if (cacheControl) commandParams.CacheControl = cacheControl;
 
-  await client.send(new PutObjectCommand(commandParams));
+  await ask(new PutObjectCommand(commandParams));
 
   const url = getPublicUrl(cleanKey);
   const size = Buffer.isBuffer(body) ? body.length : 0;
@@ -166,15 +176,15 @@ async function uploadObject({ key, body, contentType, cacheControl, isPublic = t
 
 /** Downloads an object as a Buffer for image processing or migrations. */
 async function downloadObject(key) {
-  const client = getS3Client();
-  const result = await client.send(
+  const bytes = await ask(
     new GetObjectCommand({
       Bucket: env.STORAGE_BUCKET || "ecommerce",
       Key: key.replace(/^\/+/, ""),
     }),
+    (result) => result.Body?.transformToByteArray(),
   );
-  if (!result.Body) throw new Error(`Object storage returned an empty body for ${key}`);
-  return Buffer.from(await result.Body.transformToByteArray());
+  if (!bytes) throw new Error(`Object storage returned an empty body for ${key}`);
+  return Buffer.from(bytes);
 }
 
 /**
@@ -185,11 +195,10 @@ async function downloadObject(key) {
  */
 async function deleteObject(key) {
   if (!env.STORAGE_BUCKET) return;
-  const client = getS3Client();
   const cleanKey = key.replace(/^\/+/, "");
 
   try {
-    await client.send(
+    await ask(
       new DeleteObjectCommand({
         Bucket: env.STORAGE_BUCKET,
         Key: cleanKey,

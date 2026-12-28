@@ -18,6 +18,63 @@ paths:
           description: API is healthy and connected to database
         "503":
           description: Database disconnected or degraded
+  /health/live:
+    get:
+      summary: Is this server running?
+      description: For the hosting, which restarts a server that does not answer. Does not ask the database.
+      tags:
+        - System
+      responses:
+        "200":
+          description: Running, with the version that is live
+  /health/ready:
+    get:
+      summary: May this server get visitors?
+      description: For a load balancer. Says no while the database is away and while the server is stopping.
+      tags:
+        - System
+      responses:
+        "200":
+          description: Ready
+        "503":
+          description: Not now
+  /metrics:
+    get:
+      summary: Numbers for Prometheus
+      description: Only with the METRICS_TOKEN as bearer token. Without it, or when none is set, there is no such page.
+      tags:
+        - System
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Prometheus text format
+        "404":
+          description: No token, a wrong one, or none is set on the server
+  /admin/performance:
+    get:
+      summary: Response times of this server
+      description: >-
+        p50, p95, p99, errors and requests of the last minutes, per address of the API.
+        Administrators only. Counted by the server that answers.
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: minutes
+          schema:
+            type: integer
+            enum: [60, 360, 1440]
+            default: 60
+      responses:
+        "200":
+          description: The numbers
+        "401":
+          description: Not signed in
+        "403":
+          description: Not an administrator
   /auth/register:
     post:
       summary: Register new user
@@ -290,6 +347,7 @@ paths:
       responses:
         "200":
           description: Current cart contents
+  /cart/items:
     post:
       summary: Add item to cart
       tags:
@@ -315,13 +373,29 @@ paths:
   /wishlist:
     get:
       summary: Get user wishlist
+      description: The whole list, or one page of it when page or limit is given.
       tags:
         - Wishlist
       security:
         - bearerAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
       responses:
         "200":
-          description: Wishlist items
+          description: Wishlist items, newest first. With page or limit also the pagination
+  /wishlist/items:
     post:
       summary: Add product to wishlist
       tags:
@@ -348,6 +422,20 @@ paths:
         - Orders
       security:
         - bearerAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
       responses:
         "200":
           description: List of user orders

@@ -7,6 +7,8 @@
 
 const { randomUUID } = require("crypto");
 
+const requestContext = require("../lib/requestContext");
+
 module.exports = function requestId(req, res, next) {
   const inbound = req.headers["x-request-id"];
 
@@ -20,5 +22,6 @@ module.exports = function requestId(req, res, next) {
 
   req.id = id;
   res.setHeader("X-Request-Id", id);
-  next();
+  // From here on every log line carries the id by itself.
+  requestContext.run({ requestId: id }, next);
 };

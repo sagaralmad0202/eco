@@ -7,6 +7,7 @@ const { CHECKOUT_TRANSACTION_OPTIONS } = require("../../lib/transactionOptions")
 const { startOfStoreDay, storeDate, addDays } = require("../../utils/storeTime");
 const { ON_THE_WAY } = require("../../utils/delivery");
 const { orderInclude, serialiseOrder } = require("../order.service");
+const { returnStock, showStock } = require("../inventory.service");
 const events = require("../notifications/events");
 
 // The moves an admin can make, the usual next one first. A paid order can go
@@ -92,7 +93,7 @@ async function getOrder(id) {
 }
 
 async function changeStatus(adminId, id, { from, to }) {
-  await prisma.$transaction(async (tx) => {
+  const changes = await prisma.$transaction(async (tx) => {
     const order = await tx.order.findUnique({ where: { id }, include: { items: true } });
     if (!order) throw ApiError.notFound("Order not found");
     if (order.status !== from) {
@@ -110,22 +111,16 @@ async function changeStatus(adminId, id, { from, to }) {
     // Cancelling gives back the reserved stock and coupon use, as a customer's
     // own cancellation does. A return does not: goods are checked first, then
     // the stock is corrected on the product. Payments are never touched here.
-    if (to === "CANCELLED") {
-      for (const item of order.items) {
-        if (!item.variantId) continue;
-        await tx.productVariant.updateMany({
-          where: { id: item.variantId },
-          data: { stock: { increment: item.quantity } },
-        });
-      }
-      if (order.couponCode) {
-        await tx.coupon.updateMany({
-          where: { code: order.couponCode, usedCount: { gt: 0 } },
-          data: { usedCount: { decrement: 1 } },
-        });
-      }
+    if (to !== "CANCELLED") return [];
+    if (order.couponCode) {
+      await tx.coupon.updateMany({
+        where: { code: order.couponCode, usedCount: { gt: 0 } },
+        data: { usedCount: { decrement: 1 } },
+      });
     }
+    return returnStock(tx, order.items);
   }, CHECKOUT_TRANSACTION_OPTIONS);
+  await showStock(changes);
 
   logger.info({ audit: "order.status", adminId, orderId: id, before: from, after: to }, "Admin changed an order");
   const changed = await getOrder(id);

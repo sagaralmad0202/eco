@@ -1,4 +1,5 @@
 const bcrypt = require("bcryptjs");
+const { verifyPassword } = require("../src/utils/password");
 const { apply, checkEmail, checkPassword, plan } = require("../scripts/setAdmin");
 
 const hash = (text) => bcrypt.hashSync(text, 4);
@@ -29,7 +30,7 @@ test("one admin is left: the rest are demoted, and one with the published passwo
   await apply(prisma, { email: "boss@example.test", fullName: "Boss", password: "correct-horse-9" }, changes);
   const { create } = prisma.user.upsert.mock.calls[0][0];
   expect(create).toMatchObject({ email: "boss@example.test", role: "ADMIN", isActive: true });
-  expect(await bcrypt.compare("correct-horse-9", create.passwordHash)).toBe(true);
+  expect(await verifyPassword("correct-horse-9", create.passwordHash)).toBe(true);
   expect(JSON.stringify(prisma.user.upsert.mock.calls)).not.toContain("correct-horse-9");
   expect(prisma.user.updateMany.mock.calls.map(([args]) => args)).toEqual([
     { where: { id: { in: ["u1"] } }, data: { role: "CUSTOMER" } },

@@ -2,10 +2,12 @@
 const env = require("../config/env");
 const logger = require("./logger");
 const ApiError = require("../utils/ApiError");
+const { callUpstream } = require("../utils/upstream");
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 const BUSY = [500, 502, 503, 504];
 const RETRY_AFTER_MS = [500, 1200];
+const ANSWER_MS = 40_000;
 
 const wait = (ms, signal) =>
   new Promise((resolve, reject) => {
@@ -21,12 +23,18 @@ const wait = (ms, signal) =>
   });
 
 const send = (model, body, signal) =>
-  fetch(`${BASE}/${model}:generateContent`, {
-    method: "POST",
-    headers: { "x-goog-api-key": env.GEMINI_API_KEY, "content-type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
+  callUpstream(
+    "Gemini",
+    (deadline) =>
+      fetch(`${BASE}/${model}:generateContent`, {
+        method: "POST",
+        headers: { "x-goog-api-key": env.GEMINI_API_KEY, "content-type": "application/json" },
+        body: JSON.stringify(body),
+        signal: deadline,
+      }),
+    // One model can be overloaded while the other one answers.
+    { signal, timeoutMs: ANSWER_MS, circuit: `Gemini ${model}` },
+  );
 
 async function toError(res, model) {
   // Google's own words go to the log only. They never contain the key or the question.
@@ -46,6 +54,18 @@ async function shortWait(res) {
   return seconds <= 12 ? seconds * 1000 + 250 : null;
 }
 
+/** Asks one model, and again after a pause while it is busy. */
+async function ask(model, body, { signal, waitForLimit }) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await send(model, body, signal);
+    const limited = res.status === 429;
+    if ((!limited && !BUSY.includes(res.status)) || attempt === RETRY_AFTER_MS.length) return res;
+    const pause = limited ? waitForLimit && (await shortWait(res)) : RETRY_AFTER_MS[attempt];
+    if (!pause) return res;
+    await wait(pause, signal);
+  }
+}
+
 /**
  * Asks the model once and returns { model, content }. `content` has to be sent
  * back unchanged in the next request: it also carries the model's own signatures,
@@ -59,13 +79,12 @@ async function generate(body, { model, signal } = {}) {
   let used;
   for (used of models) {
     const last = used === models.at(-1);
-    for (let attempt = 0; ; attempt++) {
-      res = await send(used, body, signal);
-      const limited = res.status === 429;
-      if ((!limited && !BUSY.includes(res.status)) || attempt === RETRY_AFTER_MS.length) break;
-      const pause = limited ? last && (await shortWait(res)) : RETRY_AFTER_MS[attempt];
-      if (!pause) break;
-      await wait(pause, signal);
+    try {
+      res = await ask(used, body, { signal, waitForLimit: last });
+    } catch (err) {
+      // No answer, or left alone after several failures. The other model may do better.
+      if (last || signal?.aborted) throw err;
+      continue;
     }
     if (res.status !== 429 && !BUSY.includes(res.status)) break;
   }

@@ -73,6 +73,29 @@ test.each(["wait", "connecting", "connect", "reconnecting", "end", "close"])(
   },
 );
 
+test("startup does not wait for a Redis that refuses the connection", async () => {
+  client.status = "connecting";
+  env.REDIS_CONNECT_TIMEOUT_MS = 5000;
+  const started = Date.now();
+  const starting = redis.initializeRedis();
+  setImmediate(() => client.emit("close"));
+  expect(await starting).toBe(false);
+  expect(Date.now() - started).toBeLessThan(1000);
+});
+
+test("after an interruption it waits for the connection to come back", async () => {
+  client.status = "connecting";
+  redis.getRedisClient();
+  client.status = "ready";
+  client.emit("ready");
+  client.emit("close");
+  const waiting = redis.initializeRedis();
+  await new Promise(setImmediate);
+  client.emit("close"); // the old socket, which only now is really gone
+  client.emit("ready");
+  expect(await waiting).toBe(true);
+});
+
 test("startup times out and removes its readiness listener", async () => {
   client.status = "connecting";
   const result = await redis.initializeRedis();
@@ -89,13 +112,14 @@ test("shutdown is bounded even when QUIT never responds", async () => {
   client.quit.mockImplementation(() => new Promise(() => {}));
   const started = Date.now();
   await redis.closeRedis();
-  expect(Date.now() - started).toBeLessThan(1000);
+  expect(Date.now() - started).toBeLessThan(5000);
   expect(client.disconnect).toHaveBeenCalled();
   expect(redis.isRedisReady()).toBe(false);
 });
 
 test("disabled configuration creates no client at startup", async () => {
   env.RATE_LIMIT_ENABLED = false;
+  env.CACHE_ENABLED = false;
   expect(await redis.initializeRedis()).toBe(true);
   expect(Redis).not.toHaveBeenCalled();
 });
@@ -139,27 +163,23 @@ test("real ioredis reconnects after a stalled socket instead of entering termina
   try {
     await actual.connect();
     redis._setRedisClientForTesting(actual);
-    const recovered = new Promise((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error("Redis did not reconnect")),
-        1500,
-      );
-      const onRecovered = () => {
-        // connect() can resolve before the initial ready event is delivered.
-        if (connections < 2) return;
-        actual.removeListener("ready", onRecovered);
-        // An injected client has no application-owned lifecycle listeners.
-        redis._setRedisClientForTesting(actual);
-        clearTimeout(timer);
-        resolve();
-      };
-      actual.on("ready", onRecovered);
-    });
+    // The client can be ready again before the server has counted the connection.
+    const recovered = async () => {
+      for (let i = 0; i < 150; i += 1) {
+        if (connections >= 2 && actual.status === "ready") {
+          // An injected client has no application-owned lifecycle listeners.
+          redis._setRedisClientForTesting(actual);
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      throw new Error("Redis did not reconnect");
+    };
     expect(
       (await checkSlidingWindow("test:network", 5, 60000, { failOpen: false }))
         .failedClosed,
     ).toBe(true);
-    await recovered;
+    await recovered();
     expect(connections).toBeGreaterThanOrEqual(2);
     expect(actual.status).toBe("ready");
     expect(

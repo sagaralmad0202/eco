@@ -37,7 +37,7 @@ const listOrders = z
     status: z
       .string()
       .transform((value) => value.split(",").filter(Boolean))
-      .pipe(z.array(orderStatus))
+      .pipe(z.array(orderStatus).max(ORDER_STATUSES.length))
       .optional(),
     sort: z.enum(["newest", "oldest", "total_desc", "total_asc"]).default("newest"),
   })
@@ -61,6 +61,14 @@ const report = z
   .object({ from: day, to: day })
   .refine(datesInOrder, datesMessage)
   .refine(notTooLong, tooLongMessage);
+
+// The last hour, six hours or day, see services/admin/performance.service.js.
+const performance = z.object({
+  minutes: z
+    .enum(["60", "360", "1440"])
+    .default("60")
+    .transform(Number),
+});
 
 const choice = z
   .string()
@@ -245,6 +253,7 @@ module.exports = {
   changeStatus,
   setDelivery,
   report,
+  performance,
   dashboard,
   listPayments,
   listStock,

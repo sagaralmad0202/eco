@@ -6,6 +6,7 @@
 // customers can buy it.
 
 const logger = require("./logger");
+const { step } = require("./tracing");
 const { releaseExpiredReservations } = require("../services/order.service");
 
 const SWEEP_INTERVAL_MS = 60 * 1000; // run every 60 seconds
@@ -25,7 +26,7 @@ async function runReservationSweep() {
 
 function startReservationSweeper() {
   const run = () =>
-    runReservationSweep().catch((err) =>
+    step("release expired reservations", {}, runReservationSweep).catch((err) =>
       logger.error({ err }, "Reservation sweeper task error"),
     );
 

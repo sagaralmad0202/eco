@@ -1,7 +1,8 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { executeRedisScript } = require("../redis");
+const { executeRedisScript, isRedisConfigured } = require("../redis");
+const memoryStore = require("./memoryStore");
 const env = require("../../config/env");
 const LUA_SCRIPT = fs.readFileSync(
   path.join(__dirname, "slidingWindow.lua"),
@@ -16,6 +17,7 @@ async function checkSlidingWindow(
 ) {
   if (!env.RATE_LIMIT_ENABLED)
     return { allowed: true, limit, remaining: limit, disabled: true };
+  if (!isRedisConfigured()) return { limit, ...memoryStore.hitWindow(key, limit, windowMs) };
   try {
     const result = await executeRedisScript(
       "slidingWindowV1",

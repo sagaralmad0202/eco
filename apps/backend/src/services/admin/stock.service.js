@@ -78,7 +78,7 @@ async function setStock(adminId, id, { stock, previousStock }) {
   if (result.count !== 1) {
     throw ApiError.conflict(`The stock of ${variant.sku} has just changed to ${variant.stock}. Check it and try again.`);
   }
-  clearProductCaches(variant.product);
+  await clearProductCaches(variant.product);
   logger.info({ audit: "stock.update", adminId, variantId: id, before: previousStock, after: stock }, "Admin changed stock");
   return serialise(variant);
 }

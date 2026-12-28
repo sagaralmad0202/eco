@@ -15,6 +15,7 @@ const query = (schema) => validate(schema, "query");
 router.get("/todo", controller.todo);
 router.get("/dashboard", query(schemas.dashboard), controller.dashboard);
 router.get("/reports/sales", query(schemas.report), controller.report);
+router.get("/performance", query(schemas.performance), controller.performance);
 
 router.get("/orders", query(schemas.listOrders), controller.listOrders);
 router.get("/orders/:id", id, controller.getOrder);

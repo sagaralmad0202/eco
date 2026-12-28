@@ -13,10 +13,6 @@ const mockTx = {
     findUnique: jest.fn(),
     updateMany: jest.fn(),
   },
-  productVariant: {
-    update: jest.fn(),
-    updateMany: jest.fn(),
-  },
 };
 
 const mockPrisma = {
@@ -29,7 +25,15 @@ const mockPrisma = {
   orderRating: { upsert: jest.fn() },
 };
 
+// What it does to the stock is tested with a real database: tests/integration/orders.test.js.
+const mockInventory = {
+  takeStock: jest.fn(),
+  returnStock: jest.fn(),
+  showStock: jest.fn(),
+};
+
 jest.mock("../src/lib/prisma", () => mockPrisma);
+jest.mock("../src/services/inventory.service", () => mockInventory);
 
 const orderService = require("../src/services/order.service");
 
@@ -151,8 +155,8 @@ beforeEach(() => {
   mockTx.order.create.mockResolvedValue(makeOrder());
   mockTx.order.findUnique.mockResolvedValue(makeOrder());
   mockTx.order.updateMany.mockResolvedValue({ count: 1 });
-  mockTx.productVariant.update.mockResolvedValue({});
-  mockTx.productVariant.updateMany.mockResolvedValue({ count: 1 });
+  mockInventory.takeStock.mockResolvedValue({ changes: [], missing: null });
+  mockInventory.returnStock.mockResolvedValue([]);
 });
 
 describe("createOrder", () => {
@@ -189,15 +193,9 @@ describe("createOrder", () => {
     expect(createData.payments.create.status).toBe("PENDING");
     expect(createData.payments.create.amount.toFixed(2)).toBe("241.00");
     expect(createData.expiresAt).toBeInstanceOf(Date);
-    expect(mockTx.productVariant.updateMany).toHaveBeenCalledWith({
-      where: {
-        id: "143be465-3d74-4e62-a818-af46e9ea885d",
-        isActive: true,
-        stock: { gte: 2 },
-        product: { isActive: true },
-      },
-      data: { stock: { decrement: 2 } },
-    });
+    expect(mockInventory.takeStock).toHaveBeenCalledWith(mockTx, [
+      expect.objectContaining({ variantId: "143be465-3d74-4e62-a818-af46e9ea885d", quantity: 2 }),
+    ]);
     expect(mockTx.cartItem.deleteMany).not.toHaveBeenCalled();
     expect(result.total).toBe("241.00");
     expect(result.items[0].unitPrice).toBe("100.00");
@@ -210,16 +208,17 @@ describe("createOrder", () => {
   });
 
   test("aborts order creation with 409 Conflict when variant stock cannot be reserved", async () => {
-    mockTx.productVariant.updateMany.mockResolvedValueOnce({ count: 0 });
+    mockInventory.takeStock.mockImplementationOnce(async (tx, items) => ({ changes: [], missing: items[0] }));
 
     await expect(
       orderService.createOrder(USER_ID, { addressId: ADDRESS_ID }),
     ).rejects.toMatchObject({
       statusCode: 409,
-      message: expect.stringContaining("Insufficient stock"),
+      message: "Insufficient stock for Classic Tee (Black / M)",
     });
 
     expect(mockTx.order.create).not.toHaveBeenCalled();
+    expect(mockInventory.showStock).not.toHaveBeenCalled();
   });
 
   test("uses authoritative prices for multiple cart items", async () => {
@@ -596,10 +595,9 @@ describe("cancelOrder", () => {
       where: { code: "SAVE10", usedCount: { gt: 0 } },
       data: { usedCount: { decrement: 1 } },
     });
-    expect(mockTx.productVariant.updateMany).toHaveBeenCalledWith({
-      where: { id: "143be465-3d74-4e62-a818-af46e9ea885d" },
-      data: { stock: { increment: 2 } },
-    });
+    expect(mockInventory.returnStock).toHaveBeenCalledWith(mockTx, [
+      expect.objectContaining({ variantId: "143be465-3d74-4e62-a818-af46e9ea885d", quantity: 2 }),
+    ]);
   });
 
   test("rejects an already cancelled order", async () => {
@@ -652,7 +650,6 @@ describe("releaseExpiredReservations", () => {
 
     mockPrisma.order.findMany.mockResolvedValue([expiredOrder]);
     mockTx.order.updateMany.mockResolvedValue({ count: 1 });
-    mockTx.productVariant.updateMany.mockResolvedValue({ count: 1 });
     mockTx.coupon.updateMany.mockResolvedValue({ count: 1 });
 
     const count = await orderService.releaseExpiredReservations();
@@ -662,14 +659,25 @@ describe("releaseExpiredReservations", () => {
       where: { id: "exp-order-1", status: "PENDING" },
       data: { status: "CANCELLED" },
     });
-    expect(mockTx.productVariant.updateMany).toHaveBeenCalledWith({
-      where: { id: "var-1" },
-      data: { stock: { increment: 3 } },
-    });
+    expect(mockInventory.returnStock).toHaveBeenCalledWith(mockTx, expiredOrder.items);
     expect(mockTx.coupon.updateMany).toHaveBeenCalledWith({
       where: { code: "SAVE20", usedCount: { gt: 0 } },
       data: { usedCount: { decrement: 1 } },
     });
+  });
+
+  test("leaves an order alone that was paid in the meantime, and goes on after one that fails", async () => {
+    const orders = ["paid", "broken", "expired"].map((id) => makeOrder({ id }));
+    mockPrisma.order.findMany.mockResolvedValue(orders);
+    mockTx.order.updateMany.mockImplementation(async ({ where }) => {
+      if (where.id === "broken") throw new Error("connection lost");
+      return { count: where.id === "paid" ? 0 : 1 };
+    });
+
+    await expect(orderService.releaseExpiredReservations()).resolves.toBe(1);
+
+    expect(mockInventory.returnStock).toHaveBeenCalledTimes(1);
+    expect(mockInventory.showStock).toHaveBeenCalledTimes(1);
   });
 
   test("returns 0 when no reservations have expired", async () => {

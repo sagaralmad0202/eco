@@ -1,5 +1,7 @@
 const { PrismaClient } = require("@prisma/client");
 const env = require("../config/env");
+const { logProblems, options } = require("./databaseLog");
+const { withReconnect } = require("./reconnect");
 
 // A single shared PrismaClient for the whole process.
 //
@@ -14,9 +16,7 @@ const globalForPrisma = globalThis;
 
 const prisma =
   globalForPrisma.__prisma ??
-  new PrismaClient({
-    log: env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
-  });
+  withReconnect(logProblems(new PrismaClient(options)));
 
 if (env.NODE_ENV !== "production") {
   globalForPrisma.__prisma = prisma;

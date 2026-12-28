@@ -11,6 +11,7 @@ const categories = require("../services/admin/categories.service");
 const assistant = require("../services/admin/assistant.service");
 const messages = require("../services/admin/messages.service");
 const { getDashboard, getTodo } = require("../services/admin/dashboard.service");
+const { getPerformance } = require("../services/admin/performance.service");
 
 // Admin answers hold customer details and live stock: never cache them.
 const respond = (work, status = 200) =>
@@ -23,6 +24,7 @@ const respond = (work, status = 200) =>
 module.exports = {
   dashboard: respond((req) => getDashboard(req.query)),
   report: respond((req) => sales.getReport(req.query)),
+  performance: respond((req) => getPerformance(req.query)),
 
   listOrders: respond((req) => orders.listOrders(req.query)),
   getOrder: respond((req) => orders.getOrder(req.params.id)),

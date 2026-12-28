@@ -3,10 +3,9 @@ const { Prisma } = require("@prisma/client");
 const mockPrisma = {
   product: { findUnique: jest.fn() },
   wishlist: {
+    count: jest.fn(),
+    createMany: jest.fn(),
     findMany: jest.fn(),
-    findUnique: jest.fn(),
-    upsert: jest.fn(),
-    delete: jest.fn(),
     deleteMany: jest.fn(),
   },
 };
@@ -57,8 +56,7 @@ beforeEach(() => {
     isActive: true,
   });
   mockPrisma.wishlist.findMany.mockResolvedValue([makeEntry()]);
-  mockPrisma.wishlist.upsert.mockResolvedValue({ id: WISHLIST_ID });
-  mockPrisma.wishlist.delete.mockResolvedValue({ id: WISHLIST_ID });
+  mockPrisma.wishlist.createMany.mockResolvedValue({ count: 1 });
   mockPrisma.wishlist.deleteMany.mockResolvedValue({ count: 1 });
 });
 
@@ -69,9 +67,10 @@ describe("listWishlist", () => {
     expect(mockPrisma.wishlist.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { userId: USER_ID },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       }),
     );
+    expect(mockPrisma.wishlist.findMany.mock.calls[0][0]).not.toHaveProperty("take");
     expect(result).toEqual([
       expect.objectContaining({
         id: WISHLIST_ID,
@@ -100,14 +99,28 @@ describe("listWishlist", () => {
   });
 });
 
+describe("pageOfWishlist", () => {
+  test("reads one page of the user's rows and counts all of them", async () => {
+    mockPrisma.wishlist.count.mockResolvedValue(45);
+
+    const result = await wishlistService.pageOfWishlist(USER_ID, { page: 3, limit: 20 });
+
+    expect(mockPrisma.wishlist.count).toHaveBeenCalledWith({ where: { userId: USER_ID } });
+    expect(mockPrisma.wishlist.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: USER_ID }, skip: 40, take: 20 }),
+    );
+    expect(result.items).toHaveLength(1);
+    expect(result.pagination).toMatchObject({ page: 3, limit: 20, total: 45, totalPages: 3 });
+  });
+});
+
 describe("addItem", () => {
-  test("upserts an active product using the user/product unique key", async () => {
+  test("saves an active product, and saving it again changes nothing", async () => {
     await wishlistService.addItem(USER_ID, { productId: PRODUCT_ID });
 
-    expect(mockPrisma.wishlist.upsert).toHaveBeenCalledWith({
-      where: { userId_productId: { userId: USER_ID, productId: PRODUCT_ID } },
-      create: { userId: USER_ID, productId: PRODUCT_ID },
-      update: {},
+    expect(mockPrisma.wishlist.createMany).toHaveBeenCalledWith({
+      data: [{ userId: USER_ID, productId: PRODUCT_ID }],
+      skipDuplicates: true,
     });
   });
 
@@ -122,7 +135,7 @@ describe("addItem", () => {
         statusCode: 404,
         message: "Product not found",
       });
-      expect(mockPrisma.wishlist.upsert).not.toHaveBeenCalled();
+      expect(mockPrisma.wishlist.createMany).not.toHaveBeenCalled();
     },
   );
 });
@@ -150,26 +163,25 @@ describe("removeItem", () => {
 
 describe("toggleItem", () => {
   test("removes an existing item", async () => {
-    mockPrisma.wishlist.findUnique.mockResolvedValue({ id: WISHLIST_ID });
-
     const result = await wishlistService.toggleItem(USER_ID, {
       productId: PRODUCT_ID,
     });
 
-    expect(mockPrisma.wishlist.delete).toHaveBeenCalledWith({
-      where: { id: WISHLIST_ID },
+    expect(mockPrisma.wishlist.deleteMany).toHaveBeenCalledWith({
+      where: { userId: USER_ID, productId: PRODUCT_ID },
     });
+    expect(mockPrisma.wishlist.createMany).not.toHaveBeenCalled();
     expect(result.saved).toBe(false);
   });
 
   test("adds a missing item", async () => {
-    mockPrisma.wishlist.findUnique.mockResolvedValue(null);
+    mockPrisma.wishlist.deleteMany.mockResolvedValue({ count: 0 });
 
     const result = await wishlistService.toggleItem(USER_ID, {
       productId: PRODUCT_ID,
     });
 
-    expect(mockPrisma.wishlist.upsert).toHaveBeenCalled();
+    expect(mockPrisma.wishlist.createMany).toHaveBeenCalled();
     expect(result.saved).toBe(true);
   });
 });

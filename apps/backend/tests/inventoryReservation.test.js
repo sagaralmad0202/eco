@@ -2,9 +2,12 @@ const { Prisma } = require("@prisma/client");
 
 const Decimal = Prisma.Decimal;
 
+// What an order does with the answer about the stock. That the database gives the
+// last piece to one buyer only is tested in tests/integration/orders.test.js.
 describe("Inventory Reservation & Concurrency System", () => {
   let mockPrisma;
   let mockTx;
+  let mockInventory;
   let orderService;
   let reservationSweep;
 
@@ -58,10 +61,6 @@ describe("Inventory Reservation & Concurrency System", () => {
           ],
         })),
       },
-      productVariant: {
-        updateMany: jest.fn(),
-        update: jest.fn(),
-      },
       coupon: {
         findUnique: jest.fn(),
         // No automatic offers unless a test sets one up.
@@ -89,21 +88,25 @@ describe("Inventory Reservation & Concurrency System", () => {
       },
     };
 
+    mockInventory = {
+      takeStock: jest.fn(),
+      returnStock: jest.fn().mockResolvedValue([]),
+      showStock: jest.fn(),
+    };
+
     jest.doMock("../src/lib/prisma", () => mockPrisma);
+    jest.doMock("../src/services/inventory.service", () => mockInventory);
     orderService = require("../src/services/order.service");
     reservationSweep = require("../src/lib/reservationSweep");
   });
 
   test("concurrent checkouts for the last item: exactly one wins reservation, second receives 409 Conflict", async () => {
-    // Simulate real-world database atomic conditional decrement:
-    // Only the first caller that sees stock >= 1 decrements it; the second gets count: 0
+    // Only the first caller gets the last piece.
     let availableStock = 1;
-    mockTx.productVariant.updateMany.mockImplementation(({ where, data }) => {
-      if (availableStock >= where.stock.gte) {
-        availableStock -= data.stock.decrement;
-        return Promise.resolve({ count: 1 });
-      }
-      return Promise.resolve({ count: 0 });
+    mockInventory.takeStock.mockImplementation(async (tx, items) => {
+      if (availableStock < items[0].quantity) return { changes: [], missing: items[0] };
+      availableStock -= items[0].quantity;
+      return { changes: [], missing: null };
     });
 
     const [attemptA, attemptB] = await Promise.allSettled([
@@ -150,15 +153,11 @@ describe("Inventory Reservation & Concurrency System", () => {
       items: [],
       payments: [],
     });
-    mockTx.productVariant.updateMany.mockResolvedValue({ count: 1 });
 
     const result = await orderService.cancelOrder(USER_A, "ord-test-1");
 
     expect(result.status).toBe("CANCELLED");
-    expect(mockTx.productVariant.updateMany).toHaveBeenCalledWith({
-      where: { id: VARIANT_ID },
-      data: { stock: { increment: 1 } },
-    });
+    expect(mockInventory.returnStock).toHaveBeenCalledWith(mockTx, [{ variantId: VARIANT_ID, quantity: 1 }]);
   });
 
   test("reservation sweeper automatically restores inventory when order expires without payment", async () => {
@@ -173,7 +172,6 @@ describe("Inventory Reservation & Concurrency System", () => {
 
     mockPrisma.order.findMany.mockResolvedValue([expiredOrder]);
     mockTx.order.updateMany.mockResolvedValue({ count: 1 });
-    mockTx.productVariant.updateMany.mockResolvedValue({ count: 1 });
 
     const released = await reservationSweep.runReservationSweep();
 
@@ -182,9 +180,6 @@ describe("Inventory Reservation & Concurrency System", () => {
       where: { id: "ord-expired-1", status: "PENDING" },
       data: { status: "CANCELLED" },
     });
-    expect(mockTx.productVariant.updateMany).toHaveBeenCalledWith({
-      where: { id: VARIANT_ID },
-      data: { stock: { increment: 2 } },
-    });
+    expect(mockInventory.returnStock).toHaveBeenCalledWith(mockTx, [{ variantId: VARIANT_ID, quantity: 2 }]);
   });
 });

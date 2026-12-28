@@ -9,6 +9,13 @@ const crypto = require("crypto");
 
 const env = require("../config/env");
 const ApiError = require("../utils/ApiError");
+const { callUpstream } = require("../utils/upstream");
+
+const LABELS = { google: "Google", facebook: "Facebook", twitter: "X" };
+
+/** One request to a sign-in provider. */
+const askProvider = (provider, url, options) =>
+  callUpstream(`Sign-in with ${LABELS[provider]}`, (signal) => fetch(url, { ...options, signal }));
 
 // PKCE code challenge: S256 (SHA-256 base64url), never "plain". Twitter
 // requires PKCE outright; Google supports it and it costs nothing. Facebook
@@ -74,7 +81,7 @@ const PROVIDERS = {
       url.searchParams.set("fields", "id,name,email,picture.width(256)");
       url.searchParams.set("access_token", tokenResponse.access_token);
 
-      const res = await fetch(url, { headers: { accept: "application/json" } });
+      const res = await askProvider("facebook", url, { headers: { accept: "application/json" } });
       if (!res.ok) throw ApiError.badGateway("Facebook profile request failed");
       const body = await res.json();
 
@@ -103,7 +110,7 @@ const PROVIDERS = {
     redirectUri: () => env.OAUTH_PROVIDERS.twitter.redirectUri,
 
     async profile(tokenResponse) {
-      const res = await fetch("https://api.twitter.com/2/users/me", {
+      const res = await askProvider("twitter", "https://api.twitter.com/2/users/me", {
         headers: {
           authorization: `Bearer ${tokenResponse.access_token}`,
           accept: "application/json",
@@ -169,10 +176,10 @@ function buildAuthorizationUrl(providerName, returnUrl, redirectUri = getProvide
   return { url: url.toString(), state, codeVerifier };
 }
 
-// Exchanges the authorization code server-to-server. Any failure here —
-// expired code, redirect_uri mismatch, network error — surfaces as one vague
-// ApiError so the provider's exact complaint is not relayed back to whoever
-// is poking the callback with forged parameters.
+// Exchanges the authorization code server-to-server. Any refusal here —
+// expired code, redirect_uri mismatch — surfaces as one vague ApiError so the
+// provider's exact complaint is not relayed back to whoever is poking the
+// callback with forged parameters.
 // `redirectUri` must be the exact one the authorization request used.
 async function exchangeCode(providerName, { code, codeVerifier, redirectUri }) {
   const provider = getProvider(providerName);
@@ -186,19 +193,14 @@ async function exchangeCode(providerName, { code, codeVerifier, redirectUri }) {
   });
   if (codeVerifier) body.set("code_verifier", codeVerifier);
 
-  let res;
-  try {
-    res = await fetch(provider.tokenUrl, {
-      method: "POST",
-      headers: {
-        "content-type": "application/x-www-form-urlencoded",
-        accept: "application/json",
-      },
-      body,
-    });
-  } catch {
-    throw ApiError.badGateway("Could not reach the login provider");
-  }
+  const res = await askProvider(providerName, provider.tokenUrl, {
+    method: "POST",
+    headers: {
+      "content-type": "application/x-www-form-urlencoded",
+      accept: "application/json",
+    },
+    body,
+  });
 
   if (!res.ok) {
     // Never log the response body: it can contain echoes of request
@@ -223,6 +225,7 @@ async function fetchProfile(providerName, tokenResponse) {
 }
 
 module.exports = {
+  askProvider,
   getProvider,
   buildAuthorizationUrl,
   exchangeCode,

@@ -144,7 +144,8 @@ What happens internally:
 4. The plaintext token goes out by email, never to the API response.
 
 Storing the hash means a leaked database still does not let anyone reset
-passwords — the same reason the password column is a bcrypt hash.
+passwords — the same reason the password column is a hash (Argon2id; the bcrypt
+hashes from before stay valid and are replaced when their owner signs in).
 
 **With no SMTP configured**, the email is printed to your terminal instead,
 link included. That is enough to test the whole flow locally. In production
@@ -189,6 +190,17 @@ The new password must differ from the current one. Verifies the current
 password first, then revokes all sessions — and returns a
 **fresh token pair** so the device making the request stays signed in. Replace
 your stored tokens with these; the old ones are already dead.
+
+A wrong current password answers `401` with the code `WRONG_PASSWORD`. The session is
+fine in that case: do not renew it and do not send the request again.
+
+```json
+{
+  "success": false,
+  "message": "Your current password is incorrect",
+  "error": { "code": "WRONG_PASSWORD", "message": "Your current password is incorrect" }
+}
+```
 
 ---
 

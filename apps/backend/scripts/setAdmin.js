@@ -11,11 +11,10 @@
 // Run it again to choose another admin or to set a new password.
 
 const readline = require("readline");
-const bcrypt = require("bcryptjs");
 const { registerSchema } = require("../src/middleware/validators/auth.validators");
+const { hashPassword, verifyPassword } = require("../src/utils/password");
 
 const PUBLISHED_PASSWORD = "Admin@12345";
-const BCRYPT_ROUNDS = 12;
 const { email: emailRule, password: passwordRule } = registerSchema.innerType().shape;
 
 const valid = (rule, value) => {
@@ -40,7 +39,7 @@ async function plan(prisma, email) {
     prisma.user.findUnique({ where: { email }, select }),
     prisma.user.findMany({ where: { role: "ADMIN", email: { not: email } }, select }),
   ]);
-  const published = await Promise.all(others.map((user) => bcrypt.compare(PUBLISHED_PASSWORD, user.passwordHash)));
+  const published = await Promise.all(others.map((user) => verifyPassword(PUBLISHED_PASSWORD, user.passwordHash)));
   return {
     existing,
     demote: others.filter((_, i) => !published[i]),
@@ -51,7 +50,7 @@ async function plan(prisma, email) {
 async function apply(prisma, { email, fullName, password }, { existing, demote, switchOff }) {
   const data = {
     fullName,
-    passwordHash: await bcrypt.hash(password, BCRYPT_ROUNDS),
+    passwordHash: await hashPassword(password),
     role: "ADMIN",
     isActive: true,
     emailVerifiedAt: new Date(),

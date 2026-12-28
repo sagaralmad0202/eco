@@ -1,12 +1,13 @@
 const { createProxyMiddleware, fixRequestBody } = require("http-proxy-middleware");
 const logger = require("../../lib/logger");
+const { carry } = require("../../lib/tracing");
 const GATEWAY_CONFIG = require("../gateway.config");
 
 /**
  * Creates a reverse-proxy middleware pointing to the upstream service.
  *
  * Handles:
- * - Request ID propagation (X-Request-Id)
+ * - Request ID propagation (X-Request-Id), and the trace it belongs to (traceparent)
  * - Gateway latency measurement (X-Gateway-Response-Time)
  * - Request body stream re-writing (fixRequestBody for parsed JSON/URL-encoded payloads)
  * - Structured 502/504 Bad Gateway / Gateway Timeout JSON error responses
@@ -33,6 +34,7 @@ function createCoreProxy(options = {}) {
         if (req.id) {
           proxyReq.setHeader("X-Request-Id", req.id);
         }
+        for (const [name, value] of Object.entries(carry())) proxyReq.setHeader(name, value);
 
         // Attach gateway telemetry headers
         proxyReq.setHeader("X-Gateway-Timestamp", new Date().toISOString());

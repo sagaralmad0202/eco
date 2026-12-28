@@ -1,6 +1,16 @@
 const crypto = require("crypto");
 const ipaddr = require("ipaddr.js");
 const env = require("../../config/env");
+const { isProxyAddress } = require("../../config/proxies");
+
+/**
+ * Whether this is a visitor's own address. On a public server, a proxy's address
+ * here means TRUST_PROXY does not fit. A limit per address would then count
+ * every shopper together and lock all of them out.
+ */
+function isVisitorAddress(address) {
+  return !env.PUBLIC_SERVER || (ipaddr.isValid(address ?? "") && !isProxyAddress(address));
+}
 
 function normalizeIp(value) {
   try {
@@ -23,4 +33,4 @@ function identityDigest(type, value) {
 function makeKey(policy, identity) {
   return `${env.RATE_LIMIT_NAMESPACE}:rl:v1:${policy}:${identity}`;
 }
-module.exports = { normalizeIp, identityDigest, makeKey };
+module.exports = { isVisitorAddress, normalizeIp, identityDigest, makeKey };

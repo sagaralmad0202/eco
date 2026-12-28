@@ -11,6 +11,7 @@
 
 const prisma = require("./prisma");
 const logger = require("./logger");
+const { step } = require("./tracing");
 const { pruneOld } = require("../services/notifications/notification.service");
 
 const GRACE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -51,7 +52,7 @@ function startTokenCleanup() {
   // A failure here must never take the process down: this is housekeeping,
   // not request handling.
   const run = () =>
-    Promise.all([pruneExpiredTokens(), pruneOld()]).catch((err) =>
+    step("delete expired tokens", {}, () => Promise.all([pruneExpiredTokens(), pruneOld()])).catch((err) =>
       logger.error({ err }, "Cleanup failed"),
     );
 

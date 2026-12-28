@@ -1,9 +1,9 @@
 const crypto = require("crypto");
-const bcrypt = require("bcryptjs");
 const prisma = require("../lib/prisma");
 const ApiError = require("../utils/ApiError");
 const { signupConsents } = require("../config/privacy.constants");
 const env = require("../config/env");
+const logger = require("../lib/logger");
 const { enqueue } = require("../lib/jobQueue");
 const live = require("../lib/live");
 const events = require("./notifications/events");
@@ -14,23 +14,7 @@ const {
   hashToken,
   expiryDateFrom,
 } = require("../utils/jwt");
-
-// Cost 12 ≈ 250ms per hash on typical hardware. High enough to make offline
-// brute-forcing expensive, low enough not to stall the event loop noticeably.
-const BCRYPT_ROUNDS = 12;
-
-// Burned once at startup so login can compare against SOMETHING when the
-// email does not exist, making a wrong email cost the same as a wrong
-// password. See the comment in login().
-//
-// Generated rather than hardcoded on purpose: bcryptjs short-circuits and
-// returns false immediately unless the hash is exactly 60 characters, which
-// would silently defeat the whole point. A hand-typed literal is one typo
-// away from that, and nothing would fail visibly.
-const DUMMY_PASSWORD_HASH = bcrypt.hashSync(
-  "a-password-nobody-will-ever-use",
-  BCRYPT_ROUNDS,
-);
+const { hashPassword, verifyPassword, needsRehash, pretendToVerify } = require("../utils/password");
 
 // Never return passwordHash. Defining the shape once prevents it leaking
 // from a route someone adds later.
@@ -119,14 +103,14 @@ async function sendVerification(user) {
       expiresInLabel: humanizeDuration(env.EMAIL_VERIFICATION_EXPIRES_IN),
     });
   } catch (err) {
-    console.error("[mail] failed to enqueue verification email:", err.message);
+    logger.error({ err, email: "verification" }, "Could not queue an email");
   }
 }
 
 async function register({ email, password, fullName, marketingOptIn = false }) {
   const nameToUse =
     fullName && fullName.trim() ? fullName.trim() : email.split("@")[0];
-  const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+  const passwordHash = await hashPassword(password);
   const now = new Date();
 
   // The validator has already required the privacy notice and the 18+
@@ -156,15 +140,30 @@ async function register({ email, password, fullName, marketingOptIn = false }) {
   return { user: toPublicUser(user), ...tokens };
 }
 
+/**
+ * Replaces an older kind of hash. Only possible while signing in, the one moment
+ * the password is known. Never in the way: the customer is already signed in, and
+ * a password that was changed in the same moment is left alone.
+ */
+async function storeAgain(user, password) {
+  try {
+    await prisma.user.updateMany({
+      where: { id: user.id, passwordHash: user.passwordHash },
+      data: { passwordHash: await hashPassword(password) },
+    });
+  } catch (err) {
+    logger.warn({ err, userId: user.id }, "Could not renew a password hash");
+  }
+}
+
 async function login({ email, password }) {
   const user = await prisma.user.findUnique({ where: { email } });
 
-  // Compare against a dummy hash when the user does not exist, so that a
-  // wrong email and a wrong password take the same time to answer. Skipping
-  // this leaks which emails are registered via response timing.
-  const hashToCompare = user?.passwordHash ?? DUMMY_PASSWORD_HASH;
-
-  const passwordMatches = await bcrypt.compare(password, hashToCompare);
+  // A wrong email must not answer faster than a wrong password: the difference
+  // would tell which emails are registered.
+  const passwordMatches = user
+    ? await verifyPassword(password, user.passwordHash)
+    : await pretendToVerify(password, email);
 
   // One vague message for both cases, on purpose — never confirm that an
   // email exists to someone who cannot log in.
@@ -177,6 +176,7 @@ async function login({ email, password }) {
   }
 
   const tokens = await issueTokens(user);
+  if (needsRehash(user.passwordHash)) await storeAgain(user, password);
 
   return {
     user: toPublicUser(user),
@@ -326,7 +326,7 @@ async function forgotPassword({ email }) {
       expiresInLabel: humanizeDuration(env.PASSWORD_RESET_EXPIRES_IN),
     });
   } catch (err) {
-    console.error("[mail] failed to enqueue password reset email:", err.message);
+    logger.error({ err, email: "password-reset" }, "Could not queue an email");
   }
 }
 
@@ -356,7 +356,7 @@ async function resetPassword({ token, password }) {
   // a deactivated account, even if the link itself is still valid.
   if (!record.user.isActive) throw invalid;
 
-  const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+  const passwordHash = await hashPassword(password);
 
   // One transaction for all three writes. If consuming the token failed after
   // the password was already written, the link would stay usable — and a reset
@@ -385,11 +385,12 @@ async function changePassword({ userId, currentPassword, newPassword }) {
 
   if (!user) throw ApiError.unauthorized("Account not found");
 
-  const matches = await bcrypt.compare(currentPassword, user.passwordHash);
-  if (!matches)
-    throw ApiError.unauthorized("Your current password is incorrect");
+  const matches = await verifyPassword(currentPassword, user.passwordHash);
+  // The session is fine here. The code of its own tells the apps not to renew
+  // it and send the same wrong password a second time.
+  if (!matches) throw new ApiError(401, "Your current password is incorrect", undefined, "WRONG_PASSWORD");
 
-  const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+  const passwordHash = await hashPassword(newPassword);
 
   await prisma.$transaction([
     prisma.user.update({ where: { id: userId }, data: { passwordHash } }),

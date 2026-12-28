@@ -4,7 +4,7 @@ const prisma = require("../lib/prisma");
 const ApiError = require("../utils/ApiError");
 const env = require("../config/env");
 const logger = require("../lib/logger");
-const { getRazorpayClient } = require("../lib/razorpay.client");
+const { razorpay } = require("../lib/razorpay");
 
 // Saved cards live at Razorpay as tokens under one Razorpay customer per user.
 // This server never receives or stores a card number or CVV, and it never hands the
@@ -47,13 +47,15 @@ async function ensureCustomer(userId) {
 
   // fail_existing "0" returns the existing customer for this email instead of an
   // error, so a retry after a lost response never creates a second customer.
-  const customer = await getRazorpayClient().customers.create({
-    name: user.fullName?.slice(0, 50) || "eco customer",
-    email: user.email,
-    ...(user.phone ? { contact: user.phone } : {}),
-    fail_existing: "0",
-    notes: { internalUserId: user.id },
-  });
+  const customer = await razorpay((client) =>
+    client.customers.create({
+      name: user.fullName?.slice(0, 50) || "eco customer",
+      email: user.email,
+      ...(user.phone ? { contact: user.phone } : {}),
+      fail_existing: "0",
+      notes: { internalUserId: user.id },
+    }),
+  );
   if (!customer?.id?.startsWith("cust_")) {
     throw new Error("Razorpay returned an invalid customer");
   }
@@ -71,7 +73,7 @@ async function ensureCustomer(userId) {
 }
 
 async function fetchCardTokens(customerId) {
-  const response = await getRazorpayClient().customers.fetchTokens(customerId);
+  const response = await razorpay((client) => client.customers.fetchTokens(customerId));
   return (response?.items ?? []).filter((token) => token?.method === "card" && token.card);
 }
 
@@ -101,7 +103,7 @@ async function deleteSavedCard(userId, cardId) {
   const token = tokens.find((item) => publicCardId(item.id) === cardId);
   if (!token) throw ApiError.notFound("Saved card not found");
 
-  await getRazorpayClient().customers.deleteToken(user.razorpayCustomerId, token.id);
+  await razorpay((client) => client.customers.deleteToken(user.razorpayCustomerId, token.id));
 }
 
 // Starts adding a card: a Rs 1 Razorpay order the app pays with the new card.
@@ -114,12 +116,14 @@ async function startCardVerification(userId) {
 
   let order;
   try {
-    order = await getRazorpayClient().orders.create({
-      amount: VERIFICATION_AMOUNT,
-      currency: "INR",
-      receipt: `card-${Date.now().toString(36)}`,
-      notes: { purpose: VERIFICATION_PURPOSE, internalUserId: userId },
-    });
+    order = await razorpay((client) =>
+      client.orders.create({
+        amount: VERIFICATION_AMOUNT,
+        currency: "INR",
+        receipt: `card-${Date.now().toString(36)}`,
+        notes: { purpose: VERIFICATION_PURPOSE, internalUserId: userId },
+      }),
+    );
   } catch (error) {
     if (error instanceof ApiError) throw error;
     throw ApiError.badGateway("Could not start card verification. Please retry.");
@@ -153,18 +157,19 @@ function isFullyRefunded(payment) {
 // Gives the Rs 1 back. Safe to repeat and to race with the webhook: Razorpay refuses to
 // refund more than was paid, so a second full refund is an error, not a double refund.
 async function refundVerification(payment) {
-  const { payments } = getRazorpayClient();
   if (isFullyRefunded(payment)) return;
   if (payment.status === "authorized") {
-    await payments.capture(payment.id, payment.amount, payment.currency);
+    await razorpay((client) => client.payments.capture(payment.id, payment.amount, payment.currency));
   }
   try {
-    await payments.refund(payment.id, {
-      amount: payment.amount,
-      notes: { purpose: VERIFICATION_PURPOSE },
-    });
+    await razorpay((client) =>
+      client.payments.refund(payment.id, {
+        amount: payment.amount,
+        notes: { purpose: VERIFICATION_PURPOSE },
+      }),
+    );
   } catch (error) {
-    const latest = await payments.fetch(payment.id).catch(() => null);
+    const latest = await razorpay((client) => client.payments.fetch(payment.id)).catch(() => null);
     if (!latest || !isFullyRefunded(latest)) throw error;
   }
 }
@@ -187,15 +192,15 @@ async function confirmCardVerification(
     throw ApiError.badRequest("Razorpay signature verification failed");
   }
 
-  const client = getRazorpayClient();
   let order;
   let payment;
   try {
     [order, payment] = await Promise.all([
-      client.orders.fetch(razorpayOrderId),
-      client.payments.fetch(razorpayPaymentId),
+      razorpay((client) => client.orders.fetch(razorpayOrderId)),
+      razorpay((client) => client.payments.fetch(razorpayPaymentId)),
     ]);
-  } catch {
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
     throw ApiError.badGateway("Could not confirm the card with Razorpay. Please retry.");
   }
 
@@ -237,11 +242,10 @@ async function confirmCardVerification(
 // before it could confirm. Returns false when the payment is not a card verification.
 async function refundVerificationFromWebhook(entity) {
   if (entity.amount !== VERIFICATION_AMOUNT) return false;
-  const client = getRazorpayClient();
-  const order = await client.orders.fetch(entity.order_id);
+  const order = await razorpay((client) => client.orders.fetch(entity.order_id));
   if (!isVerificationOrder(order)) return false;
   // The event is a snapshot; the app's confirmation may have refunded it since.
-  await refundVerification(await client.payments.fetch(entity.id));
+  await refundVerification(await razorpay((client) => client.payments.fetch(entity.id)));
   return true;
 }
 

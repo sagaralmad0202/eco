@@ -1,5 +1,6 @@
 const { randomUUID } = require("crypto");
 
+const logger = require("../lib/logger");
 const prisma = require("../lib/prisma");
 const {
   CHECKOUT_TRANSACTION_OPTIONS,
@@ -16,6 +17,7 @@ const {
 } = require("../utils/money");
 const { calculateTotals } = require("../utils/checkoutTotals");
 const { bestAutoOffer } = require("./offer.service");
+const { takeStock, returnStock, showStock } = require("./inventory.service");
 const { expectedDelivery } = require("../utils/delivery");
 const publicMediaUrl = require("../utils/publicMediaUrl");
 
@@ -188,7 +190,7 @@ async function consumeCoupon(tx, coupon, now) {
 }
 
 async function createOrder(userId, { addressId, couponCode }) {
-  return prisma.$transaction(async (tx) => {
+  const { order, changes } = await prisma.$transaction(async (tx) => {
     const address = await tx.address.findFirst({
       where: { id: addressId, userId },
     });
@@ -308,25 +310,13 @@ async function createOrder(userId, { addressId, couponCode }) {
       discount = chosen.discount;
     }
 
-    // Atomically reserve inventory for each variant in the order.
-    // If any item cannot be decremented (due to concurrent checkouts or insufficient stock),
-    // the conditional update returns count !== 1, aborting the transaction before any payment occurs.
-    for (const item of orderItems) {
-      const stockResult = await tx.productVariant.updateMany({
-        where: {
-          id: item.variantId,
-          isActive: true,
-          stock: { gte: item.quantity },
-          product: { isActive: true },
-        },
-        data: { stock: { decrement: item.quantity } },
-      });
-
-      if (stockResult.count !== 1) {
-        throw ApiError.conflict(
-          `Insufficient stock for ${item.productName} (${item.variantTitle})`,
-        );
-      }
+    // Reserve the pieces. If another checkout was quicker for one of them, the
+    // whole transaction is undone before any payment happens.
+    const { changes, missing } = await takeStock(tx, orderItems);
+    if (missing) {
+      throw ApiError.conflict(
+        `Insufficient stock for ${missing.productName} (${missing.variantTitle})`,
+      );
     }
 
     // Coupons reduce the taxable goods value. Reusing the cart helper keeps
@@ -372,8 +362,10 @@ async function createOrder(userId, { addressId, couponCode }) {
       },
       include: orderInclude,
     });
-    return serialiseOrder(order);
+    return { order: serialiseOrder(order), changes };
   }, CHECKOUT_TRANSACTION_OPTIONS);
+  showStock(changes); // the buyer does not wait for this
+  return order;
 }
 
 async function listOrders(userId, { page, limit }) {
@@ -435,7 +427,7 @@ async function rateOrder(userId, id, rating) {
 }
 
 async function cancelOrder(userId, id) {
-  const cancelled = await prisma.$transaction(async (tx) => {
+  const { cancelled, changes } = await prisma.$transaction(async (tx) => {
     const order = await tx.order.findFirst({
       where: { id, userId },
       include: { items: true },
@@ -465,14 +457,7 @@ async function cancelOrder(userId, id) {
     }
 
     // Release the reserved inventory back to available stock
-    for (const item of order.items ?? []) {
-      if (item.variantId) {
-        await tx.productVariant.updateMany({
-          where: { id: item.variantId },
-          data: { stock: { increment: item.quantity } },
-        });
-      }
-    }
+    const changes = await returnStock(tx, order.items);
 
     // usedCount doubles as a coupon reservation count while a pending order is
     // retryable. Release that reservation exactly once when the status change
@@ -491,11 +476,15 @@ async function cancelOrder(userId, id) {
 
     // Payment state is intentionally untouched. A PAID payment remains PAID
     // until the future Razorpay refund workflow changes it to REFUNDED.
-    return serialiseOrder(cancelled);
+    return { cancelled: serialiseOrder(cancelled), changes };
   });
+  showStock(changes);
   events.orderCancelledByCustomer(cancelled);
   return cancelled;
 }
+
+// The rest waits for the next sweep, a minute later.
+const EXPIRED_PER_SWEEP = 100;
 
 /**
  * Sweeps and releases expired PENDING reservations that timed out before payment.
@@ -516,28 +505,23 @@ async function releaseExpiredReservations(now = new Date()) {
       },
     },
     include: { items: true },
+    orderBy: { placedAt: "asc" },
+    take: EXPIRED_PER_SWEEP,
   });
 
   let releasedCount = 0;
 
   for (const order of expiredOrders) {
     try {
-      await prisma.$transaction(async (tx) => {
+      const changes = await prisma.$transaction(async (tx) => {
         const updated = await tx.order.updateMany({
           where: { id: order.id, status: "PENDING" },
           data: { status: "CANCELLED" },
         });
 
-        if (updated.count !== 1) return;
+        if (updated.count !== 1) return null;
 
-        for (const item of order.items ?? []) {
-          if (item.variantId) {
-            await tx.productVariant.updateMany({
-              where: { id: item.variantId },
-              data: { stock: { increment: item.quantity } },
-            });
-          }
-        }
+        const returned = await returnStock(tx, order.items);
 
         if (order.couponCode) {
           await tx.coupon.updateMany({
@@ -545,10 +529,14 @@ async function releaseExpiredReservations(now = new Date()) {
             data: { usedCount: { decrement: 1 } },
           });
         }
+        return returned;
       });
+      if (!changes) continue; // paid or cancelled in the meantime
       releasedCount++;
-    } catch {
-      // Continue sweeping other orders even if one transaction errors
+      showStock(changes);
+    } catch (err) {
+      // The other orders are still released, and this one is tried again.
+      logger.warn({ err, orderId: order.id }, "An expired order could not be released");
     }
   }
 

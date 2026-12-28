@@ -136,6 +136,33 @@ describe("request timeout", () => {
     // Let the handler finish; ERR_HTTP_HEADERS_SENT must be absorbed.
     await new Promise((r) => setTimeout(r, 150));
   });
+
+  test("whatever checks or stores a password may take longer", async () => {
+    const slow = express();
+    slow.use(requestTimeout({ ms: 30, paymentMs: 5000 }));
+    slow.use((_req, res) => setTimeout(() => res.headersSent || res.send("done"), 90));
+    const status = async (method, path) => [`${method} ${path}`, (await request(slow)[method](path)).status];
+    const longer = [
+      ["post", "/api/auth/login"],
+      ["post", "/api/auth/register"],
+      ["post", "/api/auth/reset-password"],
+      ["post", "/api/auth/change-password"],
+      ["post", "/api/auth/oauth/google/native"],
+      ["get", "/api/auth/oauth/google/callback?code=x"],
+      ["delete", "/api/users/me"],
+      ["delete", "/api/account/me"],
+    ];
+    const usual = [
+      ["get", "/api/auth/me"],
+      ["post", "/api/auth/refresh"],
+      ["post", "/api/auth/logout"],
+      ["get", "/api/users/me"],
+    ];
+    const answers = Object.fromEntries(await Promise.all([...longer, ...usual].map((one) => status(...one))));
+    expect(answers).toEqual(
+      Object.fromEntries([...longer.map(([m, p]) => [`${m} ${p}`, 200]), ...usual.map(([m, p]) => [`${m} ${p}`, 503])]),
+    );
+  });
 });
 
 describe("request id tracing", () => {

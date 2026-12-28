@@ -52,6 +52,15 @@ export default [
     rules: {
       // Matches the existing codebase style (unused args in express handlers).
       "no-unused-vars": ["error", { args: "none" }],
+      // SQL is written as a tagged template, which sends every value separately
+      // from the statement. These two take ready-made text.
+      "no-restricted-properties": [
+        "error",
+        ...["$queryRawUnsafe", "$executeRawUnsafe"].map((property) => ({
+          property,
+          message: "Use prisma.$queryRaw`…` or prisma.$executeRaw`…`: values can then never become SQL.",
+        })),
+      ],
     },
   },
   {

@@ -68,6 +68,14 @@ module.exports = function notificationStore() {
       },
       findUnique: async ({ where }) => db.notifications.find((n) => n.id === where.id) ?? null,
       count: async ({ where }) => db.notifications.filter((n) => matches(n, where)).length,
+      groupBy: async ({ by, where }) => {
+        const rows = db.notifications.filter((n) => matches(n, where));
+        const groups = Object.groupBy(rows, (row) => JSON.stringify(by.map((field) => row[field])));
+        return Object.values(groups).map((group) => ({
+          ...Object.fromEntries(by.map((field) => [field, group[0][field]])),
+          _count: { _all: group.length },
+        }));
+      },
       updateMany: async ({ where, data }) => {
         const rows = db.notifications.filter((n) => matches(n, where));
         rows.forEach((row) => Object.assign(row, data));

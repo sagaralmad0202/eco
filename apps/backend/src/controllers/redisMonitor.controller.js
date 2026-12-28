@@ -1,6 +1,7 @@
 const asyncHandler = require("../utils/asyncHandler");
 const ApiError = require("../utils/ApiError");
 const { cacheEventEmitter, cacheInspector } = require("../lib/cache");
+const { visitorAddress } = require("../utils/visitorAddress");
 
 /**
  * Live Redis Monitoring Controller
@@ -45,12 +46,7 @@ const streamEvents = (req, res) => {
  * Returns bounded history of recent cache operations
  */
 const getRecentEvents = asyncHandler(async (req, res) => {
-  const { limit = 100, type, keyPattern } = req.query;
-  const events = cacheEventEmitter.getRecentEvents({
-    limit: Math.min(200, Math.max(1, Number(limit) || 100)),
-    type: type || null,
-    keyPattern: keyPattern || null,
-  });
+  const events = cacheEventEmitter.getRecentEvents(req.query);
 
   res.json({
     success: true,
@@ -64,14 +60,8 @@ const getRecentEvents = asyncHandler(async (req, res) => {
  * SCAN-based incremental key discovery with pagination
  */
 const getKeys = asyncHandler(async (req, res) => {
-  const { pattern = "cache:*", cursor = "0", limit = 25, type } = req.query;
-
-  const result = await cacheInspector.scanKeys({
-    pattern: String(pattern).trim(),
-    cursor: String(cursor).trim(),
-    limit: Math.min(100, Math.max(5, Number(limit) || 25)),
-    typeFilter: type ? String(type).trim() : null,
-  });
+  const { type, ...page } = req.query;
+  const result = await cacheInspector.scanKeys({ ...page, typeFilter: type });
 
   res.json({ success: true, ...result });
 });
@@ -81,12 +71,7 @@ const getKeys = asyncHandler(async (req, res) => {
  * Deep inspection of a single Redis key and its structure
  */
 const inspectKey = asyncHandler(async (req, res) => {
-  const key = req.params.key;
-  if (!key) {
-    throw ApiError.badRequest("Key parameter is required");
-  }
-
-  const result = await cacheInspector.inspectKey(key);
+  const result = await cacheInspector.inspectKey(req.params.key);
   if (!result.found && result.error) {
     throw ApiError.badRequest(result.error);
   }
@@ -99,11 +84,7 @@ const inspectKey = asyncHandler(async (req, res) => {
  * Retrieve recorded cache lifecycle timeline for a specific key
  */
 const getKeyLifecycle = asyncHandler(async (req, res) => {
-  const key = req.params.key;
-  if (!key) {
-    throw ApiError.badRequest("Key parameter is required");
-  }
-
+  const { key } = req.params;
   const history = cacheEventEmitter.getKeyLifecycle(key);
   const currentKeyInfo = await cacheInspector.inspectKey(key);
 
@@ -124,17 +105,14 @@ const getKeyLifecycle = asyncHandler(async (req, res) => {
  * Bounded historical time-series analytics (hits, misses, hit ratio, latency, throughput)
  */
 const getAnalytics = asyncHandler(async (req, res) => {
-  const { range = "1h" } = req.query;
-  const validRanges = ["5m", "15m", "1h"];
-  const selectedRange = validRanges.includes(range) ? range : "1h";
-
-  const timeSeries = cacheEventEmitter.getTimeSeriesMetrics(selectedRange);
+  const { range } = req.query;
+  const timeSeries = cacheEventEmitter.getTimeSeriesMetrics(range);
   const overview = await cacheInspector.getOverviewMetrics();
 
   res.json({
     success: true,
     data: {
-      range: selectedRange,
+      range,
       overview: overview.cache,
       memory: overview.memory,
       timeSeries,
@@ -148,14 +126,10 @@ const getAnalytics = asyncHandler(async (req, res) => {
  */
 const deleteKey = asyncHandler(async (req, res) => {
   const { key } = req.body;
-  if (!key || typeof key !== "string") {
-    throw ApiError.badRequest("Valid key name is required");
-  }
-
   const audit = {
     userId: req.user?.id,
     email: req.user?.email || "admin",
-    ip: req.ip,
+    ip: visitorAddress(req),
   };
 
   const result = await cacheInspector.deleteKey(key, audit);
@@ -168,14 +142,10 @@ const deleteKey = asyncHandler(async (req, res) => {
  */
 const invalidatePattern = asyncHandler(async (req, res) => {
   const { pattern } = req.body;
-  if (!pattern || typeof pattern !== "string") {
-    throw ApiError.badRequest("Valid pattern is required");
-  }
-
   const audit = {
     userId: req.user?.id,
     email: req.user?.email || "admin",
-    ip: req.ip,
+    ip: visitorAddress(req),
   };
 
   try {

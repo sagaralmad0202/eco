@@ -1,5 +1,6 @@
 const multer = require("multer");
 const ApiError = require("../utils/ApiError");
+const onePicture = require("./onePicture");
 
 const ALLOWED_MIMES = new Set([
   "image/jpeg",
@@ -26,4 +27,4 @@ const upload = multer({ storage, fileFilter, limits: { fileSize: MAX_SIZE } });
 
 // Export the configured single-file middleware.  Usage:
 //   router.post("/me/avatar", authenticate, avatarUpload, controller.uploadAvatar);
-module.exports = upload.single("avatar");
+module.exports = onePicture(upload.single("avatar"), MAX_SIZE);

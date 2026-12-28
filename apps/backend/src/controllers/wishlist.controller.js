@@ -1,9 +1,14 @@
 const asyncHandler = require("../utils/asyncHandler");
 const wishlistService = require("../services/wishlist.service");
 
+// Everything, unless the client asks for a page. The hearts on the product
+// cards need to know every saved product.
 const list = asyncHandler(async (req, res) => {
-  const items = await wishlistService.listWishlist(req.user.id);
-  res.json({ success: true, data: items });
+  if (!req.query.limit) {
+    return res.json({ success: true, data: await wishlistService.listWishlist(req.user.id) });
+  }
+  const { items, pagination } = await wishlistService.pageOfWishlist(req.user.id, req.query);
+  return res.json({ success: true, data: items, pagination });
 });
 
 const addItem = asyncHandler(async (req, res) => {
