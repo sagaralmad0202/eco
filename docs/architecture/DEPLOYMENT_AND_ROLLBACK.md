@@ -181,6 +181,9 @@ So, in this order:
 4. `npm run release:check` in `apps/backend`, and a look at the admin site.
 5. After some days without trouble, remove `PASSWORD_HASHING`.
 
+The backend went live on 28 December 2026. Step 5 is still to come, and the two migrations have
+not run on the live database yet.
+
 ## Putting the shop online
 
 A browser keeps the shop's cookies only when shop and API are one website for it. With the
@@ -300,14 +303,15 @@ and with Redis in CI. A real load balancer has not been tested.
 
 ## Known limits
 
-- The free service sleeps after 15 minutes without visitors. Seen on the live admin site on
-  28 December: Render refuses the first request at once (429, not as JSON, with the header
-  `x-render-routing: hibernate-rate-limited`), and that wakes nothing. A later one wakes the
-  server and waits for it, about 50 seconds (measured: 48 and 52 s). Netlify stops waiting
-  after 26 seconds (504), but the server goes on starting. Shop, admin and phone app know
-  these answers: they show placeholders and ask again for a minute or two. Whether Render lets
-  the next request in after the first pause of 5 seconds, or later, is not known yet. Only a
-  paid plan ends this.
+- The free service sleeps after 15 minutes without visitors, and starting it takes "about one
+  minute", says Render. Seen on the live admin site on 28 December: 48 s, 52 s, and once
+  3 minutes and 22 s. Render either lets requests wait meanwhile, or refuses the first one at
+  once (429, not as JSON, with the header `x-render-routing: hibernate-rate-limited`), and
+  that wakes nothing. Netlify stops waiting after 26 seconds (504), but the server goes on
+  starting. Shop, admin and phone app know these answers: they show placeholders and ask again
+  for a minute or two, and shop and admin ask for up to four minutes who is signed in. Then
+  they say that the server is not ready, with a button to try again. How soon after a refusal
+  Render lets the next request in is not known yet. Only a paid plan ends this.
 - The free server has a tenth of a processor. Imitated on a developer's computer with the
   same small share, a sign-in with an old password hash takes about 7 s, with a new one
   less than 1 s, and a photo of 12 megapixels 5 to 7 s. So whatever checks a password may
@@ -315,10 +319,12 @@ and with Redis in CI. A real load balancer has not been tested.
 - What goes through Netlify ends after 26 s.
 - Netlify's signature was tested with a small imitation that signs as Netlify describes it,
   not with Netlify itself.
-- The first run of the pipeline on GitHub is still to come. Everything in it ran on a
-  developer's computer, except the checks with Docker (`promtool`) and a real Redis.
+- The pipeline ran on GitHub for the first time on 28 December. It found two tests that
+  depended on the number of processor cores; with these repaired, all checks pass. Its last
+  job, the release, is off and has not run.
 - `scripts/release.js` was tested with a pretend Render, and its checks with a real
-  backend. It has not released to the live service yet.
+  backend. It has not released to the live service yet: the release of 28 December was done
+  by hand.
 
 ## Sources
 

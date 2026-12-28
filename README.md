@@ -43,9 +43,10 @@ Studio photos are staged in `local/media/<Collection>/` (git-ignored) and upload
 
 ## Documentation
 
+- [System design V2](docs/architecture/ECO_SYSTEM_DESIGN_V2.md): how eco works today and the 32 improvements of December 2026, with a [short summary](ECO_IMPLEMENTATION_SUMMARY.md)
 - [Deployment and rollback](docs/architecture/DEPLOYMENT_AND_ROLLBACK.md), [backup and recovery](docs/architecture/BACKUP_AND_RECOVERY.md)
 - [Testing](apps/backend/docs/TESTING.md) and [monitoring](apps/backend/docs/MONITORING.md)
-- [System design](docs/architecture/SYSTEM_DESIGN.md) and [production readiness](docs/architecture/PRODUCTION_READINESS.md)
+- The first [system design](docs/architecture/SYSTEM_DESIGN.md) and [production readiness](docs/architecture/PRODUCTION_READINESS.md)
 - [Product requirements](docs/product/requirement.md)
 - [Design guidelines](DESIGN.md), with mobile specifics in [`apps/mobile/DESIGN.md`](apps/mobile/DESIGN.md) and [`apps/mobile/DESIGN_SYSTEM.md`](apps/mobile/DESIGN_SYSTEM.md)
 - [Notifications](apps/backend/docs/NOTIFICATIONS.md): live, in the notification centre and by email

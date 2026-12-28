@@ -5,6 +5,9 @@
 **Infrastructure cost:** ₹0 / month
 **Capital required to launch:** ₹0
 
+> This is the proposal from before the project was built. What really runs today, with its
+> versions and services: [System design V2](../../../docs/architecture/ECO_SYSTEM_DESIGN_V2.md).
+
 ---
 
 ## Executive Summary
