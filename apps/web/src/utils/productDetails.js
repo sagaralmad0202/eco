@@ -81,6 +81,8 @@ const construction = [
   ["lining", "Lining"],
   ["hood", "Hood"],
   ["stretch", "Stretch"],
+  ["activity", "Activity"],
+  ["features", "Features"],
   ["sheer", "Sheer"],
   ["setContents", "Set includes"],
   ["packCount", "Items in pack"],
