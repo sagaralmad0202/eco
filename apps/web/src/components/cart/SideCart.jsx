@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import { useCart } from "../../hooks/useCart";
 import { removeCartItem } from "../../redux/slices/cartSlice";
 import { formatInr } from "../../utils/currency";
+import { TAX_NOTE } from "../../utils/storePolicy";
 import Thumb from "../common/Thumb";
 import PriceTag from "../product/PriceTag";
 
@@ -448,7 +449,7 @@ export default function SideCart({ isOpen, onClose }) {
                   </span>
                 </div>
                 <p className="text-sm text-neutral-500 text-left">
-                  Shipping and taxes calculated at checkout.
+                  {TAX_NOTE}. Shipping is calculated at checkout.
                 </p>
               </div>
 

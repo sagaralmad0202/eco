@@ -119,7 +119,14 @@ checkout summary can all read one response:
       }
     ],
     "totalQuantity": 2,
-    "subtotal": "5998.00"
+    "subtotal": "5998.00",
+    "shippingFee": "5.00",
+    "includedTax": "915.71",
+    "taxes": [
+      { "on": "Oversized Cotton Tee", "percent": 18, "amount": "914.95" },
+      { "on": "delivery", "percent": 18, "amount": "0.76" }
+    ],
+    "total": "6003.00"
   }
 }
 ```
@@ -137,8 +144,10 @@ Notes that matter when you build against this:
   zero, after the item was added. The line is still returned so you can grey it
   out and explain — it is excluded from `subtotal`.
 - **`exceedsStock`** means the saved quantity is now higher than what is left.
-- `subtotal` is the only total here. Shipping, tax and discounts belong to
-  checkout; a cart that guessed at them would disagree with the order.
+- **`total`** is what an order placed now would cost. `includedTax` is the GST
+  inside the prices and `taxes` says what it is on: show them, but never add them
+  to anything. Delivery has no `percent` (null) when the bag holds goods of both
+  rates.
 
 ### GET /cart
 

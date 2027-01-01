@@ -17,6 +17,7 @@ import { haptics, useAppTheme } from '@/theme';
 import { useCart } from '@/context/cart-context';
 import { useAuth } from '@/context/auth-context';
 import { formatInr } from '@/utils/currency';
+import { TAX_NOTE } from '@/constants/store-policy';
 
 /**
  * Cart in the HiFashion kit's style (Figma 969:9325): ✕, a tracked "CART" title, rows of photo
@@ -254,7 +255,7 @@ export default function BagScreen() {
                 <Text style={[headingFace, { color: accent, fontSize: fs(16), lineHeight: fs(16) * (34 / 16), letterSpacing: 3 }]}>{formatInr(subtotal || '0')}</Text>
               </View>
               <Text style={[headingFace, { color: colors.editorial.muted, fontSize: fs(14), lineHeight: fs(14) * (24 / 14), marginTop: s(7.9), maxWidth: s(320) }]}>
-                *shipping charges, taxes and discount codes are calculated at the time of accounting.
+                *{TAX_NOTE.toLowerCase()}. Shipping charges and discount codes are calculated at the time of accounting.
               </Text>
             </View>
             <KitBlackBar icon="bag" label="Buy now" a11y="Buy now, go to checkout" onPress={handleCheckout} />

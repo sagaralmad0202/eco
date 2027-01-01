@@ -6,8 +6,8 @@ import Header from "../components/layout/Header";
 import Footer from "../components/layout/Footer";
 import { useCart } from "../hooks/useCart";
 import { removeCartItem } from "../redux/slices/cartSlice";
+import PriceDetails from "../components/cart/PriceDetails";
 import TaxesShippingModal from "../components/cart/TaxesShippingModal";
-import { formatInr } from "../utils/currency";
 import PriceTag from "../components/product/PriceTag";
 import RailNotice from "../components/common/RailNotice";
 import Thumb from "../components/common/Thumb";
@@ -21,13 +21,8 @@ export default function Cart() {
     updateQuantity: setQuantity,
     changeQuantity,
     removeFromCart,
-    subtotal,
-    shippingFeeString,
+    amounts,
     delivery,
-    taxString,
-    totalString,
-    discountString,
-    offer,
     flushPendingUpdates,
     isComing,
     hasFailed,
@@ -81,15 +76,6 @@ export default function Cart() {
       setRemovingItemId(null);
     }
   };
-
-  const subtotalNum = Number(subtotal || 0);
-  // Shipping, tax, any automatic offer and the total come from the server's
-  // quote: the same numbers checkout charges (backend/src/utils/checkoutTotals.js).
-  // Never re-derive them here, or the bag and checkout show different totals.
-  const shippingEstimate = Number(shippingFeeString || 0);
-  const taxEstimate = Number(taxString || 0);
-  const discountAmount = Number(discountString || 0);
-  const orderTotal = Number(totalString || 0);
 
   return (
     <div className="nc-CartPage">
@@ -312,95 +298,16 @@ export default function Cart() {
 
               {cartItems.length > 0 ? (
                 <>
-                  <div className="mt-7 divide-y divide-neutral-200/70 dark:divide-neutral-700/80">
-                    <div className="flex justify-between pb-4">
-                      <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", color: "var(--text-secondary)" }}>Subtotal</span>
-                      <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", fontWeight: 600, color: "var(--text-main)" }}>{formatInr(subtotalNum)}</span>
+                  {delivery ? (
+                    <div className="mt-5 mb-4 flex justify-between gap-4 text-sm">
+                      <span className="text-neutral-500 dark:text-neutral-400">Expected delivery</span>
+                      <span className="text-right font-semibold text-neutral-900 dark:text-neutral-100">
+                        {formatDeliveryDates(delivery)}
+                      </span>
                     </div>
-                    {discountAmount > 0 ? (
-                      <div className="flex justify-between py-4">
-                        <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", color: "var(--text-secondary)" }}>
-                          Offer applied{offer?.code ? ` (${offer.code})` : ""}
-                        </span>
-                        <span className="text-green-700 dark:text-green-400" style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", fontWeight: 600 }}>
-                          −{formatInr(discountAmount)}
-                        </span>
-                      </div>
-                    ) : null}
-                    <div className="flex justify-between py-4 items-center">
-                      <button
-                        type="button"
-                        onClick={openShippingModal}
-                        className="group flex items-center gap-1.5 text-left cursor-pointer bg-transparent border-0 p-0"
-                        title="Click to view shipping rates & delivery policy"
-                      >
-                        <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", color: "var(--text-secondary)" }} className="group-hover:text-neutral-900 dark:group-hover:text-neutral-200 transition-colors underline-offset-2 hover:underline">
-                          Shipping estimate
-                        </span>
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          className="text-fg-tertiary group-hover:text-neutral-600 dark:group-hover:text-neutral-300 transition-colors"
-                        >
-                          <circle cx="12" cy="12" r="10" />
-                          <path d="M12 16v-4" />
-                          <path d="M12 8h.01" />
-                        </svg>
-                      </button>
-                      <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", fontWeight: 600, color: "var(--text-main)" }}>{formatInr(shippingEstimate)}</span>
-                    </div>
-                    {delivery ? (
-                      <div className="flex justify-between gap-4 py-4 items-center">
-                        <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", color: "var(--text-secondary)" }}>
-                          Expected delivery
-                        </span>
-                        <span className="text-right" style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", fontWeight: 600, color: "var(--text-main)" }}>
-                          {formatDeliveryDates(delivery)}
-                        </span>
-                      </div>
-                    ) : null}
-                    <div className="flex justify-between py-4 items-center">
-                      <button
-                        type="button"
-                        onClick={openTaxesModal}
-                        className="group flex items-center gap-1.5 text-left cursor-pointer bg-transparent border-0 p-0"
-                        title="Click to view tax estimate & invoicing details"
-                      >
-                        <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", color: "var(--text-secondary)" }} className="group-hover:text-neutral-900 dark:group-hover:text-neutral-200 transition-colors underline-offset-2 hover:underline">
-                          Tax estimate
-                        </span>
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          className="text-fg-tertiary group-hover:text-neutral-600 dark:group-hover:text-neutral-300 transition-colors"
-                        >
-                          <circle cx="12" cy="12" r="10" />
-                          <path d="M12 16v-4" />
-                          <path d="M12 8h.01" />
-                        </svg>
-                      </button>
-                      <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "14px", fontWeight: 600, color: "var(--text-main)" }}>{formatInr(taxEstimate)}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between border-t border-neutral-200 dark:border-neutral-700 pt-4">
-                    <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "16px", fontWeight: 600, color: "var(--text-main)" }}>Order total</span>
-                    <span style={{ fontFamily: 'Poppins, "Poppins Fallback", sans-serif', fontSize: "16px", fontWeight: 600, color: "var(--text-main)" }}>{formatInr(orderTotal)}</span>
-                  </div>
+                  ) : null}
+                  {/* The server's quote for this bag: the same numbers checkout charges. */}
+                  <PriceDetails amounts={amounts} onShowShipping={openShippingModal} />
 
                   <button
                     type="button"
@@ -502,9 +409,7 @@ export default function Cart() {
         isOpen={isTaxShippingModalOpen}
         onClose={() => setIsTaxShippingModalOpen(false)}
         initialTab={taxShippingModalTab}
-        subtotal={subtotalNum}
-        shippingEstimate={shippingEstimate}
-        taxEstimate={taxEstimate}
+        amounts={amounts}
       />
     </div>
   );

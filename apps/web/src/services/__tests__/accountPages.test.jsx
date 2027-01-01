@@ -150,6 +150,29 @@ it("an order that failed to load can be tried again, and says what went wrong", 
   expect(await screen.findByText("Tunic 8", {}, { timeout: 4000 })).toBeTruthy();
 });
 
+it("an order says what the tax inside its total is on, and an older one shows the tax that was added", async () => {
+  const amounts = { subtotal: "944.00", discount: "0.00", shippingFee: "5.00" };
+  const included = { ...amounts, tax: "0.00", includedTax: "45.19", total: "949.00" };
+  const taxes = [{ on: "Tunic 1", percent: 5, amount: "44.95" }, { on: "delivery", percent: 5, amount: "0.24" }];
+  network.onGet("/orders/new").reply(200, { data: { ...order(1), ...included, taxes } });
+  network.onGet("/orders/unknown").reply(200, { data: { ...order(1), ...included, taxes: [] } });
+  network.onGet("/orders/old").reply(200, { data: { ...order(2), ...amounts, tax: "169.92", includedTax: "0.00", taxes: [], total: "1118.92" } });
+  const group = async (label) => (await screen.findByText(label)).closest("details").textContent;
+
+  open("/orders/new", null);
+  expect(await group("Inclusive of all taxes")).toBe("Inclusive of all taxes₹45.19GST 5% on Tunic 1₹44.95GST 5% on delivery₹0.24");
+  expect(await group("Total fees")).toBe("Total fees₹5.00Delivery fee₹5.00");
+  cleanup();
+
+  open("/orders/unknown", null);
+  expect(await group("Inclusive of all taxes")).toBe("Inclusive of all taxes₹45.19GST₹45.19");
+  cleanup();
+
+  open("/orders/old", null);
+  expect(await group("Total fees and taxes")).toBe("Total fees and taxes₹174.92Delivery fee₹5.00Tax₹169.92");
+  expect(screen.queryByText("Inclusive of all taxes")).toBeNull();
+});
+
 it("a saved product shows its saving, and 'Add to bag' lets the shopper choose a size first", async () => {
   const added = [];
   // As the server answers: a saved product comes without its sizes.

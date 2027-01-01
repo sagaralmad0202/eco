@@ -33,7 +33,6 @@ export interface Cart {
   totalQuantity: number;
   subtotal: string;
   shippingFee: string;
-  tax: string;
   total: string;
   /** When an order placed today is expected, as "YYYY-MM-DD" days. */
   delivery?: { from: string; to: string };

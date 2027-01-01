@@ -27,7 +27,7 @@ import { FadeImage } from '@/components/ui/fade-image';
 import ProductDetailsSkeleton from '@/components/product/ProductDetailsSkeleton';
 import { Touchable } from '@/components/ui/touchable';
 import { formatInr } from '@/utils/currency';
-import { RETURNS_DETAIL, RETURNS_NOTE } from '@/constants/store-policy';
+import { RETURNS_DETAIL, RETURNS_NOTE, TAX_NOTE } from '@/constants/store-policy';
 import { EditorialFooter } from '@/components/home/editorial/editorial-footer';
 import { KitHeart } from '@/components/home/editorial/kit-heart';
 import { KitIcon, type KitIconName } from '@/components/home/editorial/kit-icon';
@@ -553,6 +553,7 @@ export default function ProductDetailScreen() {
                 <View style={[styles.row, { marginTop: s(8) }]}>
                   <RollingText style={[headingFace, { color: colors.editorial.price, fontSize: fs(18), lineHeight: fs(18) * (21 / 18) }]}>{displayPrice}</RollingText>
                 </View>
+                <Text style={[headingFace, { color: muted, fontSize: fs(12), lineHeight: fs(12) * (14 / 12), marginTop: s(4) }]}>{TAX_NOTE}</Text>
               </Reveal>
 
               {/* Colour dots and round sizes on one line, as the kit draws them; they wrap when a style has more. */}

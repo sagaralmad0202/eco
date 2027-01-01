@@ -27,7 +27,7 @@ The screens show and change whatever database the backend is connected to. If th
 - `src/pages`: one file per screen. `src/components`: shared parts. `src/lib`: the API client, sign-in and formats.
 - The server side is `apps/backend/src/routes/admin.routes.js` and `src/services/admin`. New products use the existing `POST /api/products`.
 - A sale is an order that was paid and not cancelled or returned. Days and months follow Indian time.
-- The dashboard can be narrowed by dates, category, state and payment method. With a category chosen, sales count only that category's items, before discounts, delivery and tax. The to-do list and the monthly target always cover the whole shop.
+- The dashboard can be narrowed by dates, category, state and payment method. With a category chosen, sales count only that category's items, before discounts and delivery. The to-do list and the monthly target always cover the whole shop.
 - The dashboard's cards can be dragged into another order at any time: with a mouse from anywhere on the card, on a touch screen by the handle on its top edge, or with the arrow keys on that handle. "Usual card order" puts them back. The order is saved in the browser (`src/lib/cardOrder.js`).
 - Dates are picked in the admin's own calendar (`DateInput.jsx`). Underneath it is still the browser's date field, so typing works too, and phones show their own picker.
 - Products can be shown as a list, a grid or a compact list. The browser remembers the choice (`ViewSwitch` and `DataList` in `ListPage.jsx`; another page only needs a `card`).

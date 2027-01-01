@@ -45,7 +45,8 @@ const EXPORT = [
   ['Items', (o) => o.items.map((i) => `${i.quantity} × ${i.productName} (${i.variantTitle}) ${i.sku}`).join('; ')],
   ['Discount', (o) => Number(o.discount)],
   ['Delivery', (o) => Number(o.shippingFee)],
-  ['Tax', (o) => Number(o.tax)],
+  // An order has one or the other: in its prices, or added to them before January 2027.
+  ['Tax', (o) => Number(o.tax) + Number(o.includedTax ?? 0)],
   ['Total', (o) => Number(o.total)],
 ]
 

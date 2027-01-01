@@ -8,7 +8,6 @@ interface CartContextType {
   cartCount: number;
   subtotal: string;
   shippingFee: string;
-  tax: string;
   total: string;
   isLoading: boolean;
   isMutating: boolean;
@@ -26,7 +25,6 @@ const CartContext = createContext<CartContextType>({
   cartCount: 0,
   subtotal: '0.00',
   shippingFee: '0.00',
-  tax: '0.00',
   total: '0.00',
   isLoading: false,
   isMutating: false,
@@ -154,7 +152,6 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const cartCount = cart?.totalQuantity ?? items.reduce((acc, i) => acc + i.quantity, 0);
   const subtotal = cart?.subtotal || '0.00';
   const shippingFee = cart?.shippingFee || '5.00';
-  const tax = cart?.tax || '0.00';
   const total = cart?.total || '0.00';
 
   return (
@@ -165,7 +162,6 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         cartCount,
         subtotal,
         shippingFee,
-        tax,
         total,
         isLoading,
         isMutating,

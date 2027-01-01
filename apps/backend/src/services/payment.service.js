@@ -514,6 +514,25 @@ async function reconcileCapturedPayment(payment) {
   });
 }
 
+/**
+ * Confirms an unpaid order if Razorpay has the money for it. Razorpay may not
+ * have told us yet, for example when a UPI payment was approved after the
+ * customer had closed the payment window.
+ */
+async function confirmIfPaid(userId, orderId) {
+  const attempts = await prisma.payment.findMany({
+    where: {
+      status: { in: ["PENDING", "FAILED"] },
+      providerOrderId: { startsWith: "order_" },
+      order: { id: orderId, userId, status: "PENDING" },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  for (const attempt of attempts) {
+    if (await reconcileCapturedPayment(attempt)) return;
+  }
+}
+
 async function verifyRazorpayPayment(userId, data) {
   const order = await prisma.order.findFirst({
     where: { id: data.orderId, userId },
@@ -607,6 +626,7 @@ async function verifyRazorpayPayment(userId, data) {
 
 module.exports = {
   createRazorpayOrder,
+  confirmIfPaid,
   verifyRazorpayPayment,
   verifyCheckoutSignature,
   assertGatewayPayment,

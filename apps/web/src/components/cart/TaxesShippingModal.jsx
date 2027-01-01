@@ -1,14 +1,13 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatInr } from "../../utils/currency";
-import { ORDER_STATUS_NOTE, RETURNS_NOTE, SHIPPING_NOTE } from "../../utils/storePolicy";
+import { ORDER_STATUS_NOTE, RETURNS_NOTE, SHIPPING_NOTE, TAX_NOTE } from "../../utils/storePolicy";
 
 export default function TaxesShippingModal({
   isOpen,
   onClose,
   initialTab = "shipping", // 'shipping' | 'taxes'
-  shippingEstimate = 0,
-  taxEstimate = 0,
+  amounts, // the server's quote for this bag, as in PriceDetails
 }) {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
@@ -41,9 +40,8 @@ export default function TaxesShippingModal({
     };
   }, [isOpen, onClose]);
 
-  // The server's quote for this bag (the same numbers checkout charges).
-  const shippingFee = Number(shippingEstimate) || 0;
-  const tax = Number(taxEstimate) || 0;
+  const shippingFee = Number(amounts.shippingFee);
+  const addedTax = Number(amounts.tax); // only by a server from before January 2027
 
   if (!isOpen) return null;
 
@@ -158,19 +156,23 @@ export default function TaxesShippingModal({
             <div className="flex items-center justify-between rounded-xl bg-neutral-50 p-3 dark:bg-neutral-800/50 border border-neutral-100 dark:border-neutral-800">
               <div>
                 <p className="font-semibold text-neutral-900 dark:text-white text-sm">
-                  Tax on this order
+                  Tax in your order total
                 </p>
-                <p className="text-neutral-500 dark:text-neutral-400 mt-0.5">Worked out on your items after any offer</p>
+                <p className="text-neutral-500 dark:text-neutral-400 mt-0.5">Worked out after any offer</p>
               </div>
               <span className="font-semibold text-neutral-900 dark:text-white text-sm">
-                {formatInr(tax)}
+                {formatInr(addedTax || amounts.includedTax)}
               </span>
             </div>
 
             <ul className="space-y-2 pt-1 text-neutral-500 dark:text-neutral-400 text-xs">
               <li className="flex items-start gap-2">
                 <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-blue-500 mt-1.5 shrink-0"></span>
-                <span>The tax shown here is the same at checkout.</span>
+                <span>
+                  {addedTax > 0
+                    ? "The tax shown here is the same at checkout."
+                    : `Our prices are ${TAX_NOTE.toLowerCase()}. Nothing is added at checkout.`}
+                </span>
               </li>
               <li className="flex items-start gap-2">
                 <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0"></span>

@@ -2,10 +2,10 @@ const { Prisma } = require("@prisma/client");
 
 const Decimal = Prisma.Decimal;
 
-const mockPrisma = { coupon: { findMany: jest.fn() } };
+const mockPrisma = { coupon: { findMany: jest.fn(), findUnique: jest.fn() } };
 jest.mock("../src/lib/prisma", () => mockPrisma);
 
-const { bestAutoOffer, serialiseOffer } = require("../src/services/offer.service");
+const { bestAutoOffer, chooseDiscount, serialiseOffer } = require("../src/services/offer.service");
 
 function coupon(code, overrides = {}) {
   return {
@@ -90,5 +90,45 @@ describe("bestAutoOffer", () => {
 
   test("serialises no offer as null", () => {
     expect(serialiseOffer(null)).toBeNull();
+  });
+});
+
+describe("chooseDiscount", () => {
+  const now = new Date("2026-12-03T18:00:00.000Z");
+  const typed = (overrides) => coupon("SAVE10", { autoApply: false, discountType: "PERCENT", value: new Decimal("10.00"), ...overrides });
+  beforeEach(() => mockPrisma.coupon.findMany.mockResolvedValue([]));
+
+  test("gives the typed code's discount, or nothing when there is no code and no offer", async () => {
+    mockPrisma.coupon.findUnique.mockResolvedValue(typed());
+
+    const chosen = await chooseDiscount("200.00", { couponCode: "SAVE10", now });
+
+    expect(serialiseOffer(chosen)).toEqual({ code: "SAVE10", discount: "20.00" });
+    expect(chosen.isAutomatic).toBe(false);
+    expect(await chooseDiscount("200.00", { now })).toBeNull();
+  });
+
+  test("gives the automatic offer when that takes off more", async () => {
+    mockPrisma.coupon.findUnique.mockResolvedValue(typed());
+    mockPrisma.coupon.findMany.mockResolvedValue([coupon("FLAT50", { value: new Decimal("50.00") })]);
+
+    const chosen = await chooseDiscount("200.00", { couponCode: "SAVE10", now });
+
+    expect(serialiseOffer(chosen)).toEqual({ code: "FLAT50", discount: "50.00" });
+    expect(chosen.isAutomatic).toBe(true);
+  });
+
+  test.each([
+    ["does not exist", null, "Coupon is invalid or inactive"],
+    ["is switched off", typed({ isActive: false }), "Coupon is invalid or inactive"],
+    ["has not started", typed({ startsAt: new Date("2026-12-04T00:00:00.000Z") }), "Coupon is not active yet"],
+    ["has ended", typed({ expiresAt: now }), "Coupon has expired"],
+    ["is used up", typed({ usageLimit: 3, usedCount: 3 }), "Coupon usage limit has been reached"],
+    ["needs a larger order", typed({ minOrderTotal: new Decimal("500.00") }), "Coupon requires a minimum subtotal of 500.00"],
+  ])("refuses a code that %s, even when there is an automatic offer", async (_why, found, message) => {
+    mockPrisma.coupon.findUnique.mockResolvedValue(found);
+    mockPrisma.coupon.findMany.mockResolvedValue([coupon("FLAT50")]);
+
+    await expect(chooseDiscount("200.00", { couponCode: "SAVE10", now })).rejects.toMatchObject({ statusCode: 400, message });
   });
 });

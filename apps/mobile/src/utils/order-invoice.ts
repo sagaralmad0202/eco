@@ -162,8 +162,9 @@ export function createOrderInvoiceHtml(order: OrderDetail, headingFont?: string 
       ${amount('Subtotal', money(order.subtotal))}
       ${discounted ? amount(order.couponCode ? `Discount (${order.couponCode})` : 'Discount', `−${money(order.discount)}`) : ''}
       ${amount('Shipping', money(order.shippingFee))}
-      ${amount(taxRate ? `Tax (${taxRate}%)` : 'Tax', money(order.tax))}
+      ${Number(order.tax) > 0 ? amount(taxRate ? `Tax (${taxRate}%)` : 'Tax', money(order.tax)) : ''}
       <tr class="grand"><th scope="row">${payment.paid ? 'Total paid' : 'Order total'}</th><td>${money(order.total)}</td></tr>
+      ${order.includedTax && Number(order.includedTax) > 0 ? amount('GST included in the total', money(order.includedTax)) : ''}
     </table>
   </div>
 

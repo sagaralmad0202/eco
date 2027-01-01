@@ -1,10 +1,10 @@
 const prisma = require("../lib/prisma");
 const { usualDelivery } = require("../utils/delivery");
 const ApiError = require("../utils/ApiError");
-const { calculateTotals } = require("../utils/checkoutTotals");
+const { calculateTotals, serialiseTaxes } = require("../utils/checkoutTotals");
 const publicMediaUrl = require("../utils/publicMediaUrl");
-const { toMoneyString, multiply, sum, round, toDecimal } = require("../utils/money");
-const { bestAutoOffer, serialiseOffer } = require("./offer.service");
+const { toMoneyString, multiply } = require("../utils/money");
+const { chooseDiscount, serialiseOffer } = require("./offer.service");
 
 // A cart belongs to EITHER a signed-in user or an anonymous session, never
 // both — the schema enforces that with two separate unique columns. Every
@@ -40,6 +40,7 @@ const cartInclude = {
               brand: true,
               image: true,
               isActive: true,
+              category: { select: { slug: true } }, // decides the GST rate
               images: { orderBy: { position: "asc" }, take: 1 },
             },
           },
@@ -48,6 +49,25 @@ const cartInclude = {
     },
   },
 };
+
+const isUnavailable = ({ variant }) =>
+  !variant.isActive || !variant.product.isActive || variant.stock === 0;
+
+// Unavailable lines are left out, so the total matches what would actually be
+// charged.
+function totalsOf(cart, discount) {
+  const sold = (cart?.items ?? []).filter((item) => !isUnavailable(item));
+  const { subtotal, shippingFee, taxes, tax, total } = calculateTotals(sold, discount);
+  return {
+    subtotal: toMoneyString(subtotal),
+    shippingFee: toMoneyString(shippingFee),
+    // The GST inside the prices, and what it is on. It is part of the total, not
+    // added to it.
+    includedTax: toMoneyString(tax),
+    taxes: serialiseTaxes(taxes),
+    total: toMoneyString(total),
+  };
+}
 
 // Prices are read fresh on every request and never stored on the cart item.
 // If a price changed since the item was added, the customer sees the new one
@@ -83,8 +103,7 @@ function serialiseItem(item) {
     // Flagged rather than hidden. Silently dropping a line the customer put
     // there is confusing; the drawer can grey it out and block checkout while
     // still showing what happened.
-    unavailable:
-      !variant.isActive || !variant.product.isActive || variant.stock === 0,
+    unavailable: isUnavailable(item),
     // The customer asked for more than is left. Checkout will need to clamp,
     // and the drawer should warn before they get that far.
     exceedsStock: item.quantity > variant.stock,
@@ -93,12 +112,6 @@ function serialiseItem(item) {
 
 function serialiseCart(cart) {
   const items = (cart?.items ?? []).map(serialiseItem);
-  const sellable = items.filter((item) => !item.unavailable);
-
-  // Unavailable lines are excluded so the total matches what would actually
-  // be charged.
-  const subtotal = sum(sellable.map((item) => item.lineTotal));
-  const { shippingFee, tax, total } = calculateTotals(subtotal);
 
   return {
     id: cart?.id ?? null,
@@ -109,40 +122,33 @@ function serialiseCart(cart) {
     // Accumulator is `count`, not `total` — `total` is the order total three
     // lines down, and shadowing it here reads like a bug even though it is not.
     totalQuantity: items.reduce((count, item) => count + item.quantity, 0),
-    subtotal: toMoneyString(subtotal),
-    // Added alongside subtotal rather than nested under a `totals` key, so
+    // Added alongside each other rather than nested under a `totals` key, so
     // existing clients that only read `subtotal` keep working untouched.
     //
     // No discount here: quoteCart adds one only when an automatic offer
     // applies, because a field that is permanently "0.00" invites someone to
     // start summing it.
-    shippingFee: toMoneyString(shippingFee),
-    tax: toMoneyString(tax),
-    total: toMoneyString(total),
+    ...totalsOf(cart),
     // The dates an order placed today is expected on.
     delivery: usualDelivery(),
   };
 }
 
 /**
- * The cart as checkout will charge it: when the shopper types no code, the
- * store's best automatic offer comes off the goods before shipping and tax,
- * exactly as createOrder computes it.
+ * The cart as checkout will charge it: the typed code, or else the store's
+ * best automatic offer, comes off the goods before shipping, exactly as
+ * createOrder computes it.
  */
-async function quoteCart(cart) {
+async function quoteCart(cart, { couponCode } = {}) {
   const quote = serialiseCart(cart);
-  const offer = await bestAutoOffer(quote.subtotal);
+  const offer = await chooseDiscount(quote.subtotal, { couponCode });
   if (!offer) return quote;
 
-  const goodsTotal = round(toDecimal(quote.subtotal).sub(offer.discount));
-  const { shippingFee, tax, total } = calculateTotals(goodsTotal);
   return {
     ...quote,
     discount: toMoneyString(offer.discount),
     offer: serialiseOffer(offer),
-    shippingFee: toMoneyString(shippingFee),
-    tax: toMoneyString(tax),
-    total: toMoneyString(total),
+    ...totalsOf(cart, offer.discount),
   };
 }
 
@@ -156,6 +162,31 @@ async function getCart(owner) {
   // empty cart rather than creating one keeps GET side-effect free — and
   // stops every crawler that hits the homepage from leaving a row behind.
   return quoteCart(cart);
+}
+
+/**
+ * What an order placed now would cost with this code. Checkout shows it when
+ * the shopper presses Apply. Nothing is saved and the code is not used up: the
+ * order itself checks the code again.
+ */
+async function quoteWithCode(owner, couponCode) {
+  const cart = await prisma.cart.findFirst({
+    where: ownerWhere(owner),
+    include: cartInclude,
+  });
+  if (!cart || cart.items.length === 0) throw ApiError.badRequest("Cart is empty");
+
+  const quote = await quoteCart(cart, { couponCode });
+  return {
+    // The automatic offer's code when that one takes off more.
+    couponCode: quote.offer?.code ?? couponCode,
+    subtotal: quote.subtotal,
+    discount: quote.discount ?? "0.00",
+    shippingFee: quote.shippingFee,
+    includedTax: quote.includedTax,
+    taxes: quote.taxes,
+    total: quote.total,
+  };
 }
 
 // Created lazily, on first add rather than on first look.
@@ -420,6 +451,7 @@ async function mergeGuestCart({ userId, sessionId }) {
 
 module.exports = {
   getCart,
+  quoteWithCode,
   addItem,
   updateItem,
   removeItem,

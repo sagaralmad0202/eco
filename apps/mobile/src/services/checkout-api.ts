@@ -26,7 +26,10 @@ export interface OrderHistoryItem extends CheckoutOrder {
   subtotal: string;
   discount: string;
   shippingFee: string;
+  /** Added to the prices. Only on orders from before January 2027, otherwise "0.00". */
   tax: string;
+  /** The GST inside the prices. Missing on an older server. */
+  includedTax?: string;
   placedAt: string;
   paymentStatus?: string | null;
   /** When it is expected, as "YYYY-MM-DD" days. Null once delivered or cancelled, missing on an older server. */

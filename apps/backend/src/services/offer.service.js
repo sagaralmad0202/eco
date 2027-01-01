@@ -1,4 +1,5 @@
 const prisma = require("../lib/prisma");
+const ApiError = require("../utils/ApiError");
 const { ZERO, calculateDiscount, toDecimal, toMoneyString } = require("../utils/money");
 
 /**
@@ -52,9 +53,68 @@ async function bestAutoOffer(subtotal, { now = new Date(), db = prisma } = {}) {
   return best;
 }
 
+/** Says why a typed code cannot be used for goods of this amount. */
+function validateCoupon(coupon, subtotal, now) {
+  if (!coupon || !coupon.isActive) {
+    throw ApiError.badRequest("Coupon is invalid or inactive");
+  }
+
+  if (coupon.startsAt && coupon.startsAt > now) {
+    throw ApiError.badRequest("Coupon is not active yet");
+  }
+
+  if (coupon.expiresAt && coupon.expiresAt <= now) {
+    throw ApiError.badRequest("Coupon has expired");
+  }
+
+  if (coupon.usageLimit != null && coupon.usedCount >= coupon.usageLimit) {
+    throw ApiError.badRequest("Coupon usage limit has been reached");
+  }
+
+  if (coupon.minOrderTotal && subtotal.lessThan(coupon.minOrderTotal)) {
+    throw ApiError.badRequest(
+      `Coupon requires a minimum subtotal of ${toMoneyString(coupon.minOrderTotal)}`,
+    );
+  }
+}
+
+/**
+ * The discount goods of this amount get: the typed code, or the store's
+ * automatic offer when that takes off more, so a shopper never pays more than
+ * the total the cart showed. The order and the quote before it both ask here.
+ *
+ * Returns { coupon, discount, isAutomatic } or null. Throws when the code
+ * cannot be used.
+ */
+async function chooseDiscount(subtotal, { couponCode, now = new Date(), db = prisma } = {}) {
+  const base = toDecimal(subtotal);
+
+  let typed = null;
+  if (couponCode) {
+    const coupon = await db.coupon.findUnique({ where: { code: couponCode } });
+    validateCoupon(coupon, base, now);
+    typed = {
+      coupon,
+      discount: calculateDiscount({
+        subtotal: base,
+        discountType: coupon.discountType,
+        value: coupon.value,
+        maxDiscount: coupon.maxDiscount,
+      }),
+      isAutomatic: false,
+    };
+  }
+
+  const automatic = await bestAutoOffer(base, { now, db });
+  if (automatic && (!typed || automatic.discount.greaterThan(typed.discount))) {
+    return { ...automatic, isAutomatic: true };
+  }
+  return typed;
+}
+
 /** What the storefront may see: the code and the rupees it takes off. */
 function serialiseOffer(best) {
   return best ? { code: best.coupon.code, discount: toMoneyString(best.discount) } : null;
 }
 
-module.exports = { bestAutoOffer, serialiseOffer };
+module.exports = { bestAutoOffer, chooseDiscount, serialiseOffer };

@@ -42,8 +42,14 @@ function write(state) {
 }
 
 /** Stable identity of "the order this click would place". */
-export function orderAttemptSignature({ cartFingerprint, addressId, couponCode }) {
-  return JSON.stringify([cartFingerprint ?? "", addressId ?? "", (couponCode ?? "").toUpperCase()]);
+export function orderAttemptSignature({ cartFingerprint, addressId, address, couponCode }) {
+  return JSON.stringify([
+    cartFingerprint ?? "",
+    addressId ?? "",
+    (couponCode ?? "").toUpperCase(),
+    // What the address says: a saved one can be edited between two attempts.
+    address ?? "",
+  ]);
 }
 
 export function orderAttemptKey(signature) {

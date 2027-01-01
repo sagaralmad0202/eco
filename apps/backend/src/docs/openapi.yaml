@@ -448,6 +448,30 @@ paths:
       responses:
         "201":
           description: Order created
+  /orders/quote:
+    post:
+      summary: Price the cart with a discount code
+      description: What an order placed now would cost. Places no order and does not use up the code. The store's automatic offer is returned instead when it takes off more.
+      tags:
+        - Orders
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [couponCode]
+              properties:
+                couponCode:
+                  type: string
+                  maxLength: 50
+      responses:
+        "200":
+          description: The code, subtotal, discount, shipping fee, total and the GST included in it, also line by line
+        "400":
+          description: The code cannot be used, or the cart is empty
   /payments/razorpay/create-order:
     post:
       summary: Create Razorpay order

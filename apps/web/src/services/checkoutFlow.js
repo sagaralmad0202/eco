@@ -31,8 +31,8 @@ const FINAL_TYPES = new Set([
 const isFinal = (error) => FINAL_TYPES.has(error.type) && error.code !== "IDEMPOTENCY_IN_PROGRESS";
 
 /** Create the order once per attempt. Re-clicks and retries reuse the key. */
-export async function placeOrder({ cartFingerprint, addressId, couponCode }) {
-  const key = orderAttemptKey(orderAttemptSignature({ cartFingerprint, addressId, couponCode }));
+export async function placeOrder({ cartFingerprint, addressId, address, couponCode }) {
+  const key = orderAttemptKey(orderAttemptSignature({ cartFingerprint, addressId, address, couponCode }));
   try {
     const response = await orderApi.create({ addressId, couponCode }, key);
     endOrderAttempt();
@@ -98,7 +98,7 @@ async function verifyUnconfirmed(orderId, payment) {
  * find out whether money already moved.
  *
  * @returns {Promise<
- *   { action: "done", verification } |      // paid: show success
+ *   { action: "done", verification } |      // paid: nothing is left to pay
  *   { action: "wait", verification } |      // authorized, awaiting capture
  *   { action: "cancelled" } |               // order expired/cancelled
  *   { action: "pay" }                       // safe to open Razorpay
@@ -111,7 +111,9 @@ export async function resolveBeforePaying(orderId) {
 
   if (order.status === "CONFIRMED" || order.paymentStatus === "PAID") {
     clearCheckoutSession();
-    return { action: "done", verification: { confirmed: true, orderId } };
+    // Paid, but too late: the order had been cancelled.
+    const refundRequired = order.status === "CANCELLED";
+    return { action: "done", verification: { confirmed: !refundRequired, refundRequired, orderId } };
   }
   if (order.status === "CANCELLED") {
     return { action: "cancelled" };
@@ -133,6 +135,29 @@ export async function resolveBeforePaying(orderId) {
   }
 
   return { action: "pay" };
+}
+
+/**
+ * Leaves an order that was placed but not paid, because the customer has changed
+ * what it should be. If it was paid after all, nothing new may be ordered.
+ *
+ * @returns Like resolveBeforePaying. "cancelled" means a new order may be placed.
+ */
+export async function leaveOrder(orderId) {
+  const state = await resolveBeforePaying(orderId);
+  if (state.action !== "pay") return state;
+
+  try {
+    await orderApi.cancel(orderId, { unpaidOnly: true });
+    return { action: "cancelled" };
+  } catch (thrown) {
+    const error = normalizeError(thrown);
+    if (error.status !== 409) throw error;
+    // Paid in the meantime, for example in the customer's UPI app.
+    const now = await resolveBeforePaying(orderId);
+    if (now.action === "pay") throw error;
+    return now;
+  }
 }
 
 export { unconfirmedPayment };

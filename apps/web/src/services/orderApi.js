@@ -38,6 +38,12 @@ export const orderApi = {
     return response.data;
   },
 
+  /** What the bag would cost with this discount code. Places nothing. */
+  async quote(couponCode) {
+    const response = await api.post("/orders/quote", { couponCode });
+    return response.data;
+  },
+
   async get(orderId) {
     const response = await api.get(`/orders/${orderId}`);
     return response.data;
@@ -50,8 +56,9 @@ export const orderApi = {
     return response.data;
   },
 
-  async cancel(orderId) {
-    const response = await api.post(`/orders/${orderId}/cancel`);
+  /** `unpaidOnly`: answers 409 and cancels nothing if the order was paid after all. */
+  async cancel(orderId, { unpaidOnly = false } = {}) {
+    const response = await api.post(`/orders/${orderId}/cancel`, { unpaidOnly });
     return response.data;
   },
 };

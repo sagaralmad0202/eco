@@ -1,3 +1,5 @@
+import { SELLER } from "./seller";
+
 const cleanText = (value) =>
   String(value ?? "")
     .normalize("NFKD")
@@ -29,33 +31,58 @@ const date = (value) => {
     day: "2-digit",
     month: "short",
     year: "numeric",
+    timeZone: "Asia/Kolkata",
   }).format(parsed);
 };
 
-const wrapText = (value, maxLength = 62) => {
-  const words = cleanText(value).split(" ").filter(Boolean);
+// How wide the characters from space to "~" are in the two fonts of the invoice,
+// in thousandths of the font size.
+const HELVETICA = [
+  278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556,
+  556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667,
+  611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667,
+  667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500,
+  222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
+];
+const HELVETICA_BOLD = [
+  278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556,
+  556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667,
+  611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667,
+  667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556,
+  278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584,
+];
+
+const textWidth = (value, size, bold = false) => {
+  const widths = bold ? HELVETICA_BOLD : HELVETICA;
+  const width = [...cleanText(value)].reduce((sum, character) => sum + widths[character.charCodeAt(0) - 32], 0);
+  return (width * size) / 1000;
+};
+
+/** Breaks a text into lines of at most `width`, inside a word only if the word alone is wider. */
+const wrapText = (value, width, size, bold = false) => {
+  const fits = (candidate) => textWidth(candidate, size, bold) <= width;
   const lines = [];
   let line = "";
 
-  words.forEach((word) => {
-    const chunks = word.match(new RegExp(`.{1,${maxLength}}`, "g")) ?? [word];
-    chunks.forEach((chunk) => {
-      if (!line) {
-        line = chunk;
-      } else if (`${line} ${chunk}`.length <= maxLength) {
-        line += ` ${chunk}`;
-      } else {
+  cleanText(value).split(" ").forEach((word) => {
+    const longer = line ? `${line} ${word}` : word;
+    if (fits(longer)) {
+      line = longer;
+      return;
+    }
+    if (line) lines.push(line);
+    line = "";
+    [...word].forEach((character) => {
+      if (!fits(line + character)) {
         lines.push(line);
-        line = chunk;
+        line = "";
       }
+      line += character;
     });
   });
 
-  if (line) lines.push(line);
-  return lines.length ? lines : [""];
+  return [...lines, line];
 };
-
-const textWidth = (value, size) => cleanText(value).length * size * 0.52;
 
 function createInvoicePages(order) {
   const pages = [];
@@ -82,17 +109,12 @@ function createInvoicePages(order) {
   const addPage = (continued = false) => {
     if (commands.length) pages.push(commands);
     commands = [];
-    y = 790;
+    y = 738;
 
-    text("CISECO", 48, y, 15, true);
-    text("ORDER INVOICE", 412, y + 1, 9, true, "0.38 0.38 0.36");
-    if (continued) text("CONTINUED", 480, y - 13, 7, false, "0.55 0.55 0.53");
+    text("eco", 48, 790, 15, true);
+    text("ORDER INVOICE", 412, 791, 9, true, "0.38 0.38 0.36");
+    if (continued) text("CONTINUED", 480, 777, 7, false, "0.55 0.55 0.53");
     line(48, 770, 547, 770, "0.12 0.12 0.12", 1.2);
-
-    if (continued) {
-      y = 738;
-      drawItemsHeader();
-    }
   };
 
   const drawItemsHeader = () => {
@@ -104,36 +126,57 @@ function createInvoicePages(order) {
     y -= 29;
   };
 
+  /** A heading with a name and details under it. Returns how far down they reach. */
+  const drawContact = (heading, name, details, x, top) => {
+    const columnWidth = 232;
+    text(heading, x, top, 8, true, "0.42 0.42 0.40");
+    let baseline = top - 4;
+    wrapText(name, columnWidth, 10, true).forEach((nameLine) => {
+      baseline -= 12;
+      text(nameLine, x, baseline, 10, true);
+    });
+    baseline -= 1;
+    details.filter(Boolean).flatMap((detail) => wrapText(detail, columnWidth, 8.5)).forEach((detailLine) => {
+      baseline -= 14;
+      text(detailLine, x, baseline, 8.5, false, "0.32 0.32 0.30");
+    });
+    return baseline;
+  };
+
   addPage();
   text(`Invoice ${orderNumber}`, 48, 742, 19, true);
   text(`Invoice date  ${date(order.placedAt)}`, 48, 724, 9, false, "0.42 0.42 0.40");
   text(`Payment status  ${order.paymentStatus || order.status || "Pending"}`, 48, 708, 9, false, "0.42 0.42 0.40");
   text(`Order status  ${order.status || "Pending"}`, 48, 692, 9, false, "0.42 0.42 0.40");
 
-  text("BILL TO", 48, 657, 8, true, "0.42 0.42 0.40");
-  text(customerName, 48, 641, 10, true);
-  text(order.user?.email || "", 48, 626, 8.5, false, "0.32 0.32 0.30");
-  text(order.shippingPhone || order.user?.phone || "", 48, 612, 8.5, false, "0.32 0.32 0.30");
+  const sellerEnd = drawContact("SOLD BY", SELLER.name, [
+    ...SELLER.address,
+    SELLER.gstin && `GSTIN ${SELLER.gstin}`,
+    SELLER.pan && `PAN ${SELLER.pan}`,
+  ], 315, 724);
 
-  text("SHIP TO", 315, 657, 8, true, "0.42 0.42 0.40");
-  const addressLines = [
+  // Names and addresses that need more lines push the rest of the page down.
+  const contactsTop = Math.min(692, sellerEnd) - 35;
+  const billToEnd = drawContact("BILL TO", customerName, [
+    order.user?.email,
+    order.shippingPhone || order.user?.phone,
+  ], 48, contactsTop);
+  const shipToEnd = drawContact("SHIP TO", customerName, [
     order.shippingLine1,
     order.shippingLine2,
     [order.shippingCity, order.shippingState, order.shippingPostalCode].filter(Boolean).join(", "),
     order.shippingCountry === "IN" ? "India" : order.shippingCountry,
-  ].filter(Boolean);
-  text(customerName, 315, 641, 10, true);
-  addressLines.slice(0, 4).forEach((addressLine, index) => {
-    text(addressLine, 315, 626 - index * 14, 8.5, false, "0.32 0.32 0.30");
-  });
+  ], 315, contactsTop);
+  y = Math.min(contactsTop - 73, billToEnd, shipToEnd) - 21;
 
   const paymentReference = order.payments?.find((payment) => payment.providerPaymentId)?.providerPaymentId;
   const rawProvider = order.payments?.[0]?.provider || "Online payment";
   const provider = rawProvider === "razorpay" ? "Razorpay" : rawProvider;
-  text(`Payment method  ${provider}`, 48, 563, 8.5, false, "0.32 0.32 0.30");
-  if (paymentReference) text(`Payment reference  ${paymentReference}`, 48, 549, 8.5, false, "0.32 0.32 0.30");
+  text(`Payment method  ${provider}`, 48, y, 8.5, false, "0.32 0.32 0.30");
+  if (paymentReference) text(`Payment reference  ${paymentReference}`, 48, y - 14, 8.5, false, "0.32 0.32 0.30");
 
-  y = 518;
+  y -= 45;
+  if (y < 300) addPage(true); // no room left for an item and the totals
   drawItemsHeader();
 
   const items = Array.isArray(order.items) ? order.items : [];
@@ -141,11 +184,12 @@ function createInvoicePages(order) {
     const description = [item.productName || "Item", item.variantTitle, item.sku ? `SKU ${item.sku}` : ""]
       .filter(Boolean)
       .join(" · ");
-    const descriptionLines = wrapText(description, 56);
+    const descriptionLines = wrapText(description, 250, 8.5, true);
     const rowHeight = Math.max(27, descriptionLines.length * 11 + 10);
 
-    if (y - rowHeight < 205) {
+    if (y - rowHeight < 205) { // below that is the room for the totals
       addPage(true);
+      drawItemsHeader();
     }
 
     descriptionLines.forEach((descriptionLine, index) => {
@@ -156,20 +200,19 @@ function createInvoicePages(order) {
     const unitPrice = money(item.unitPrice, currency);
     text(unitPrice, 415, y - 1, 8.1);
     const lineTotal = money(item.lineTotal ?? Number(item.unitPrice ?? 0) * Number(item.quantity ?? 1), currency);
-    text(lineTotal, 547 - textWidth(lineTotal, 8.1), y - 1, 8.1, true);
+    text(lineTotal, 547 - textWidth(lineTotal, 8.1, true), y - 1, 8.1, true);
 
     y -= rowHeight;
     line(48, y, 547, y, "0.91 0.91 0.89", 0.45);
     y -= 8;
   });
 
-  if (y < 202) addPage(true);
-
   const summaryRows = [
     ["Subtotal", money(order.subtotal, currency)],
     ...(Number(order.discount) > 0 ? [["Discount", `-${money(order.discount, currency)}`]] : []),
     ["Shipping", money(order.shippingFee, currency)],
-    ["Tax", money(order.tax, currency)],
+    // Only orders from before January 2027 had tax added to the prices.
+    ...(Number(order.tax) > 0 ? [["Tax", money(order.tax, currency)]] : []),
   ];
   y -= 10;
   summaryRows.forEach(([label, value]) => {
@@ -181,7 +224,26 @@ function createInvoicePages(order) {
   y -= 13;
   const total = money(order.total, currency);
   text("TOTAL", 355, y, 10, true);
-  text(total, 547 - textWidth(total, 10), y, 10, true);
+  text(total, 547 - textWidth(total, 10, true), y, 10, true);
+  if (Number(order.includedTax) > 0) {
+    const gst = money(order.includedTax, currency);
+    y -= 15;
+    text("GST included in the total", 355, y, 8.5, false, "0.38 0.38 0.36");
+    text(gst, 547 - textWidth(gst, 8.5), y, 8.5);
+
+    // What it is on, worded like on the order page. There is no list when the server cannot tell.
+    (order.taxes ?? []).forEach(({ on, percent, amount }) => {
+      const part = money(amount, currency);
+      const labelLines = wrapText(`GST${percent ? ` ${percent}%` : ""} on ${on}`, 184 - textWidth(part, 7.5), 7.5);
+      const height = labelLines.length * 10 + 3;
+      if (y - height < 60) addPage(true);
+      labelLines.forEach((labelLine, index) => {
+        text(labelLine, 355, y - 13 - index * 10, 7.5, false, "0.38 0.38 0.36");
+      });
+      text(part, 547 - textWidth(part, 7.5), y - 13, 7.5, false, "0.38 0.38 0.36");
+      y -= height;
+    });
+  }
 
   pages.push(commands);
 
@@ -189,7 +251,7 @@ function createInvoicePages(order) {
     page.push("0.88 0.88 0.86 RG 0.6 w 48 49 m 547 49 l S");
     page.push(`0.48 0.48 0.46 rg BT /F1 7 Tf 1 0 0 1 48 34 Tm (Generated electronically from the order record) Tj ET`);
     const pageLabel = `Page ${index + 1} of ${pages.length}`;
-    const pageLabelX = 547 - pageLabel.length * 7 * 0.52;
+    const pageLabelX = 547 - textWidth(pageLabel, 7);
     page.push(`0.48 0.48 0.46 rg BT /F1 7 Tf 1 0 0 1 ${pageLabelX.toFixed(2)} 34 Tm (${pageLabel}) Tj ET`);
   });
 
@@ -217,7 +279,7 @@ function createPdfBytes(pageCommands) {
     );
     objects.set(streamId, `<< /Length ${stream.length} >>\nstream\n${stream}endstream`);
   });
-  objects.set(infoId, `<< /Title (Order invoice) /Creator (Ciseco Store) >>`);
+  objects.set(infoId, `<< /Title (Order invoice) /Creator (eco) >>`);
 
   const maxId = infoId;
   let pdf = "%PDF-1.4\n";

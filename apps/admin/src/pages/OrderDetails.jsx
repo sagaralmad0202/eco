@@ -76,10 +76,12 @@ function Order({ order, onChange }) {
                 <Row label={`Discount${order.couponCode ? ` (${order.couponCode})` : ''}`}>−{money(order.discount)}</Row>
               )}
               <Row label="Delivery">{Number(order.shippingFee) ? money(order.shippingFee) : 'Free'}</Row>
-              <Row label="Tax">{money(order.tax)}</Row>
+              {/* Only orders from before January 2027 had tax added to the prices. */}
+              {Number(order.tax) > 0 && <Row label="Tax">{money(order.tax)}</Row>}
               <Row label="Total" strong>
                 {money(order.total)}
               </Row>
+              {Number(order.includedTax) > 0 && <Row label="GST included in the total">{money(order.includedTax)}</Row>}
             </dl>
           </Card>
         </div>

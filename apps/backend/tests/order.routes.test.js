@@ -4,6 +4,7 @@ const app = require("../src/app");
 describe("order route authentication", () => {
   test.each([
     ["post", "/api/orders"],
+    ["post", "/api/orders/quote"],
     ["get", "/api/orders"],
     ["get", "/api/orders/history"],
     ["get", "/api/orders/9ec040be-c3b1-42f7-bb02-8b6dc4cb3b06"],

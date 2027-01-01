@@ -709,7 +709,7 @@ function Filters({ filters, options, onChange }) {
       )}
       {filters.category && (
         <p className="basis-full text-[13px] text-fg-secondary">
-          Sales count only the items from this category, before discounts, delivery and tax.
+          Sales count only the items from this category, before discounts and delivery.
         </p>
       )}
     </div>

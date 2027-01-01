@@ -1,5 +1,7 @@
 const asyncHandler = require("../utils/asyncHandler");
 const orderService = require("../services/order.service");
+const cartService = require("../services/cart.service");
+const paymentService = require("../services/payment.service");
 
 const create = asyncHandler(async (req, res) => {
   const order = await orderService.createOrder(req.user.id, req.body);
@@ -8,6 +10,11 @@ const create = asyncHandler(async (req, res) => {
     message: "Order created successfully",
     data: order,
   });
+});
+
+const quote = asyncHandler(async (req, res) => {
+  const data = await cartService.quoteWithCode({ userId: req.user.id }, req.body.couponCode);
+  res.json({ success: true, data });
 });
 
 const list = asyncHandler(async (req, res) => {
@@ -30,7 +37,9 @@ const get = asyncHandler(async (req, res) => {
 });
 
 const cancel = asyncHandler(async (req, res) => {
-  const order = await orderService.cancelOrder(req.user.id, req.params.id);
+  const { unpaidOnly } = req.body;
+  if (unpaidOnly) await paymentService.confirmIfPaid(req.user.id, req.params.id);
+  const order = await orderService.cancelOrder(req.user.id, req.params.id, { unpaidOnly });
   res.json({
     success: true,
     message: "Order cancelled successfully",
@@ -47,4 +56,4 @@ const rate = asyncHandler(async (req, res) => {
   res.json({ success: true, message: "Rating saved", data: rating });
 });
 
-module.exports = { create, list, history, get, cancel, rate };
+module.exports = { create, quote, list, history, get, cancel, rate };

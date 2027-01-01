@@ -23,6 +23,24 @@ const accountApi = {
   },
 
   /**
+   * What the customer agreed to, such as news by email.
+   * @returns {Promise<Object>} { success, data: { marketing: { granted }, ... } }
+   */
+  async getPrivacy() {
+    const response = await api.get("/users/me/privacy");
+    return response.data;
+  },
+
+  /**
+   * Allow or stop news and offers by email.
+   * @param {boolean} marketing
+   */
+  async setMarketing(marketing) {
+    const response = await api.patch("/users/me/privacy", { marketing });
+    return response.data;
+  },
+
+  /**
    * Upload a new avatar image for the authenticated user.
    *
    * @param {File} file — the image File from an <input type="file">

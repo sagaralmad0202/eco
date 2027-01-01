@@ -163,6 +163,8 @@ function applyCart(state, cart) {
     });
 
   state.delivery = cart?.delivery ?? null;
+  state.includedTax = cart?.includedTax ?? "0.00";
+  state.taxes = cart?.taxes ?? [];
   const hasOptimisticUpdates = Object.keys(optQuantities).length > 0;
   if (state.items.length === 0) {
     state.totalQuantity = 0;
@@ -271,7 +273,11 @@ const initialState = {
   // that feeds display.
   subtotal: "0.00",
   shippingFee: "0.00",
+  // GST is inside the prices: `includedTax`, and `taxes` says what it is on. Only
+  // a server from before January 2027 adds `tax` to them.
   tax: "0.00",
+  includedTax: "0.00",
+  taxes: [],
   total: "0.00",
   // The automatic offer ("₹250 off applied for you") checkout will apply when
   // no code is typed, and how much it takes off.
@@ -515,11 +521,26 @@ export const selectCartCount = (state) => state.cart.totalQuantity;
 // exact string stays available for anywhere the charged amount is shown.
 export const selectCartSubtotal = (state) => Number(state.cart.subtotal);
 export const selectCartSubtotalString = (state) => state.cart.subtotal;
-export const selectCartShippingFeeString = (state) => state.cart.shippingFee;
-export const selectCartTaxString = (state) => state.cart.tax;
-export const selectCartTotalString = (state) => state.cart.total;
-export const selectCartDiscountString = (state) => state.cart.discount;
-export const selectCartOffer = (state) => state.cart.offer;
+
+/** What the bag costs, for the price box (components/cart/PriceDetails). */
+export const selectCartAmounts = createSelector([(state) => state.cart], (cart) => {
+  const listingPrice = cart.items
+    .filter((item) => !item.unavailable)
+    .reduce((sum, item) => sum + Math.max(item.price, Number(item.compareAtPrice)) * item.quantity, 0);
+  return {
+    listingPrice: listingPrice.toFixed(2),
+    subtotal: cart.subtotal,
+    discount: cart.discount,
+    couponCode: cart.offer?.code,
+    shippingFee: cart.shippingFee,
+    tax: cart.tax,
+    includedTax: cart.includedTax,
+    taxes: cart.taxes,
+    total: cart.total,
+    // The bag was changed here and the server has not priced it again yet.
+    isEstimate: Object.keys(cart.optimisticQuantities).length > 0 || cart.pendingRemoveIds.length > 0,
+  };
+});
 export const selectCartDelivery = (state) => state.cart.delivery;
 
 // Any line the server flagged. Checkout should refuse to proceed while this is

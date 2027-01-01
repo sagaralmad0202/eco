@@ -365,7 +365,7 @@ export default function AddAddressModal({ isOpen, onClose, onSuccess, defaultVal
                     name="line1"
                     type="text"
                     autoComplete="address-line1"
-                    placeholder="e.g. Plot no. 27, GDA Colony, Gokul Nagar"
+                    placeholder="e.g. Flat 12, MG Road"
                     value={form.line1}
                     onChange={handleChange}
                     className={inputCls}
@@ -379,7 +379,7 @@ export default function AddAddressModal({ isOpen, onClose, onSuccess, defaultVal
                     name="line2"
                     type="text"
                     autoComplete="address-line2"
-                    placeholder="e.g. Near Lal Hanuman Temple"
+                    placeholder="e.g. Near City Library"
                     value={form.line2}
                     onChange={handleChange}
                     className={inputCls}
@@ -409,7 +409,7 @@ export default function AddAddressModal({ isOpen, onClose, onSuccess, defaultVal
                     name="city"
                     type="text"
                     autoComplete="address-level2"
-                    placeholder="e.g. Kalaburagi"
+                    placeholder="e.g. Bengaluru"
                     value={form.city}
                     onChange={handleChange}
                     className={inputCls}

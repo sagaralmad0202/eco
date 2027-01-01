@@ -145,6 +145,49 @@ test("an order that is cancelled in the moment it is paid stays cancelled and as
   expect(await stockOf(variants[0])).toBe(5);
 });
 
+describe("leaving an order that is not paid for a new one", () => {
+  const leave = ({ user, order }) => as(user).post(`/orders/${order.id}/cancel`).send({ unpaidOnly: true });
+
+  test("cancels it and gives the stock back", async () => {
+    const { variants } = await createProduct({ sizes: [{ stock: 5 }] });
+    const purchase = await checkout([[variants[0], 2]]);
+    mockPayments.clear(); // the customer closed the payment window
+
+    expect((await leave(purchase)).status).toBe(200);
+    expect(await stateOf(purchase)).toEqual({ order: "CANCELLED", payment: "PENDING" });
+    expect(await stockOf(variants[0])).toBe(5);
+  });
+
+  test("confirms it if Razorpay has the money and did not tell us yet", async () => {
+    const { variants } = await createProduct({ sizes: [{ stock: 5 }] });
+    const purchase = await checkout([[variants[0], 2]]);
+
+    expect((await leave(purchase)).status).toBe(409);
+    expect(await stateOf(purchase)).toEqual({ order: "CONFIRMED", payment: "PAID" });
+    expect(await stockOf(variants[0])).toBe(3);
+  });
+
+  test("cancels nothing while Razorpay cannot be asked", async () => {
+    const { variants } = await createProduct();
+    const purchase = await checkout([[variants[0], 1]]);
+    const ask = jest.spyOn(mockGateway.orders, "fetchPayments").mockRejectedValue(new Error("no connection"));
+
+    expect((await leave(purchase)).status).toBe(503);
+    expect(await stateOf(purchase)).toEqual({ order: "PENDING", payment: "PENDING" });
+    ask.mockRestore();
+  });
+
+  test("leaves a paid order alone, which the customer can still cancel on the order's page", async () => {
+    const { variants } = await createProduct();
+    const purchase = await checkout([[variants[0], 1]]);
+    await verify(purchase);
+
+    expect((await leave(purchase)).status).toBe(409);
+    expect((await stateOf(purchase)).order).toBe("CONFIRMED");
+    expect((await as(purchase.user).post(`/orders/${purchase.order.id}/cancel`)).status).toBe(200);
+  });
+});
+
 test("asks the database as often for eight sizes as for one", async () => {
   const { variants } = await createProduct({ sizes: Array.from({ length: 8 }, () => ({})) });
   const confirm = async (lines) => {

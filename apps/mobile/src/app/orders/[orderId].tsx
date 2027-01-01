@@ -16,6 +16,7 @@ import { Text } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
 import { checkoutApi, type OrderDetail } from '@/services/checkout-api';
 import { duration, easing, haptics, useAppTheme } from '@/theme';
+import { TAX_NOTE } from '@/constants/store-policy';
 import { downloadOrderInvoice } from '@/utils/download-order-invoice';
 import { deliveryMessage, displayOrderStatus, formatOrderDate, formatOrderMoney, orderPayment, orderShippingLines } from '@/utils/order-display';
 
@@ -290,11 +291,14 @@ function OrderDetailContent({ orderId }: { orderId?: string }) {
                     <DetailRow label={order.couponCode ? `Discount · ${order.couponCode}` : 'Discount'} value={`−${money(order.discount)}`} />
                   ) : null}
                   <DetailRow label="Shipping" value={Number(order.shippingFee) === 0 ? 'Free' : money(order.shippingFee)} />
-                  <DetailRow label="Tax" value={money(order.tax)} />
+                  {Number(order.tax) > 0 ? <DetailRow label="Tax" value={money(order.tax)} /> : null}
                   <View style={[styles.detailRow, { marginTop: s(8) }]}>
                     <Text style={[headingFace, styles.flex, { color: ink, fontSize: fs(14), letterSpacing: fs(14) * 0.15 }]}>{payment.paid ? 'TOTAL PAID' : 'ORDER TOTAL'}</Text>
                     <Text style={[headingFace, { color: price, fontSize: fs(16), letterSpacing: 1 }]}>{money(order.total)}</Text>
                   </View>
+                  {order.includedTax && Number(order.includedTax) > 0 ? (
+                    <Text style={[small, { color: muted }]}>{`${TAX_NOTE} (GST ${money(order.includedTax)})`}</Text>
+                  ) : null}
                 </Section>
               </Reveal>
 

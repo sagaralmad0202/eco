@@ -8,9 +8,11 @@ const { idempotency } = require("../middleware/idempotency");
 const validate = require("../middleware/validate");
 const controller = require("../controllers/order.controller");
 const {
+  cancelOrderSchema,
   createOrderSchema,
   listOrdersSchema,
   orderIdParamSchema,
+  quoteOrderSchema,
   rateOrderSchema,
 } = require("../middleware/validators/order.validators");
 
@@ -33,12 +35,16 @@ router.post(
   controller.create,
 );
 
+// What the cart would cost with a discount code. Places nothing.
+router.post("/quote", validate(quoteOrderSchema), controller.quote);
+
 router.get("/", validate(listOrdersSchema, "query"), controller.list);
 router.get("/history", validate(listOrdersSchema, "query"), controller.history);
 router.get("/:id", validate(orderIdParamSchema, "params"), controller.get);
 router.post(
   "/:id/cancel",
   validate(orderIdParamSchema, "params"),
+  validate(cancelOrderSchema),
   controller.cancel,
 );
 

@@ -12,6 +12,7 @@ import { downloadInvoicePdf } from "../utils/invoicePdf";
 import { useApiRequest } from "../hooks/useApiRequest";
 import RequestState from "../components/common/RequestState";
 import Thumb from "../components/common/Thumb";
+import PriceDetails from "../components/cart/PriceDetails";
 import { OrderDetailSkeleton } from "../components/skeletons/AccountSkeletons";
 
 import p2Asset from "../assets/p2.webp";
@@ -441,34 +442,7 @@ export default function OrderDetail() {
 
                 {/* Price Breakdown */}
                 <div className="text-sm space-y-3">
-                  <div className="flex justify-between text-neutral-600 dark:text-neutral-400">
-                    <span>Subtotal</span>
-                    <span className="font-medium text-neutral-900 dark:text-neutral-100">
-                      {formatPrice(order.subtotal)}
-                    </span>
-                  </div>
-                  {Number(order.discount) > 0 && (
-                    <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
-                      <span>Discount</span>
-                      <span className="font-medium">-{formatPrice(order.discount)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between text-neutral-600 dark:text-neutral-400">
-                    <span>Shipping</span>
-                    <span className="font-medium text-neutral-900 dark:text-neutral-100">
-                      {formatPrice(order.shippingFee)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-neutral-600 dark:text-neutral-400">
-                    <span>Tax</span>
-                    <span className="font-medium text-neutral-900 dark:text-neutral-100">
-                      {formatPrice(order.tax)}
-                    </span>
-                  </div>
-                  <div className="border-t border-neutral-200 dark:border-neutral-700 pt-3 flex justify-between font-semibold text-neutral-900 dark:text-neutral-100 text-base">
-                    <span>Order total</span>
-                    <span>{formatPrice(order.total)}</span>
-                  </div>
+                  <PriceDetails amounts={order} className="-mt-2" />
 
                   <div className="pt-2">
                     <button

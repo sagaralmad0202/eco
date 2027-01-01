@@ -1,5 +1,5 @@
 const { as, prisma, statementsOf, somebodyWaits, emptyDatabase, closeConnections } = require("./helpers/app");
-const { createUser, createAddress, createProduct, fillCart, stockOf, expectOrders, key } = require("./helpers/data");
+const { createUser, createAddress, createCategory, createProduct, fillCart, stockOf, expectOrders, key } = require("./helpers/data");
 const orderService = require("../../src/services/order.service");
 
 const placeOrder = (user, address, { idempotencyKey = key(), ...body } = {}) =>
@@ -27,12 +27,15 @@ describe("placing an order", () => {
 
     expect(status).toBe(201);
     expect(body.data).toMatchObject({ status: "PENDING", subtotal: "401.00", paymentStatus: "PENDING" });
+    // The prices and the delivery, nothing else: 5% of it is GST.
+    expect(body.data).toMatchObject({ shippingFee: "5.00", total: "406.00", includedTax: "19.34", tax: "0.00" });
+    expect(body.data.taxes.map(({ percent, amount }) => [percent, amount])).toEqual([[5, "19.10"], [5, "0.24"]]);
     expect(await stockOf(variants[0])).toBe(2);
     expect(await stockOf(variants[1])).toBe(0);
 
     await prisma.productVariant.update({ where: { id: variants[0].id }, data: { price: "999.00" } });
     const saved = await as(asha.user).get(`/orders/${body.data.id}`);
-    expect(saved.body.data).toMatchObject({ id: body.data.id, subtotal: "401.00" });
+    expect(saved.body.data).toMatchObject({ id: body.data.id, subtotal: "401.00", taxes: body.data.taxes });
   });
 
   test("lists the history page by page", async () => {
@@ -117,6 +120,37 @@ describe("placing an order", () => {
     expect(answers.filter(({ status }) => status === 201)).toHaveLength(1);
     expect((await prisma.coupon.findUnique({ where: { code: "FIRST" } })).usedCount).toBe(1);
     expect(await stockOf(variants[0])).toBe(8);
+  });
+
+  test("the price shown for a code is the price of the order, and asking for it uses nothing up", async () => {
+    const bags = await createCategory({ slug: "accessories-handbags" });
+    const { variants } = await createProduct({ categoryId: bags.id, sizes: [{ stock: 9, price: "300.00" }] });
+    await prisma.coupon.createMany({
+      data: [
+        { code: "TENTH", discountType: "PERCENT", value: "10" },
+        { code: "ENDED", discountType: "FIXED", value: "50", expiresAt: new Date(Date.now() - 1000) },
+      ],
+    });
+    const [asha] = await customers(1, [[variants[0], 2]]);
+    const quote = (couponCode) => as(asha.user).post("/orders/quote").send({ couponCode });
+
+    const { status, body } = await quote(" tenth ");
+
+    expect(status).toBe(200);
+    expect(body.data).toMatchObject({ couponCode: "TENTH", subtotal: "600.00", discount: "60.00" });
+    expect(body.data).toMatchObject({ total: "545.00", includedTax: "83.13" }); // a bag: 18%
+    expect(await prisma.order.count()).toBe(0);
+    expect((await prisma.coupon.findUnique({ where: { code: "TENTH" } })).usedCount).toBe(0);
+    expect(await stockOf(variants[0])).toBe(9);
+
+    const ended = await quote("ENDED");
+    expect([ended.status, ended.body.message]).toEqual([400, "Coupon has expired"]);
+    expect((await quote("NOPE")).status).toBe(400);
+
+    const order = (await asha.order({ couponCode: "TENTH" })).body.data;
+    for (const amount of ["subtotal", "discount", "shippingFee", "includedTax", "taxes", "total"]) {
+      expect([amount, body.data[amount]]).toEqual([amount, order[amount]]);
+    }
   });
 
   test("asks the database as often for eight sizes as for one", async () => {

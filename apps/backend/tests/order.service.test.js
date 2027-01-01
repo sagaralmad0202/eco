@@ -97,8 +97,8 @@ function makeOrder(overrides = {}) {
     subtotal: new Decimal("200.00"),
     discount: new Decimal("0.00"),
     shippingFee: new Decimal("5.00"),
-    tax: new Decimal("36.00"),
-    total: new Decimal("241.00"),
+    tax: new Decimal("9.76"),
+    total: new Decimal("205.00"),
     currency: "INR",
     shippingName: "Asha Rao",
     shippingPhone: "9876543210",
@@ -132,7 +132,7 @@ function makeOrder(overrides = {}) {
         provider: "razorpay",
         providerOrderId: null,
         providerPaymentId: null,
-        amount: new Decimal("241.00"),
+        amount: new Decimal("205.00"),
         currency: "INR",
         status: "PENDING",
         rawPayload: null,
@@ -176,8 +176,8 @@ describe("createOrder", () => {
     expect(createData.subtotal.toFixed(2)).toBe("200.00");
     expect(createData.discount.toFixed(2)).toBe("0.00");
     expect(createData.shippingFee.toFixed(2)).toBe("5.00");
-    expect(createData.tax.toFixed(2)).toBe("36.00");
-    expect(createData.total.toFixed(2)).toBe("241.00");
+    expect(createData.tax.toFixed(2)).toBe("9.76"); // 5% inside the 205
+    expect(createData.total.toFixed(2)).toBe("205.00");
     expect(createData.shippingName).toBe("Asha Rao");
     expect(createData.items.create[0]).toEqual(
       expect.objectContaining({
@@ -191,13 +191,13 @@ describe("createOrder", () => {
     expect(createData.items.create[0].unitPrice.toFixed(2)).toBe("100.00");
     expect(createData.items.create[0].lineTotal.toFixed(2)).toBe("200.00");
     expect(createData.payments.create.status).toBe("PENDING");
-    expect(createData.payments.create.amount.toFixed(2)).toBe("241.00");
+    expect(createData.payments.create.amount.toFixed(2)).toBe("205.00");
     expect(createData.expiresAt).toBeInstanceOf(Date);
     expect(mockInventory.takeStock).toHaveBeenCalledWith(mockTx, [
       expect.objectContaining({ variantId: "143be465-3d74-4e62-a818-af46e9ea885d", quantity: 2 }),
     ]);
     expect(mockTx.cartItem.deleteMany).not.toHaveBeenCalled();
-    expect(result.total).toBe("241.00");
+    expect(result).toMatchObject({ total: "205.00", includedTax: "9.76", tax: "0.00" });
     expect(result.items[0].unitPrice).toBe("100.00");
     expect(result.paymentStatus).toBe("PENDING");
     expect(result.payments[0]).not.toHaveProperty("rawPayload");
@@ -248,8 +248,8 @@ describe("createOrder", () => {
 
     const data = mockTx.order.create.mock.calls[0][0].data;
     expect(data.subtotal.toFixed(2)).toBe("276.50");
-    expect(data.tax.toFixed(2)).toBe("49.77");
-    expect(data.total.toFixed(2)).toBe("331.27");
+    expect(data.tax.toFixed(2)).toBe("13.40");
+    expect(data.total.toFixed(2)).toBe("281.50");
     expect(data.items.create).toHaveLength(2);
     expect(data.items.create[1].imageUrl).toBe(
       "https://images.example/everyday-cap.jpg",
@@ -309,6 +309,19 @@ describe("createOrder", () => {
     });
   });
 
+  test("says so when nothing is left", async () => {
+    const item = makeCartItem();
+    item.variant.stock = 0;
+    mockTx.cart.findUnique.mockResolvedValue(makeCart([item]));
+
+    await expect(
+      orderService.createOrder(USER_ID, { addressId: ADDRESS_ID }),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message: "Classic Tee (Black / M) is out of stock",
+    });
+  });
+
   test("validates and atomically consumes a coupon", async () => {
     mockTx.coupon.findUnique.mockResolvedValue({
       id: "ec1b0683-f423-43bd-8b0f-e84fbad10e16",
@@ -331,8 +344,8 @@ describe("createOrder", () => {
 
     const data = mockTx.order.create.mock.calls[0][0].data;
     expect(data.discount.toFixed(2)).toBe("20.00");
-    expect(data.tax.toFixed(2)).toBe("32.40");
-    expect(data.total.toFixed(2)).toBe("217.40");
+    expect(data.tax.toFixed(2)).toBe("8.81");
+    expect(data.total.toFixed(2)).toBe("185.00");
     expect(data.couponCode).toBe("SAVE10");
     expect(mockTx.coupon.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ data: { usedCount: { increment: 1 } } }),
@@ -368,8 +381,8 @@ describe("createOrder", () => {
     );
     const data = mockTx.order.create.mock.calls[0][0].data;
     expect(data.discount.toFixed(2)).toBe("50.00");
-    expect(data.tax.toFixed(2)).toBe("27.00");
-    expect(data.total.toFixed(2)).toBe("182.00");
+    expect(data.tax.toFixed(2)).toBe("7.38");
+    expect(data.total.toFixed(2)).toBe("155.00");
     expect(data.couponCode).toBe("EXTRA50");
   });
 
@@ -508,7 +521,7 @@ describe("order retrieval", () => {
         take: 5,
       }),
     );
-    expect(result.items[0].total).toBe("241.00");
+    expect(result.items[0].total).toBe("205.00");
     expect(result.items[0].items[0].productId).toBe(
       "57e0d023-87fe-4c40-98c4-4b6f93ab1831",
     );
@@ -525,6 +538,37 @@ describe("order retrieval", () => {
     expect(mockPrisma.order.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: ORDER_ID, userId: USER_ID } }),
     );
+  });
+
+  test("says what the GST is on, as long as that makes the tax the order was sold with", async () => {
+    const order = makeOrder();
+    mockPrisma.order.findFirst.mockResolvedValue(order);
+    expect(await orderService.getOrder(USER_ID, ORDER_ID)).toMatchObject({
+      includedTax: "9.76",
+      taxes: [
+        { on: "Classic Tee", percent: 5, amount: "9.52" },
+        { on: "delivery", percent: 5, amount: "0.24" },
+      ],
+    });
+
+    // Moved to the bags since, which have another rate.
+    order.items[0] = { ...order.items[0], variant: { product: { images: [], category: { slug: "accessories-bags" } } } };
+    expect(await orderService.getOrder(USER_ID, ORDER_ID)).toMatchObject({ includedTax: "9.76", taxes: [] });
+  });
+
+  test("an order from before January 2027 keeps the tax that was added to its prices", async () => {
+    mockPrisma.order.findFirst.mockResolvedValue(
+      makeOrder({ tax: new Decimal("36.00"), total: new Decimal("241.00") }),
+    );
+
+    expect(await orderService.getOrder(USER_ID, ORDER_ID)).toMatchObject({
+      subtotal: "200.00",
+      shippingFee: "5.00",
+      tax: "36.00",
+      includedTax: "0.00",
+      taxes: [],
+      total: "241.00",
+    });
   });
 
   test("returns a current product image for a legacy item without a snapshot", async () => {
@@ -579,6 +623,15 @@ describe("cancelOrder", () => {
     });
     expect(result.status).toBe("CANCELLED");
     expect(result.paymentStatus).toBe("PENDING");
+  });
+
+  test("with unpaidOnly, a confirmed order is left alone", async () => {
+    mockTx.order.findFirst.mockResolvedValue(makeOrder({ status: "CONFIRMED" }));
+
+    await expect(
+      orderService.cancelOrder(USER_ID, ORDER_ID, { unpaidOnly: true }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(mockTx.order.updateMany).not.toHaveBeenCalled();
   });
 
   test("releases a reserved coupon exactly when cancellation wins", async () => {

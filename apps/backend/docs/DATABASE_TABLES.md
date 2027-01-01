@@ -236,7 +236,7 @@ _Constraints:_ `UNIQUE(cartId, variantId)` ensures quantity is incremented rathe
 | `subtotal`           | `DECIMAL(10,2)` | `NOT NULL`                                                                                              | Sum of item totals                             |
 | `discount`           | `DECIMAL(10,2)` | Default `0.00`                                                                                          | Applied coupon discount amount                 |
 | `shippingFee`        | `DECIMAL(10,2)` | Default `0.00`                                                                                          | Calculated shipping estimate                   |
-| `tax`                | `DECIMAL(10,2)` | Default `0.00`                                                                                          | Calculated sales tax estimate                  |
+| `tax`                | `DECIMAL(10,2)` | Default `0.00`                                                                                          | GST inside `total` (before 2027: added to it)  |
 | `total`              | `DECIMAL(10,2)` | `NOT NULL`                                                                                              | Final total paid                               |
 | `currency`           | `VARCHAR(10)`   | Default `'INR'`                                                                                         | Currency code (`INR`, `USD`)                   |
 | `shippingName`       | `VARCHAR(100)`  | `NOT NULL`                                                                                              | Snapshot shipping recipient name               |

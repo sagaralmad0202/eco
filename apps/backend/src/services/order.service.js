@@ -9,14 +9,14 @@ const events = require("./notifications/events");
 const ApiError = require("../utils/ApiError");
 const {
   ZERO,
-  calculateDiscount,
   multiply,
   round,
   sum,
+  toDecimal,
   toMoneyString,
 } = require("../utils/money");
-const { calculateTotals } = require("../utils/checkoutTotals");
-const { bestAutoOffer } = require("./offer.service");
+const { calculateTotals, listTaxes, serialiseTaxes } = require("../utils/checkoutTotals");
+const { chooseDiscount } = require("./offer.service");
 const { takeStock, returnStock, showStock } = require("./inventory.service");
 const { expectedDelivery } = require("../utils/delivery");
 const publicMediaUrl = require("../utils/publicMediaUrl");
@@ -43,6 +43,7 @@ const orderInclude = {
               id: true,
               slug: true,
               image: true,
+              category: { select: { slug: true } }, // decides the GST rate
               images: {
                 orderBy: [{ position: "asc" }, { id: "asc" }],
                 take: 1,
@@ -117,6 +118,34 @@ function serialiseOrderItem(item) {
   };
 }
 
+/**
+ * What the order's GST is on. The rates are not saved with an order, so they are
+ * worked out again, and left out when they no longer make the tax it was sold
+ * with.
+ */
+function taxesOf(order) {
+  const items = (order.items ?? []).map(({ productName, unitPrice, quantity, variant }) => ({
+    quantity,
+    variant: { price: unitPrice, product: { name: productName, category: variant?.product?.category } },
+  }));
+  const taxes = listTaxes(items, order);
+  return sum(taxes.map(({ amount }) => amount)).equals(order.tax) ? serialiseTaxes(taxes) : [];
+}
+
+/**
+ * GST is part of the prices: `includedTax`. An order placed before January 2027
+ * had it added to them, so its parts only make the total together with `tax`.
+ */
+function serialiseTax(order) {
+  const { subtotal, discount, shippingFee, tax, total } = order;
+  const isIncluded = toDecimal(subtotal).sub(discount).add(shippingFee).equals(total);
+  return {
+    tax: toMoneyString(isIncluded ? ZERO : tax),
+    includedTax: toMoneyString(isIncluded ? tax : ZERO),
+    taxes: isIncluded ? taxesOf(order) : [],
+  };
+}
+
 function serialiseOrder(order) {
   const payments = (order.payments ?? []).map(serialisePayment);
   const paymentStatus =
@@ -129,7 +158,7 @@ function serialiseOrder(order) {
     subtotal: toMoneyString(order.subtotal),
     discount: toMoneyString(order.discount),
     shippingFee: toMoneyString(order.shippingFee),
-    tax: toMoneyString(order.tax),
+    ...serialiseTax(order),
     total: toMoneyString(order.total),
     expiresAt: order.expiresAt ? order.expiresAt.toISOString() : null,
     items: (order.items ?? []).map(serialiseOrderItem),
@@ -137,30 +166,6 @@ function serialiseOrder(order) {
     paymentStatus,
     delivery: expectedDelivery(order),
   };
-}
-
-function validateCoupon(coupon, subtotal, now) {
-  if (!coupon || !coupon.isActive) {
-    throw ApiError.badRequest("Coupon is invalid or inactive");
-  }
-
-  if (coupon.startsAt && coupon.startsAt > now) {
-    throw ApiError.badRequest("Coupon is not active yet");
-  }
-
-  if (coupon.expiresAt && coupon.expiresAt <= now) {
-    throw ApiError.badRequest("Coupon has expired");
-  }
-
-  if (coupon.usageLimit != null && coupon.usedCount >= coupon.usageLimit) {
-    throw ApiError.badRequest("Coupon usage limit has been reached");
-  }
-
-  if (coupon.minOrderTotal && subtotal.lessThan(coupon.minOrderTotal)) {
-    throw ApiError.badRequest(
-      `Coupon requires a minimum subtotal of ${toMoneyString(coupon.minOrderTotal)}`,
-    );
-  }
 }
 
 async function consumeCoupon(tx, coupon, now) {
@@ -213,6 +218,7 @@ async function createOrder(userId, { addressId, couponCode }) {
                     name: true,
                     image: true,
                     isActive: true,
+                    category: { select: { slug: true } }, // decides the GST rate
                     images: {
                       orderBy: [{ position: "asc" }, { id: "asc" }],
                       take: 1,
@@ -247,8 +253,11 @@ async function createOrder(userId, { addressId, couponCode }) {
       }
 
       if (variant.stock < item.quantity) {
+        const name = `${variant.product.name} (${variant.title})`;
         throw ApiError.badRequest(
-          `Only ${variant.stock} of ${variant.product.name} (${variant.title}) remain in stock`,
+          variant.stock > 0
+            ? `Only ${variant.stock} of ${name} remain in stock`
+            : `${name} is out of stock`,
         );
       }
 
@@ -272,36 +281,15 @@ async function createOrder(userId, { addressId, couponCode }) {
     let coupon = null;
     let discount = ZERO;
 
-    let typed = null;
-    if (couponCode) {
-      const typedCoupon = await tx.coupon.findUnique({ where: { code: couponCode } });
-      validateCoupon(typedCoupon, subtotal, now);
-      typed = {
-        coupon: typedCoupon,
-        discount: calculateDiscount({
-          subtotal,
-          discountType: typedCoupon.discountType,
-          value: typedCoupon.value,
-          maxDiscount: typedCoupon.maxDiscount,
-        }),
-      };
-    }
-
-    // The store's automatic offer is the floor the cart quote showed: a typed
-    // code is used only when it takes off more, so a shopper never pays more
-    // than the total they saw. Re-checked inside this transaction so an offer
-    // that has just run out is never charged as if it still applied.
-    const automatic = await bestAutoOffer(subtotal, { now, db: tx });
-    const chosen =
-      automatic && (!typed || automatic.discount.greaterThan(typed.discount))
-        ? automatic
-        : typed;
+    // Checked inside this transaction, so a code or an offer that has just run
+    // out is never charged as if it still applied.
+    const chosen = await chooseDiscount(subtotal, { couponCode, now, db: tx });
 
     if (chosen) {
       try {
         await consumeCoupon(tx, chosen.coupon, now);
       } catch (err) {
-        if (chosen !== automatic || !(err instanceof ApiError)) throw err;
+        if (!chosen.isAutomatic || !(err instanceof ApiError)) throw err;
         throw ApiError.conflict(
           "The automatic offer has just ended. Check your updated total and place the order again.",
         );
@@ -319,10 +307,8 @@ async function createOrder(userId, { addressId, couponCode }) {
       );
     }
 
-    // Coupons reduce the taxable goods value. Reusing the cart helper keeps
-    // shipping thresholds, tax rates and rounding identical at both stages.
-    const goodsTotal = round(subtotal.sub(discount));
-    const { shippingFee, tax, total } = calculateTotals(goodsTotal);
+    // The cart's own helper, so the order costs what the cart showed.
+    const { shippingFee, tax, total } = calculateTotals(cart.items, discount);
     const { id, orderNumber } = generateOrderIdentity();
     const RESERVATION_TTL_MS = 15 * 60 * 1000; // 15-minute reservation window
     const expiresAt = new Date(now.getTime() + RESERVATION_TTL_MS);
@@ -426,7 +412,9 @@ async function rateOrder(userId, id, rating) {
   });
 }
 
-async function cancelOrder(userId, id) {
+/** `unpaidOnly`: leaves the order alone if it was paid in the meantime. */
+async function cancelOrder(userId, id, { unpaidOnly = false } = {}) {
+  const cancellable = unpaidOnly ? ["PENDING"] : CANCELLABLE_STATUSES;
   const { cancelled, changes } = await prisma.$transaction(async (tx) => {
     const order = await tx.order.findFirst({
       where: { id, userId },
@@ -439,7 +427,7 @@ async function cancelOrder(userId, id) {
       throw ApiError.conflict("Order is already cancelled");
     }
 
-    if (!CANCELLABLE_STATUSES.includes(order.status)) {
+    if (!cancellable.includes(order.status)) {
       throw ApiError.conflict(
         `An order in ${order.status} status cannot be cancelled`,
       );
@@ -448,7 +436,7 @@ async function cancelOrder(userId, id) {
     // Keep the status check in the write as well as the read. Two concurrent
     // state transitions cannot both win after validating stale state.
     const updated = await tx.order.updateMany({
-      where: { id, userId, status: { in: CANCELLABLE_STATUSES } },
+      where: { id, userId, status: { in: cancellable } },
       data: { status: "CANCELLED" },
     });
 

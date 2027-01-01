@@ -214,6 +214,12 @@ the real one and signs the request. With the same secret the backend can check t
 every visitor has limits of their own. Without it, or with a different one, the shop works,
 but all visitors who are not signed in share one limit of 100 reads a minute.
 
+**Who sells, on the invoice.** Add `VITE_SELLER_NAME`, `VITE_SELLER_ADDRESS` (`|` starts a new
+line) and `VITE_SELLER_GSTIN` in Netlify, and `VITE_SELLER_PAN` if it should be shown, then
+deploy again: they are built into the shop. A line without a value is left off the invoice.
+This repository is public, so never put them into a file that is in Git. The phone app has
+the same settings as `EXPO_PUBLIC_SELLER_*`.
+
 **On another host** the same two rules are needed: `/api/*` to the backend, everything else to
 `index.html`. For the visitors' addresses, see `TRUST_PROXY` in
 [Rate limiting](../../apps/backend/docs/RATE_LIMITING.md).

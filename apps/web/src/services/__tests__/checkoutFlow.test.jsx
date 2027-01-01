@@ -9,7 +9,7 @@ import MockAdapter from "axios-mock-adapter";
 import { setTransport } from "../http/dedupe";
 import { setAccessToken } from "../api";
 import { useAsyncAction } from "../../hooks/useAsyncAction";
-import { placeOrder, confirmPayment, resolveBeforePaying, createPayment } from "../checkoutFlow";
+import { placeOrder, confirmPayment, resolveBeforePaying, createPayment, leaveOrder } from "../checkoutFlow";
 import { unconfirmedPayment } from "../checkoutSession";
 import { ErrorType } from "../http/errors";
 
@@ -97,6 +97,14 @@ describe("Pay button", () => {
     await placeOrder({ ...attempt, cartFingerprint: "v1:3|v2:1" });
     const keys = posts("/orders").map((c) => c.key);
     expect(new Set(keys).size).toBe(3);
+  });
+
+  it("an address that was edited between two attempts is a new attempt, though its id is the same", async () => {
+    mock.onPost("/orders").reply(500);
+    await placeOrder({ ...attempt, address: "12 MG Road" }).catch(() => {});
+    await placeOrder({ ...attempt, address: "14 MG Road" }).catch(() => {});
+    const [a, b] = posts("/orders");
+    expect(b.key).not.toBe(a.key);
   });
 
   it("after a final 4xx, the next click gets a fresh key (a stored 422 is never replayed)", async () => {
@@ -191,4 +199,38 @@ describe("network drop after payment", () => {
     expect((await resolveBeforePaying(ORDER_ID)).action).toBe("pay");
     expect(unconfirmedPayment(ORDER_ID)).toBeNull();
   }, 10_000);
+});
+
+describe("leaving an order that was not paid", () => {
+  const CANCEL = `/orders/${ORDER_ID}/cancel`;
+  const orderIs = (status, paymentStatus) => [200, { data: { id: ORDER_ID, status, paymentStatus } }];
+
+  it("cancels it, but only as long as it is unpaid", async () => {
+    mock.onGet(`/orders/${ORDER_ID}`).reply(...orderIs("PENDING", "PENDING"));
+    mock.onPost(CANCEL).reply(200, { data: {} });
+
+    expect((await leaveOrder(ORDER_ID)).action).toBe("cancelled");
+    expect(JSON.parse(mock.history.post[0].data)).toEqual({ unpaidOnly: true });
+  });
+
+  it("if it was paid in the meantime, that is the order and nothing new is placed", async () => {
+    mock.onGet(`/orders/${ORDER_ID}`).replyOnce(...orderIs("PENDING", "PENDING"));
+    mock.onPost(CANCEL).reply(409, { message: "An order in CONFIRMED status cannot be cancelled" });
+    mock.onGet(`/orders/${ORDER_ID}`).reply(...orderIs("CONFIRMED", "PAID"));
+
+    expect(await leaveOrder(ORDER_ID)).toMatchObject({ action: "done", verification: { confirmed: true } });
+  });
+
+  it("if that cannot be found out, it says so and cancels nothing", async () => {
+    mock.onGet(`/orders/${ORDER_ID}`).reply(400, { message: "Not now" });
+
+    await expect(leaveOrder(ORDER_ID)).rejects.toMatchObject({ status: 400 });
+    expect(posts(CANCEL)).toHaveLength(0);
+  });
+
+  it("an order that was paid too late is not called confirmed", async () => {
+    mock.onGet(`/orders/${ORDER_ID}`).reply(...orderIs("CANCELLED", "PAID"));
+
+    expect((await resolveBeforePaying(ORDER_ID)).verification).toMatchObject({ confirmed: false, refundRequired: true });
+  });
 });
