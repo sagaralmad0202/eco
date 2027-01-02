@@ -22,6 +22,7 @@ import { useAuth } from '@/context/auth-context';
 import { useCart } from '@/context/cart-context';
 import { AddCardScreen } from '@/components/checkout/add-card-screen';
 import { PaymentSuccess, type PaidOrder } from '@/components/checkout/payment-success';
+import { hasRazorpayModule, RazorpayPage, type RazorpayPageHandle } from '@/components/checkout/razorpay-page';
 import { KitBagItem, KitBlackBar } from '@/components/home/editorial/kit-bag';
 import { KitIcon } from '@/components/home/editorial/kit-icon';
 import { KitLineField } from '@/components/home/editorial/kit-line-field';
@@ -158,7 +159,7 @@ export default function CheckoutScreen() {
   /** A card is being verified with the bank: leaving now would lose the result. */
   const addingCard = useRef(false);
   const paymentReturnTo = useRef<'details' | 'review'>('details');
-  /** When step 2 appeared: PLACE ORDER sits where CHECKOUT was, so one tap must never press both. */
+  /** When a step appeared: its button sits where the last one was, so one tap must never press both. */
   const detailsShownAt = useRef(0);
   /** The kit's PAYMENT SUCCESS card (Figma 973:15535), shown once eco has confirmed the order. */
   const [success, setSuccess] = useState<PaidOrder | null>(null);
@@ -174,6 +175,7 @@ export default function CheckoutScreen() {
   const [promoOpen, setPromoOpen] = useState(false);
   const [promoError, setPromoError] = useState<string | null>(null);
   const activeRef = useRef(false);
+  const razorpayPage = useRef<RazorpayPageHandle>(null);
 
   const ink = tokens.editorial.ink;
   const body = tokens.editorial.body;
@@ -270,6 +272,7 @@ export default function CheckoutScreen() {
   // Android's back button steps back through the checkout steps before leaving the screen.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (razorpayPage.current?.close()) return true;
       if (!showNewAddress && step === 'bag' && !success) return false;
       if (success) return true;
       handleBack();
@@ -327,18 +330,6 @@ export default function CheckoutScreen() {
     try {
       if (Platform.OS === 'web') {
         throw new Error('Secure mobile checkout is available in the installed iOS or Android app.');
-      }
-
-      let RazorpayCheckout: typeof import('react-native-razorpay').default;
-      try {
-        RazorpayCheckout = (await import('react-native-razorpay')).default;
-        if (!RazorpayCheckout || typeof RazorpayCheckout.open !== 'function') {
-          throw new Error('Razorpay open function not available');
-        }
-      } catch {
-        throw new Error(
-          'Razorpay is not available in this build. Please open the "eco-mobile" development app on your simulator instead of Expo Go.'
-        );
       }
 
       let addressId = selectedAddressId;
@@ -407,7 +398,9 @@ export default function CheckoutScreen() {
       } catch {
         customerId = undefined;
       }
-      const result = await RazorpayCheckout.open({
+      // Expo Go has no Razorpay module, so there the same payment opens on Razorpay's web page.
+      const razorpay = hasRazorpayModule() ? (await import('react-native-razorpay')).default : razorpayPage.current!;
+      const result = await razorpay.open({
         ...(customerId ? { customer_id: customerId, save: 1 as const, remember_customer: true } : {}),
         key: paymentOrder.keyId,
         amount: String(paymentOrder.amount),
@@ -996,9 +989,9 @@ export default function CheckoutScreen() {
         ) : step === 'details' ? (
           BlackBar({
             icon: 'bag',
-            label: 'PLACE ORDER',
+            label: 'CONTINUE',
             disabled: items.length === 0 || (!selectedAddressId && !addressLoadError),
-            a11y: 'Review your order',
+            a11y: 'Continue to review your order',
             onPress: () => {
               if (Date.now() - detailsShownAt.current < 800) return;
               if (!payMethod) { openPayment('review'); return; }
@@ -1007,10 +1000,11 @@ export default function CheckoutScreen() {
             },
           })
         ) : step === 'review' ? (
-          // The kit's CHECKOUT bar runs eco's stock check, order and secure Razorpay payment, unchanged.
+          // The kit has PLACE ORDER one step earlier, but only this bar places the order: eco's stock
+          // check, the order and the secure Razorpay payment.
           BlackBar({
             icon: 'bag',
-            label: isPaying ? 'PROCESSING' : 'CHECKOUT',
+            label: isPaying ? 'PROCESSING' : 'PLACE ORDER',
             busy: isPaying,
             disabled: items.length === 0 || (!selectedAddressId && !addressLoadError),
             a11y: `Place order and pay ${formatInr(activeOrder?.total ?? (total || '0'))} securely`,
@@ -1025,6 +1019,7 @@ export default function CheckoutScreen() {
       </KeyboardAvoidingView>
       )}
 
+      <RazorpayPage ref={razorpayPage} />
       <PaymentSuccess order={success} onViewOrders={() => leaveSuccess('/orders')} onHome={() => leaveSuccess('/')} />
     </View>
   );

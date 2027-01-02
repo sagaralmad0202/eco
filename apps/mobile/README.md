@@ -16,21 +16,22 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
    npm run ios
    ```
 
-For Android, use `npm run android` instead. Native Google sign-in uses the
-app-specific development build. Razorpay checkout also uses native iOS/Android
-modules, so it is available in this installed development build and not Expo Go.
+For Android, use `npm run android` instead. Native Google sign-in and Razorpay's
+payment sheet need this app-specific development build.
 
 3. Start the development server
 
    ```bash
-   npm start
+   npm run start:dev
    ```
 
 Open the installed ECO development app on the simulator or device. Android shows
 Google's account chooser; iOS uses Google's native sign-in flow.
 
-To use Expo Go instead, run `npm run start:go` and open the project in Expo Go.
+To use Expo Go instead, run `npm start` and open the project in Expo Go.
 Continue with Google uses Google's browser sign-in flow and returns to the app.
+Expo Go doesn't have Razorpay's module, so checkout opens Razorpay's web page inside
+the app instead (`src/components/checkout/razorpay-page.tsx`).
 
 You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
