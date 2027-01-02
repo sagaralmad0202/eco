@@ -1,13 +1,19 @@
 import { SELLER } from "./seller";
 
-const cleanText = (value) =>
+const withoutAccents = (value) =>
   String(value ?? "")
     .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\u0300-\u036f]/g, "");
+
+const cleanText = (value) =>
+  withoutAccents(value)
     .replace(/[₹]/g, "INR ")
     .replace(/[^\x20-\x7E]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+
+/** Has this text letters or digits that the two fonts of the invoice lack, like those of Hindi? */
+const needsDrawing = (value) => /(?![\x20-\x7E])[\p{L}\p{N}]/u.test(withoutAccents(value));
 
 const escapePdfText = (value) =>
   cleanText(value).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
@@ -52,7 +58,38 @@ const HELVETICA_BOLD = [
   278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584,
 ];
 
+const DOTS = 6; // for each point of the page, which makes 432 dpi
+
+let canvas;
+/** Here the browser writes what those fonts cannot. It has letters for every script. */
+const brush = (size, bold) => {
+  canvas ??= document.createElement("canvas");
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  context.font = `${bold ? "bold " : ""}${size * DOTS}px Helvetica, Arial, sans-serif`;
+  return context;
+};
+
+/** A text as a picture, with an empty dot on every side. Four dots make one hex digit. */
+const drawText = (value, size, bold) => {
+  const box = brush(size, bold).measureText(value);
+  const left = Math.ceil(box.actualBoundingBoxLeft) + 1;
+  const above = Math.ceil(box.actualBoundingBoxAscent) + 1;
+  const width = Math.ceil((left + box.actualBoundingBoxRight + 1) / 8) * 8; // whole bytes
+  const height = above + Math.ceil(box.actualBoundingBoxDescent) + 1;
+
+  Object.assign(canvas, { width, height }); // makes it forget its font
+  const context = brush(size, bold);
+  context.fillText(value, left, above);
+  const { data } = context.getImageData(0, 0, width, height);
+  let dots = "";
+  for (let i = 3; i < data.length; i += 16) {
+    dots += [0, 4, 8, 12].reduce((digit, next) => digit * 2 + (data[i + next] > 127 ? 1 : 0), 0).toString(16);
+  }
+  return { dots, width, height, left, above };
+};
+
 const textWidth = (value, size, bold = false) => {
+  if (needsDrawing(value)) return brush(size, bold).measureText(value).width / DOTS;
   const widths = bold ? HELVETICA_BOLD : HELVETICA;
   const width = [...cleanText(value)].reduce((sum, character) => sum + widths[character.charCodeAt(0) - 32], 0);
   return (width * size) / 1000;
@@ -61,10 +98,11 @@ const textWidth = (value, size, bold = false) => {
 /** Breaks a text into lines of at most `width`, inside a word only if the word alone is wider. */
 const wrapText = (value, width, size, bold = false) => {
   const fits = (candidate) => textWidth(candidate, size, bold) <= width;
+  const words = needsDrawing(value) ? value.trim().split(/\s+/) : cleanText(value).split(" ");
   const lines = [];
   let line = "";
 
-  cleanText(value).split(" ").forEach((word) => {
+  words.forEach((word) => {
     const longer = line ? `${line} ${word}` : word;
     if (fits(longer)) {
       line = longer;
@@ -72,12 +110,12 @@ const wrapText = (value, width, size, bold = false) => {
     }
     if (line) lines.push(line);
     line = "";
-    [...word].forEach((character) => {
-      if (!fits(line + character)) {
+    (word.match(/.\p{M}*/gsu) ?? []).forEach((letter) => { // together with its vowel signs
+      if (!fits(line + letter)) {
         lines.push(line);
         line = "";
       }
-      line += character;
+      line += letter;
     });
   });
 
@@ -86,6 +124,7 @@ const wrapText = (value, width, size, bold = false) => {
 
 function createInvoicePages(order) {
   const pages = [];
+  const pictures = [];
   let commands = [];
   let y = 0;
   const currency = order.currency || "INR";
@@ -93,6 +132,13 @@ function createInvoicePages(order) {
   const orderNumber = order.orderNumber || order.id || "Order";
 
   const text = (value, x, baseline, size = 9, bold = false, color = "0.12 0.12 0.12") => {
+    if (needsDrawing(value)) {
+      const { left, above, ...picture } = drawText(value, size, bold);
+      pictures.push(picture);
+      const place = [picture.width, 0, 0, picture.height, x * DOTS - left, baseline * DOTS - (picture.height - above)];
+      commands.push(`q ${color} rg ${place.map((dots) => (dots / DOTS).toFixed(2)).join(" ")} cm /P${pictures.length} Do Q`);
+      return;
+    }
     commands.push(
       `${color} rg BT /${bold ? "F2" : "F1"} ${size} Tf 1 0 0 1 ${x.toFixed(2)} ${baseline.toFixed(2)} Tm (${escapePdfText(value)}) Tj ET`,
     );
@@ -255,14 +301,17 @@ function createInvoicePages(order) {
     page.push(`0.48 0.48 0.46 rg BT /F1 7 Tf 1 0 0 1 ${pageLabelX.toFixed(2)} 34 Tm (${pageLabel}) Tj ET`);
   });
 
-  return pages;
+  return { pages, pictures };
 }
 
-function createPdfBytes(pageCommands) {
+function createPdfBytes({ pages: pageCommands, pictures }) {
   const objects = new Map();
   const pageObjectIds = pageCommands.map((_, index) => 5 + index * 2);
   const contentsObjectIds = pageCommands.map((_, index) => 6 + index * 2);
   const infoId = 5 + pageCommands.length * 2;
+  const pictureId = (index) => infoId + 1 + index;
+  const pictureNames = pictures.map((_, index) => `/P${index + 1} ${pictureId(index)} 0 R`).join(" ");
+  const resources = `<< /Font << /F1 3 0 R /F2 4 0 R >>${pictureNames && ` /XObject << ${pictureNames} >>`} >>`;
 
   objects.set(1, `<< /Type /Catalog /Pages 2 0 R >>`);
   objects.set(2, `<< /Type /Pages /Kids [${pageObjectIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageCommands.length} >>`);
@@ -275,13 +324,21 @@ function createPdfBytes(pageCommands) {
     const stream = `${page.join("\n")}\n`;
     objects.set(
       pageId,
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${streamId} 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources ${resources} /Contents ${streamId} 0 R >>`,
     );
     objects.set(streamId, `<< /Length ${stream.length} >>\nstream\n${stream}endstream`);
   });
   objects.set(infoId, `<< /Title (Order invoice) /Creator (eco) >>`);
+  pictures.forEach(({ dots, width, height }, index) => {
+    // A stencil: where a dot is 1, the colour of the text goes through.
+    const stencil = `/Type /XObject /Subtype /Image /ImageMask true /Decode [1 0] /Width ${width} /Height ${height}`;
+    objects.set(
+      pictureId(index),
+      `<< ${stencil} /Filter /ASCIIHexDecode /Length ${dots.length + 1} >>\nstream\n${dots}>\nendstream`,
+    );
+  });
 
-  const maxId = infoId;
+  const maxId = infoId + pictures.length;
   let pdf = "%PDF-1.4\n";
   const offsets = new Array(maxId + 1).fill(0);
   for (let id = 1; id <= maxId; id += 1) {

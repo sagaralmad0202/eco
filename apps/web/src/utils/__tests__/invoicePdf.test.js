@@ -17,7 +17,21 @@ const order = {
 };
 const RIGHT_COLUMN = 315;
 
+// jsdom cannot draw. This canvas keeps what it is asked to write; each character is 0.6 of the font size wide.
+let drawn;
+const canvasContext = {
+  measureText(text) {
+    const size = parseFloat(this.font.match(/[\d.]+(?=px)/)[0]);
+    const width = text.length * size * 0.6;
+    return { width, actualBoundingBoxLeft: 0, actualBoundingBoxRight: width, actualBoundingBoxAscent: size, actualBoundingBoxDescent: size * 0.3 };
+  },
+  fillText: (text) => drawn.push(text),
+  getImageData: (x, y, width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+};
+
 beforeEach(() => {
+  drawn = [];
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(canvasContext);
   // Someone's own .env.local must not decide how these tests end.
   for (const name of ["NAME", "ADDRESS", "GSTIN", "PAN"]) vi.stubEnv(`VITE_SELLER_${name}`, "");
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
@@ -123,6 +137,36 @@ it("a long name and address are printed in full and stay in their column", async
   expect(lines.join(" ")).toBe(`${shippingName} ${shippingLine1} Chennai, Tamil Nadu, 600001 India`);
   // 232 points are free there, and a capital letter takes about 6.
   expect(Math.max(...lines.map((line) => line.length))).toBeLessThan(50);
+});
+
+it("a name and address in Hindi are drawn by the browser where the English ones would stand", async () => {
+  const english = { shippingName: "Asha Verma", shippingLine1: "12 Rose Garden Road" };
+  const hindi = { shippingName: "आशा वर्मा", shippingLine1: "१२ रोज़ गार्डन रोड" };
+  const isEnglish = ({ text }) => Object.values(english).includes(text);
+
+  const [page] = await invoice(english);
+  expect(drawn).toEqual([]);
+  const pdf = await download(hindi);
+  expect(drawn).toEqual([hindi.shippingName, hindi.shippingName, hindi.shippingLine1]);
+  expect(pagesOf(pdf)[0]).toEqual(page.filter((line) => !isEnglish(line))); // nothing else moves
+
+  const pictures = [...pdf.matchAll(/ ([\d.]+) ([\d.]+) cm \/P\d Do/g)].map(([, x, bottom]) => ({ x: Number(x), bottom: Number(bottom) }));
+  page.filter(isEnglish).forEach(({ x, y }, index) => {
+    expect(Math.abs(pictures[index].x - x)).toBeLessThan(0.5);
+    expect(y - pictures[index].bottom).toBeGreaterThan(0); // room for what hangs below the line
+    expect(y - pictures[index].bottom).toBeLessThan(4);
+  });
+});
+
+it("a long address in Hindi stays in its column, and no letter loses its vowel sign", async () => {
+  const shippingLine1 = "फ्लैट नंबर १२०३, बारहवीं मंज़िल, टावर बी, सैंपल लेकसाइड अपार्टमेंट्स, व्हाइटफ़ील्ड मेन रोड, पुरानी टंकी के पास";
+  const shippingLine2 = "कि".repeat(60); // one word, wider than the column
+  await download({ shippingLine1, shippingLine2 });
+  expect(drawn.join(" ")).toContain(shippingLine1);
+  expect(drawn.join("")).toContain(shippingLine2);
+  expect(drawn.filter((line) => /^\p{M}/u.test(line))).toEqual([]);
+  // 232 points are free there, and the canvas of this test takes 5.1 for a character.
+  expect(Math.max(...drawn.map((line) => line.length))).toBeLessThanOrEqual(45);
 });
 
 it("an order over several pages keeps every item, and its totals stand under the last one", async () => {
