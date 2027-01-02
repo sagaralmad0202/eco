@@ -95,7 +95,8 @@ describe("for an administrator", () => {
   });
 
   test("the live stream greets, then sends every event", async () => {
-    const server = app.listen(0);
+    const server = app.listen(0, "127.0.0.1");
+    await new Promise((resolve) => server.once("listening", resolve));
     try {
       const stop = new AbortController();
       const response = await fetch(`http://127.0.0.1:${server.address().port}/api/admin/redis/events`, {

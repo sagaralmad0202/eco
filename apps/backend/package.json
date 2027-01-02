@@ -98,6 +98,9 @@
   },
   "jest": {
     "testEnvironment": "node",
+    "moduleNameMapper": {
+      "^supertest$": "<rootDir>/tests/helpers/supertest.js"
+    },
     "testMatch": [
       "**/tests/**/*.test.js"
     ],

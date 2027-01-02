@@ -4,17 +4,9 @@ const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
 const readline = require("node:readline");
+const { freePort } = require("../../helpers/freePort");
 
 const running = new Set();
-
-const freePort = () =>
-  new Promise((resolve, reject) => {
-    const probe = net.createServer().once("error", reject);
-    probe.listen(0, () => {
-      const { port } = probe.address();
-      probe.close(() => resolve(port));
-    });
-  });
 
 /** Starts src/<file>. `logged(words)` resolves with the first log line that has them. */
 function startProcess(file, env = {}) {

@@ -2,19 +2,21 @@ const { spawn } = require("child_process");
 const http = require("http");
 const path = require("path");
 const request = require("supertest");
+const { freePort } = require("./helpers/freePort");
 
-const TEST_UPSTREAM_PORT = 5499;
-const GATEWAY_PORT = 5498;
 // The proxy library is an ES module, which Jest cannot load. The gateway runs in
 // a process of its own here, as it does in production.
-const gatewayApp = `http://127.0.0.1:${GATEWAY_PORT}`;
+let gatewayApp;
+let upstreamPort;
 
 async function startGateway() {
+  const port = await freePort();
+  gatewayApp = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, [path.resolve(__dirname, "../src/gateway/gateway.server.js")], {
     env: {
       ...process.env,
-      GATEWAY_PORT: String(GATEWAY_PORT),
-      UPSTREAM_CORE_URL: `http://127.0.0.1:${TEST_UPSTREAM_PORT}`,
+      GATEWAY_PORT: String(port),
+      UPSTREAM_CORE_URL: `http://127.0.0.1:${upstreamPort}`,
       // Tracing is on, but nobody takes the traces.
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9",
     },
@@ -75,7 +77,8 @@ describe("API Gateway", () => {
       res.end(JSON.stringify({ error: "not found" }));
     });
 
-    await new Promise((resolve) => mockUpstreamServer.listen(TEST_UPSTREAM_PORT, resolve));
+    await new Promise((resolve) => mockUpstreamServer.listen(0, "127.0.0.1", resolve));
+    upstreamPort = mockUpstreamServer.address().port;
     gateway = await startGateway();
   }, 15_000);
 
@@ -93,7 +96,7 @@ describe("API Gateway", () => {
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(Array.isArray(res.body.routes)).toBe(true);
-      expect(res.body.upstreamUrl).toContain(String(TEST_UPSTREAM_PORT));
+      expect(res.body.upstreamUrl).toContain(String(upstreamPort));
     });
 
     it("GET /gateway/health returns 200 healthy when upstream is reachable", async () => {
@@ -158,7 +161,7 @@ describe("API Gateway", () => {
       expect(res.body.error.code).toBe("BAD_GATEWAY");
 
       // Restart upstream for clean teardown
-      await new Promise((resolve) => mockUpstreamServer.listen(TEST_UPSTREAM_PORT, resolve));
+      await new Promise((resolve) => mockUpstreamServer.listen(upstreamPort, "127.0.0.1", resolve));
     });
   });
 });
