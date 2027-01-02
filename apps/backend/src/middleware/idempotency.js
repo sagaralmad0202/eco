@@ -404,7 +404,8 @@ function idempotency({ ttlHours = DEFAULT_TTL_HOURS, inProgressWaitMs = 8000 } =
         }
       };
 
-      if (statusCode >= 200 && statusCode < 500) {
+      // 202 is "not finished yet": a repeat has to look again, not hear it again.
+      if (statusCode >= 200 && statusCode < 500 && statusCode !== 202) {
         // Persist BEFORE responding. If we answered first, a retry arriving
         // in the gap would still see PROCESSING. Now any request that sees
         // our response can replay it.
@@ -415,7 +416,7 @@ function idempotency({ ttlHours = DEFAULT_TTL_HOURS, inProgressWaitMs = 8000 } =
           })
           .finally(send);
       } else {
-        // 5xx from the handler itself: the key may be retried.
+        // 202, or 5xx from the handler itself: the key may be retried.
         failIdempotencyRecord(idempotencyId).finally(send);
       }
       return res;

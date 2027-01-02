@@ -560,6 +560,12 @@ export default function Checkout() {
     setAddressesTry((n) => n + 1);
   };
 
+  // Ready before the customer pays, so Razorpay opens at once. If it fails now,
+  // the Pay button loads it again.
+  useEffect(() => {
+    loadRazorpayCheckout().catch(() => {});
+  }, []);
+
   /** Opens a card. `back` is the card that Cancel returns to. */
   const goTo = (section, back = null) => {
     setBefore({ back, form: shippingForm, addressId });

@@ -20,6 +20,8 @@ export interface CheckoutOrder {
   total: string;
   currency: string;
   status: string;
+  /** Until when an unpaid order is kept. */
+  expiresAt?: string | null;
 }
 
 export interface OrderHistoryItem extends CheckoutOrder {
@@ -184,6 +186,14 @@ export const checkoutApi = {
       method: 'POST',
       headers: { 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify({ addressId, ...(couponCode ? { couponCode } : {}) }),
+    });
+  },
+
+  /** Gives up an order that was not paid. The server answers 409 when it was paid after all. */
+  async cancelUnpaidOrder(orderId: string): Promise<void> {
+    await apiRequest(`/orders/${encodeURIComponent(orderId)}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ unpaidOnly: true }),
     });
   },
 

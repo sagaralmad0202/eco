@@ -8,7 +8,10 @@ const mockGateway = {
     create: async ({ amount, currency }) => ({ id: `order_T${(mockNumber += 1)}`, amount, currency }),
     fetchPayments: async (orderId) => ({ items: [...mockPayments.values()].filter((p) => p.order_id === orderId) }),
   },
-  payments: { fetch: async (id) => mockPayments.get(id) },
+  payments: {
+    fetch: async (id) => mockPayments.get(id),
+    capture: async (id) => Object.assign(mockPayments.get(id), { status: "captured" }),
+  },
 };
 jest.mock("../../src/lib/razorpay.client", () => ({ getRazorpayClient: () => mockGateway }));
 
@@ -41,8 +44,12 @@ async function checkout(lines) {
   return { user, order, paid };
 }
 
-const verify = ({ user, order, paid }, signature = sign(`${paid.order_id}|${paid.id}`, process.env.RAZORPAY_KEY_SECRET)) =>
-  as(user).post("/payments/razorpay/verify").set("Idempotency-Key", key()).send({
+const verify = (
+  { user, order, paid },
+  signature = sign(`${paid.order_id}|${paid.id}`, process.env.RAZORPAY_KEY_SECRET),
+  idempotencyKey = key(),
+) =>
+  as(user).post("/payments/razorpay/verify").set("Idempotency-Key", idempotencyKey).send({
     orderId: order.id,
     razorpayPaymentId: paid.id,
     razorpayOrderId: paid.order_id,
@@ -85,6 +92,96 @@ test("a payment confirms the order and takes only what was bought out of the car
     { variantId: variants[2].id, quantity: 1 },
     { variantId: variants[1].id, quantity: 3 },
   ]);
+});
+
+test("a good try after a failed one in the same Razorpay window confirms the order", async () => {
+  const { variants } = await createProduct();
+  const purchase = await checkout([[variants[0], 1]]);
+  const declined = { ...purchase.paid, id: "pay_Declined1", status: "failed" };
+  expect((await webhook({ paid: declined }, { event: "payment.failed" })).status).toBe(200);
+  expect(await stateOf(purchase)).toEqual({ order: "PENDING", payment: "FAILED" });
+
+  const { status, body } = await verify(purchase);
+
+  expect(status).toBe(200);
+  expect(body.data.confirmed).toBe(true);
+  expect(await stateOf(purchase)).toEqual({ order: "CONFIRMED", payment: "PAID" });
+});
+
+test("trying again after a failed payment stays with the same Razorpay order", async () => {
+  const { variants } = await createProduct();
+  const purchase = await checkout([[variants[0], 1]]);
+  mockPayments.clear();
+  await webhook({ paid: { ...purchase.paid, id: "pay_Declined2", status: "failed" } }, { event: "payment.failed" });
+
+  const { body } = await as(purchase.user)
+    .post("/payments/razorpay/create-order")
+    .set("Idempotency-Key", key())
+    .send({ orderId: purchase.order.id });
+
+  expect(body.data.razorpayOrderId).toBe(purchase.paid.order_id);
+  expect(await prisma.payment.count()).toBe(1);
+});
+
+describe("a payment the bank approved and Razorpay has not captured yet", () => {
+  test("is captured at once", async () => {
+    const { variants } = await createProduct();
+    const purchase = await checkout([[variants[0], 1]]);
+    purchase.paid.status = "authorized";
+
+    expect((await verify(purchase)).status).toBe(200);
+    expect(await stateOf(purchase)).toEqual({ order: "CONFIRMED", payment: "PAID" });
+  });
+
+  test("counts as paid when Razorpay was quicker", async () => {
+    const { variants } = await createProduct();
+    const purchase = await checkout([[variants[0], 1]]);
+    purchase.paid.status = "authorized";
+    const capture = jest.spyOn(mockGateway.payments, "capture").mockImplementation(async (id) => {
+      mockPayments.set(id, { ...purchase.paid, status: "captured" });
+      throw Object.assign(new Error("already captured"), { statusCode: 400 });
+    });
+
+    expect((await verify(purchase)).status).toBe(200);
+    capture.mockRestore();
+  });
+
+  test("is looked at again when asked again with the same key", async () => {
+    const { variants } = await createProduct();
+    const purchase = await checkout([[variants[0], 1]]);
+    purchase.paid.status = "authorized";
+    const capture = jest
+      .spyOn(mockGateway.payments, "capture")
+      .mockRejectedValue(Object.assign(new Error("not now"), { statusCode: 400 }));
+    const sameKey = key();
+
+    expect((await verify(purchase, undefined, sameKey)).status).toBe(202);
+    capture.mockRestore();
+    expect((await verify(purchase, undefined, sameKey)).status).toBe(200);
+  });
+
+  test("is used instead of asking for a second payment", async () => {
+    const { variants } = await createProduct();
+    const purchase = await checkout([[variants[0], 1]]);
+    purchase.paid.status = "authorized";
+
+    const { body } = await as(purchase.user)
+      .post("/payments/razorpay/create-order")
+      .set("Idempotency-Key", key())
+      .send({ orderId: purchase.order.id });
+
+    expect(body.data).toMatchObject({ reconciled: true, confirmed: true });
+  });
+
+  test("is not captured for an order that is cancelled", async () => {
+    const { variants } = await createProduct();
+    const purchase = await checkout([[variants[0], 1]]);
+    purchase.paid.status = "authorized";
+    await prisma.order.update({ where: { id: purchase.order.id }, data: { status: "CANCELLED" } });
+
+    expect((await verify(purchase)).status).toBe(202);
+    expect(purchase.paid.status).toBe("authorized");
+  });
 });
 
 test("a forged signature changes nothing", async () => {

@@ -6,6 +6,7 @@ const {
 } = require("../lib/transactionOptions");
 const env = require("../config/env");
 const events = require("./notifications/events");
+const logger = require("../lib/logger");
 const ApiError = require("../utils/ApiError");
 const { toMinorUnits, toMoneyString } = require("../utils/money");
 const { orderInclude, serialiseOrder } = require("./order.service");
@@ -90,9 +91,11 @@ async function claimPaymentAttempt(userId, orderId) {
 
     assertPayableOrder(order);
 
+    // A failed try leaves the Razorpay order open for the next one. Staying with it
+    // means a payment that did go through is found, and is never made twice.
     const reusable = order.payments.find(
       (payment) =>
-        payment.status === "PENDING" &&
+        ["PENDING", "FAILED"].includes(payment.status) &&
         payment.providerOrderId?.startsWith("order_"),
     );
 
@@ -475,6 +478,29 @@ async function finalizeCapturedPayment({
   }
 }
 
+/**
+ * Takes the money of a payment the bank has approved. Razorpay usually does that
+ * by itself a moment later; the customer should not have to wait for it.
+ * Resolves with the payment as it is now: still "authorized" if that did not work.
+ */
+async function captureAuthorized(gatewayPayment) {
+  const { id, amount, currency } = gatewayPayment;
+  try {
+    return await razorpay((client) => client.payments.capture(id, amount, currency));
+  } catch (error) {
+    logger.warn({ err: error, providerPaymentId: id }, "An approved payment could not be captured");
+  }
+  try {
+    // Refused, for example, because Razorpay captured it in the meantime.
+    return await razorpay((client) => client.payments.fetch(id));
+  } catch {
+    return gatewayPayment;
+  }
+}
+
+const isStillPayable = (order) =>
+  order.status === "PENDING" && !(order.expiresAt && order.expiresAt < new Date());
+
 async function reconcileCapturedPayment(payment) {
   let collection;
   try {
@@ -493,7 +519,21 @@ async function reconcileCapturedPayment(payment) {
     (candidate) => candidate.status === "captured",
   );
 
-  if (captured.length === 0) return null;
+  if (captured.length === 0) {
+    // Approved by the bank, so the customer has paid: never offer to pay again.
+    const approved = (collection.items ?? []).find(
+      (candidate) => candidate.status === "authorized",
+    );
+    if (!approved) return null;
+    assertGatewayPayment(approved, { ...payment, providerPaymentId: approved.id });
+    const now = await captureAuthorized(approved);
+    if (now.status !== "captured") {
+      throw ApiError.conflict(
+        "Your payment was received and is being confirmed. Please check again in a minute.",
+      );
+    }
+    captured.push(now);
+  }
   if (captured.length > 1) {
     throw ApiError.conflict(
       "Multiple captured payments were found for this order. Contact support.",
@@ -584,11 +624,17 @@ async function verifyRazorpayPayment(userId, data) {
     throw new ApiError(502, "Could not confirm payment with Razorpay. Retry.");
   }
 
-  const paymentForValidation = {
+  // One Razorpay order can see several tries: a wrong OTP, then a good one. Until
+  // one of them is paid, the id saved here may be that of an earlier, failed try.
+  assertGatewayPayment(gatewayPayment, {
     ...payment,
-    providerPaymentId: payment.providerPaymentId ?? data.razorpayPaymentId,
-  };
-  assertGatewayPayment(gatewayPayment, paymentForValidation);
+    providerPaymentId:
+      payment.status === "PAID" ? payment.providerPaymentId : data.razorpayPaymentId,
+  });
+
+  if (gatewayPayment.status === "authorized" && isStillPayable(order)) {
+    gatewayPayment = await captureAuthorized(gatewayPayment);
+  }
 
   if (gatewayPayment.status === "failed") {
     await prisma.payment.updateMany({

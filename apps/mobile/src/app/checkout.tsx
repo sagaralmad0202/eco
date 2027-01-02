@@ -89,8 +89,55 @@ function idempotencyKey() {
   return `mobord-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
+/** Razorpay's module sometimes describes an error as JSON, which nobody should have to read. */
+function razorpayMessage(description: unknown): string {
+  const text = String(description);
+  if (!text.trim().startsWith('{')) return text === 'undefined' ? PAYMENT_NOT_DONE : text;
+  try {
+    const said = JSON.parse(text);
+    return said.error?.description || said.description || PAYMENT_NOT_DONE;
+  } catch {
+    return PAYMENT_NOT_DONE;
+  }
+}
+const PAYMENT_NOT_DONE = 'The payment did not go through. Please try again.';
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Tells eco about a payment Razorpay has confirmed. A short loss of connection must not lose it. */
+async function verifyPayment(payload: Parameters<typeof checkoutApi.verifyPayment>[0]) {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      return await checkoutApi.verifyPayment(payload);
+    } catch (error: any) {
+      const mayPass = !error?.status || error.status >= 500 || error.status === 429;
+      if (!mayPass) throw error;
+      if (tries === 3) {
+        throw new Error('We received your payment but could not confirm it yet. You will not be charged twice: press the button again to check.');
+      }
+      await pause(tries * 1500);
+    }
+  }
+}
+
+const NEEDS_REVIEW = 'We received your payment, but the order needs support review. Please contact support with your order number.';
+
+/** "over": cancelled, or its 15 minutes have passed. "refund": that too, but it was paid. */
+async function orderState(orderId: string): Promise<'open' | 'over' | 'refund'> {
+  try {
+    const { data } = await checkoutApi.getOrder(orderId);
+    const isPaid = data.paymentStatus === 'PAID';
+    if (data.status === 'CANCELLED') return isPaid ? 'refund' : 'over';
+    const isLate = !!data.expiresAt && Date.parse(data.expiresAt) <= Date.now();
+    return data.status === 'PENDING' && !isPaid && isLate ? 'over' : 'open';
+  } catch (error: any) {
+    if (error?.status === 404) return 'over';
+    throw error;
+  }
+}
+
 function getErrorMessage(error: any) {
-  if (error?.description) return error.description;
+  if (error?.description) return razorpayMessage(error.description);
   if (error?.message) return error.message;
   return 'Checkout could not be completed. Please try again.';
 }
@@ -163,17 +210,21 @@ export default function CheckoutScreen() {
   const detailsShownAt = useRef(0);
   /** The kit's PAYMENT SUCCESS card (Figma 973:15535), shown once eco has confirmed the order. */
   const [success, setSuccess] = useState<PaidOrder | null>(null);
-  const [activeOrder, setActiveOrder] = useState<CheckoutOrder | null>(null);
+  /** The order that waits for its payment, and what it was placed for. */
+  const [placedOrder, setPlacedOrder] = useState<{ order: CheckoutOrder; attempt: string } | null>(null);
   // Keep a stable key for retries of the same create-order payload, but use a
-  // different key if the shopper changes delivery address. The API request
-  // body contains addressId, so reusing one screen-wide key across addresses
-  // correctly triggers the server's payload-mismatch protection.
-  const orderKeysByAddressRef = useRef(new Map<string, string>());
+  // different key if the shopper changes the bag, the delivery address or the code:
+  // the same key would return the earlier order.
+  const orderKeysByAttemptRef = useRef(new Map<string, string>());
   /** The kit's "Add promo code" row. The server checks the code when the order is placed. */
   const [promoCode, setPromoCode] = useState('');
   const [promoDraft, setPromoDraft] = useState('');
   const [promoOpen, setPromoOpen] = useState(false);
   const [promoError, setPromoError] = useState<string | null>(null);
+  const attemptFor = (addressId: string | null) =>
+    JSON.stringify([addressId, promoCode, items.map((item) => `${item.variant?.id ?? item.id}:${item.quantity}`).sort()]);
+  // Once the bag was changed on another page, paying means a new order for what is in it now.
+  const activeOrder = placedOrder?.attempt === attemptFor(selectedAddressId) ? placedOrder.order : null;
   const activeRef = useRef(false);
   const razorpayPage = useRef<RazorpayPageHandle>(null);
 
@@ -339,30 +390,63 @@ export default function CheckoutScreen() {
       if (showNewAddress || addresses.length === 0) addressId = await saveAddress();
       if (!addressId) throw new Error('Choose or add a delivery address to continue');
 
-      const cartCheck = await cartApi.validateCart();
-      const adjusted = cartCheck?.data?.adjustments ?? [];
-      const unavailable = cartCheck?.data?.items?.some((item) => item.unavailable || item.exceedsStock);
-      if (adjusted.length > 0 || unavailable) {
-        await refreshCart();
-        router.replace('/bag');
-        throw new Error('Your bag changed because of stock availability. Review it and try again.');
+      const attempt = attemptFor(addressId);
+      const forgetOrder = () => {
+        setPlacedOrder(null);
+        orderKeysByAttemptRef.current.clear();
+      };
+
+      let order = placedOrder?.order;
+      let paymentResponse: Awaited<ReturnType<typeof checkoutApi.createPaymentOrder>> | undefined;
+      if (order && placedOrder?.attempt !== attempt) {
+        try {
+          await checkoutApi.cancelUnpaidOrder(order.id);
+          order = undefined;
+        } catch (error: any) {
+          // Cancelled already, or paid after all: asking for its payment below tells which.
+          if (error?.status !== 409 && error?.status !== 404) throw error;
+        }
+      }
+      if (order) {
+        try {
+          paymentResponse = await checkoutApi.createPaymentOrder(order.id);
+        } catch (error: any) {
+          if (error?.status !== 409 && error?.status !== 404) throw error;
+          const state = await orderState(order.id);
+          if (state === 'open') throw error;
+          if (state === 'refund') {
+            forgetOrder();
+            throw new Error(NEEDS_REVIEW);
+          }
+          order = undefined;
+        }
       }
 
-      let order = activeOrder;
       if (!order) {
-        // The code is part of the request, so it is part of the key too.
-        const attempt = promoCode ? `${addressId}|${promoCode}` : addressId;
-        let orderKey = orderKeysByAddressRef.current.get(attempt);
+        // Without an earlier order the key stays: its answer may have been lost on the way.
+        if (placedOrder) forgetOrder();
+        // Only for a new order: one that was placed has its pieces reserved already.
+        const cartCheck = await cartApi.validateCart();
+        const adjusted = cartCheck?.data?.adjustments ?? [];
+        const unavailable = cartCheck?.data?.items?.some((item) => item.unavailable || item.exceedsStock);
+        if (adjusted.length > 0 || unavailable) {
+          await refreshCart();
+          router.replace('/bag');
+          throw new Error('Your bag changed because of stock availability. Review it and try again.');
+        }
+
+        let orderKey = orderKeysByAttemptRef.current.get(attempt);
         if (!orderKey) {
           orderKey = idempotencyKey();
-          orderKeysByAddressRef.current.set(attempt, orderKey);
+          orderKeysByAttemptRef.current.set(attempt, orderKey);
         }
         try {
           order = (await checkoutApi.createOrder(addressId, orderKey, promoCode || undefined)).data;
-        } catch (error) {
+        } catch (error: any) {
+          // A refusal is final and would be repeated for the same key.
+          if (error?.status >= 400 && error.status < 500 && error.status !== 429) orderKeysByAttemptRef.current.delete(attempt);
           // The code was refused, so no order exists: back to the bag step with the reason beside the field.
           if (promoCode && /coupon/i.test(getErrorMessage(error))) {
-            orderKeysByAddressRef.current.delete(attempt);
             setPromoError(getErrorMessage(error).replace(/coupon/i, 'Promo code'));
             setPromoDraft(promoCode);
             setPromoCode('');
@@ -371,15 +455,14 @@ export default function CheckoutScreen() {
           }
           throw error;
         }
-        setActiveOrder(order);
+        setPlacedOrder({ order, attempt });
       }
 
-      const paymentResponse = await checkoutApi.createPaymentOrder(order.id);
+      paymentResponse ??= await checkoutApi.createPaymentOrder(order.id);
       const paymentOrder = paymentResponse.data;
       if (paymentOrder.reconciled && paymentOrder.confirmed) {
         haptics.success();
-        setActiveOrder(null);
-        orderKeysByAddressRef.current.clear();
+        forgetOrder();
         try {
           await refreshCart();
         } catch {
@@ -392,12 +475,13 @@ export default function CheckoutScreen() {
       const contact = fields.phone.replace(/\D/g, '').slice(-10) || addresses.find((address) => address.id === addressId)?.phone || user?.phone || '';
       // Saved cards: Razorpay keeps them under the user's customer. If that lookup fails
       // (or the server doesn't have it yet) payment goes ahead exactly as before.
-      let customerId: string | undefined;
-      try {
-        customerId = (await checkoutApi.getPaymentCustomer()).data?.customerId || undefined;
-      } catch {
-        customerId = undefined;
-      }
+      // It is not waited for long, and Razorpay's web page does not use it.
+      const customerId = hasRazorpayModule()
+        ? await Promise.race([
+            checkoutApi.getPaymentCustomer().then(({ data }) => data?.customerId || undefined, () => undefined),
+            pause(5000).then(() => undefined),
+          ])
+        : undefined;
       // Expo Go has no Razorpay module, so there the same payment opens on Razorpay's web page.
       const razorpay = hasRazorpayModule() ? (await import('react-native-razorpay')).default : razorpayPage.current!;
       const result = await razorpay.open({
@@ -422,21 +506,19 @@ export default function CheckoutScreen() {
         theme: { color: lightColors.action.primary },
       });
 
-      const verification = await checkoutApi.verifyPayment({
+      const verification = await verifyPayment({
         orderId: order.id,
         razorpayPaymentId: result.razorpay_payment_id,
         razorpayOrderId: result.razorpay_order_id,
         razorpaySignature: result.razorpay_signature,
       });
       if (verification.data.stockFailure || verification.data.refundRequired) {
-        setActiveOrder(null);
-        orderKeysByAddressRef.current.clear();
-        Alert.alert('Payment received', 'We received your payment, but the order needs support review. Please contact support with your order number.');
+        forgetOrder();
+        Alert.alert('Payment received', NEEDS_REVIEW);
         return;
       }
       if (verification.data.confirmed) {
-        setActiveOrder(null);
-        orderKeysByAddressRef.current.clear();
+        forgetOrder();
         try {
           await refreshCart();
         } catch {
@@ -451,10 +533,7 @@ export default function CheckoutScreen() {
       const message = getErrorMessage(error);
       haptics.error();
       Toast.fail(message, 3);
-      // A cancelled payment keeps the same order so retrying cannot reserve stock twice.
-      if (error?.code === 'BAD_REQUEST_ERROR' || error?.code === 'PAYMENT_CANCELLED') {
-        // Keep the pending order available for a safe retry.
-      }
+      // The order is kept, so trying again cannot reserve the stock twice.
     } finally {
       activeRef.current = false;
       setIsPaying(false);
