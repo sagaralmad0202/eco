@@ -50,6 +50,8 @@ const ATTRIBUTE_LABELS = {
   stitching: "Stitching",
   drape: "Drape",
   blousePiece: "Blouse piece",
+  fastening: "Fastening",
+  packCount: "Items in pack",
 };
 
 // Values whose display form is not simply the hyphens turned into spaces.

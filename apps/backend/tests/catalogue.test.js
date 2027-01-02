@@ -392,12 +392,16 @@ describe("taxonomy", () => {
     ]));
   });
 
-  it("opens Kids with Baby clothing and keeps the rest of Kids closed", () => {
+  it("opens Kids with Baby clothing and Girls, Boys and Unisex clothing", () => {
     const rows = taxonomyRows();
     const bySlug = new Map(rows.map((r) => [r.slug, r]));
     for (const slug of [
       "kids", "kids-baby-clothing", "kids-baby-rompers", "kids-baby-sleepsuits", "kids-baby-jablas",
       "kids-baby-tops", "kids-baby-leggings", "kids-baby-clothing-sets",
+      "kids-clothing", "kids-t-shirts", "kids-shirts", "kids-tops", "kids-dresses",
+      "kids-jeans", "kids-trousers", "kids-shorts", "kids-skirts", "kids-dungarees",
+      "kids-co-ords", "kids-indian-wear", "kids-sweaters", "kids-jackets",
+      "kids-activewear", "kids-nightwear",
     ]) {
       expect(bySlug.get(slug)).toMatchObject({ isActive: true });
     }
@@ -405,10 +409,13 @@ describe("taxonomy", () => {
       sizeSystems: ["AGE_MONTHS"],
       filters: ["sleeve", "fastening", "packCount"],
     });
-    // Girls, Boys and Unisex clothing and all 15 of its product types.
-    const closed = rows.filter((r) => r.slug === "kids-clothing" || r.parentSlug === "kids-clothing");
-    expect(closed).toHaveLength(16);
-    expect(closed.every((r) => !r.isActive)).toBe(true);
+    expect(bySlug.get("kids-clothing")).toMatchObject({
+      sizeSystems: ["AGE_YEARS"],
+      filters: ["sleeve", "fastening", "packCount"],
+    });
+    const kidsClothingTypes = rows.filter((r) => r.parentSlug === "kids-clothing");
+    expect(kidsClothingTypes).toHaveLength(15);
+    expect(kidsClothingTypes.every((r) => r.isActive)).toBe(true);
   });
 
   it("keeps Women → Dresses & Sets open", () => {

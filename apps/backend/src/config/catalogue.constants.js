@@ -181,11 +181,9 @@ const DEPARTMENTS = [
         types: types("kids-baby", ["Rompers", "Sleepsuits", "Jablas", "Tops", "Leggings", "Clothing Sets"]),
       },
       {
-        // Held back until it has its own stock, photos and size charts. A
-        // category's `isActive: false` overrides its department's.
+        // Opened with Girls, Boys and Unisex clothing (AGE_YEARS size chart and studio photos).
         slug: "kids-clothing",
         name: "Girls, Boys and Unisex clothing",
-        isActive: false,
         sizeSystems: ["AGE_YEARS"],
         filters: ["sleeve", "fastening", "packCount"],
         types: types("kids", [

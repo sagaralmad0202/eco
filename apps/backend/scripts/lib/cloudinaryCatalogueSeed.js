@@ -401,6 +401,8 @@ function createCatalogueSeeder(cfg) {
           patterns: style.patterns,
           occasions: style.occasions,
           attributes: style.attributes,
+          ...(style.careInstructions !== undefined ? { careInstructions: style.careInstructions } : {}),
+          ...(style.sizeChart !== undefined ? { sizeChart: style.sizeChart } : {}),
           image: hero.secureUrl,
           cloudinaryPublicId: hero.publicId,
           cloudinaryAssetId: hero.assetId,
