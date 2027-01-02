@@ -218,6 +218,7 @@ describe("what happens in the shop", () => {
     orderNumber: "ECO-1",
     userId: customer.id,
     status: "CONFIRMED",
+    subtotal: "5998.00",
     total: "5998.00",
     discount: "0.00",
     shippingFee: "0.00",
@@ -246,9 +247,25 @@ describe("what happens in the shop", () => {
     expect(forShop).toMatchObject({ title: "New order: ₹5,998", actorId: customer.id });
     expect(forShop.message).not.toContain(customer.fullName);
     const mail = enqueue.mock.calls.map(([, job]) => job).find((job) => job.userId === customer.id).mail;
-    expect(mail.paragraphs[0]).toContain("order ECO-1 went through");
+    expect(mail).toMatchObject({
+      subject: "Order confirmed: Linen Shirt",
+      heading: "Thank you for your order",
+      delivery: "28 to 31 January",
+      button: { label: "Track your order" },
+      items: [{ name: "Linen Shirt", variant: "M", quantity: 2, price: "₹5,998" }],
+      details: [["Order number", "ECO-1"], ["Order date", "24 December 2026"]],
+      help: { url: expect.stringMatching(/\/contact$/) },
+    });
     expect(mail.steps).toEqual({ names: ["Confirmed", "Packed", "Shipped", "Delivered"], reached: 0 });
     expect(mail.rows).toEqual([
+      ["Subtotal", "₹5,998"],
+      ["Delivery", "Free"],
+      ["Total paid", "₹5,998"],
+    ]);
+    // The shop keeps its short list to pack from.
+    const shopMail = enqueue.mock.calls.map(([, job]) => job).find((job) => job.userId === admin.id && job.mail.rows).mail;
+    expect(shopMail.subject).toBe("New order: ₹5,998");
+    expect(shopMail.rows).toEqual([
       ["Linen Shirt, M × 2", "₹5,998"],
       ["Total", "₹5,998"],
     ]);

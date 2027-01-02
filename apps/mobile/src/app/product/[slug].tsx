@@ -212,24 +212,15 @@ export default function ProductDetailScreen() {
     return formatInr(raw);
   }, [selectedVariant, product]);
 
-  const displayComparePrice = useMemo(() => {
-    const raw = selectedVariant?.compareAtPrice || product?.compareAtPrice;
-    if (raw) {
-      return formatInr(raw);
-    }
-    return null;
+  // The original price (MRP) and the saving, both from the variant whose price is shown. Worked
+  // in paise and rounded down, like the website, so a saving is never overstated.
+  const saving = useMemo(() => {
+    const now = Math.round(Number(selectedVariant?.price || product?.priceFrom || product?.price || 0) * 100);
+    const was = Math.round(Number((selectedVariant ? selectedVariant.compareAtPrice : product?.compareAtPrice) || 0) * 100);
+    if (!(now > 0) || !(was > now)) return null;
+    const percent = Math.floor(((was - now) * 100) / was);
+    return percent >= 1 ? { original: formatInr(was / 100), percent } : null;
   }, [selectedVariant, product]);
-
-  const discountPercent = useMemo(() => {
-    if (!displayComparePrice || !displayPrice) return null;
-    const numCurrent = parseFloat(displayPrice.replace(/[^0-9.]/g, ''));
-    const numOld = parseFloat(displayComparePrice.replace(/[^0-9.]/g, ''));
-    if (numOld > numCurrent && numCurrent > 0) {
-      const pct = Math.round(((numOld - numCurrent) / numOld) * 100);
-      return pct > 0 ? `${pct}% OFF` : null;
-    }
-    return null;
-  }, [displayPrice, displayComparePrice]);
 
   const stockStatus = useMemo(() => {
     if (variants.length > 0 && !selectedVariant) return { label: 'Not available in this combination', type: 'out' };
@@ -550,8 +541,14 @@ export default function ProductDetailScreen() {
                 <Text accessibilityRole="header" maxFontSizeMultiplier={1.5} style={[headingFace, { color: label, fontSize: fs(16), lineHeight: fs(16) * (19 / 16), marginTop: s(8), textTransform: 'capitalize' }]}>
                   {product.name}
                 </Text>
-                <View style={[styles.row, { marginTop: s(8) }]}>
+                <View style={[styles.row, { marginTop: s(8), flexWrap: 'wrap', columnGap: s(8), rowGap: s(2) }]}>
                   <RollingText style={[headingFace, { color: colors.editorial.price, fontSize: fs(18), lineHeight: fs(18) * (21 / 18) }]}>{displayPrice}</RollingText>
+                  {saving ? (
+                    <>
+                      <Text accessibilityLabel={`Original price ${saving.original}`} style={[headingFace, { color: muted, fontSize: fs(14), lineHeight: fs(14) * (21 / 14), textDecorationLine: 'line-through' }]}>{saving.original}</Text>
+                      <Text style={[headingFace, { color: colors.status.success.text, fontSize: fs(14), lineHeight: fs(14) * (21 / 14) }]}>{saving.percent}% off</Text>
+                    </>
+                  ) : null}
                 </View>
                 <Text style={[headingFace, { color: muted, fontSize: fs(12), lineHeight: fs(12) * (14 / 12), marginTop: s(4) }]}>{TAX_NOTE}</Text>
               </Reveal>

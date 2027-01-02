@@ -90,9 +90,9 @@ export default function AppTabs() {
   const { colors, typography, fontFamily } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { cartCount } = useCart();
-  // Orders, order details, addresses and email notifications live under Account, so the Profile tab stays lit there.
+  // Orders, order details, addresses and notifications live under Account, so the Profile tab stays lit there.
   const pathname = usePathname();
-  const inAccountSection = pathname === '/orders' || pathname.startsWith('/orders/') || ['/order-menu', '/settings', '/profile-details', '/email-notifications', '/addresses'].includes(pathname);
+  const inAccountSection = pathname === '/orders' || pathname.startsWith('/orders/') || ['/order-menu', '/settings', '/profile-details', '/email-notifications', '/notification-settings', '/notifications', '/addresses'].includes(pathname);
   const reduceMotion = useReducedMotion();
 
   // Bottom inset for Android 3-button navigation or the iOS home indicator.
@@ -209,6 +209,8 @@ export default function AppTabs() {
       <Tabs.Screen name="order-menu" options={hidden} />
       <Tabs.Screen name="addresses" options={hidden} />
       <Tabs.Screen name="email-notifications" options={hidden} />
+      <Tabs.Screen name="notifications" options={hidden} />
+      <Tabs.Screen name="notification-settings" options={hidden} />
       <Tabs.Screen name="orders" options={hidden} />
       <Tabs.Screen name="orders/[orderId]" options={hidden} />
     </Tabs>

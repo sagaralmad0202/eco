@@ -1,8 +1,12 @@
+import { Ionicons } from '@expo/vector-icons';
+import { usePathname, useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/ui/text';
 import { Touchable } from '@/components/ui/touchable';
+import { useAuth } from '@/context/auth-context';
+import { useNotifications } from '@/context/notifications-context';
 import { useAppTheme } from '@/theme';
 
 import { KitIcon } from './kit-icon';
@@ -27,7 +31,7 @@ const TOUCH = 48;
 /**
  * Kit header (Figma "Header", fill #E7EAEF): menu at x 16, the logo centred
  * (140 × 40, here the text "eco"), search at x 288 and the bag at x 328, every icon 24 and
- * vertically centred. Positions scale with the width. The tint runs up behind the status
+ * vertically centred. Signed-in shoppers also get eco's bell, left of the search. Positions scale with the width. The tint runs up behind the status
  * bar, notch or Dynamic Island; the row itself starts right below it (useKitHeaderBar).
  */
 export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag, flat = false, white = false, back }: EditorialHeaderProps) {
@@ -35,6 +39,10 @@ export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag, fl
   const insets = useSafeAreaInsets();
   const { width, s } = useEditorialLayout();
   const bagLabel = cartCount > 0 ? `Open bag, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}` : 'Open bag';
+  const router = useRouter();
+  const pathname = usePathname();
+  const { isAuthenticated } = useAuth();
+  const { unread } = useNotifications();
   const icon = s(24);
   const { top, height } = useKitHeaderBar();
   const iconTop = (height - TOUCH) / 2;
@@ -74,6 +82,28 @@ export function EditorialHeader({ cartCount, onOpenMenu, onSearch, onOpenBag, fl
             style={[styles.back, { left: Math.max(leftOf(28) + TOUCH, s(70) - 20), top: iconTop }]}
           >
             <KitIcon name="arrow-left" size={s(20)} color={ink} />
+          </Touchable>
+        ) : null}
+
+        {isAuthenticated ? (
+          <Touchable
+            accessibilityRole="button"
+            accessibilityLabel={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+            activeOpacity={0.6}
+            onPress={() => {
+              // The list's back arrow returns to the page it was opened from.
+              if (pathname !== '/notifications') router.push({ pathname: '/notifications', params: { from: pathname } });
+            }}
+            style={[styles.icon, { right: rightOf(115), top: iconTop }]}
+          >
+            <Ionicons name="notifications-outline" size={s(22)} color={ink} />
+            {unread > 0 ? (
+              <View style={[styles.count, { backgroundColor: colors.editorial.accent, borderColor: fill }]}>
+                <Text maxFontSizeMultiplier={1} style={[styles.countText, { color: colors.editorial.onPhoto }]}>
+                  {unread > 99 ? '99+' : unread}
+                </Text>
+              </View>
+            ) : null}
           </Touchable>
         ) : null}
 

@@ -2,7 +2,7 @@ const prisma = require("../../lib/prisma");
 const logger = require("../../lib/logger");
 const notifications = require("./notification.service");
 const { toDecimal } = require("../../utils/money");
-const { storeDate } = require("../../utils/storeTime");
+const { STORE_TIME_ZONE, storeDate } = require("../../utils/storeTime");
 const { expectedDelivery } = require("../../utils/delivery");
 
 // What happens in the shop, in words. The services call these after their own
@@ -58,7 +58,6 @@ const expectedDates = (order) => {
   const expected = order.delivery && "from" in order.delivery ? order.delivery : expectedDelivery(order);
   return expected && !expected.late ? dates(expected) : null;
 };
-const sentence = (order) => (expectedDates(order) ? ` Expected ${expectedDates(order)}.` : "");
 const arriving = (order) => expectedDates(order) && `Arriving ${expectedDates(order)}`;
 
 /** "Linen Shirt and 1 more": people know their order by what is in it, not by its number. */
@@ -74,12 +73,10 @@ const line = (...parts) => parts.filter(Boolean).join(" · ");
 const STEPS = ["CONFIRMED", "PACKED", "SHIPPED", "DELIVERED"];
 const STEP_NAMES = ["Confirmed", "Packed", "Shipped", "Delivered"];
 
-/** The order in an email: how far it is, and what is in it. */
-function orderMail(order, buttonLabel) {
-  const reached = STEPS.indexOf(order.status);
+/** What the shop reads about a new order: a short list to pack from. */
+function shopOrderMail(order) {
   return {
-    buttonLabel,
-    ...(reached >= 0 && { steps: { names: STEP_NAMES, reached } }),
+    buttonLabel: "Open the order",
     rows: [
       ...(order.items ?? []).map((item) => [
         `${item.productName}${item.variantTitle ? `, ${item.variantTitle}` : ""} × ${item.quantity}`,
@@ -93,18 +90,64 @@ function orderMail(order, buttonLabel) {
   };
 }
 
+const fullDay = (moment) =>
+  new Intl.DateTimeFormat("en-IN", { timeZone: STORE_TIME_ZONE, day: "numeric", month: "long", year: "numeric" }).format(
+    new Date(moment),
+  );
+
+/** What a customer reads about their order: a receipt with pictures, dates and the way to track it. */
+function customerOrderMail(order, { heading, text, subject = heading }) {
+  const reached = STEPS.indexOf(order.status);
+  const onTheWay = reached >= 0 && order.status !== "DELIVERED";
+  const delivery = expectedDates(order) ?? undefined;
+  const free = toDecimal(order.shippingFee).isZero();
+  return {
+    subject: `${subject}: ${goods(order)}`,
+    heading,
+    preview: line(delivery && `Arriving ${delivery}`, `Order ${order.orderNumber}`, rupees(order.total)),
+    paragraphs: [text],
+    delivery,
+    buttonLabel: onTheWay ? "Track your order" : "See your order",
+    ...(reached >= 0 && { steps: { names: STEP_NAMES, reached } }),
+    items: (order.items ?? []).map((item) => ({
+      name: item.productName,
+      variant: item.variantTitle,
+      quantity: item.quantity,
+      price: rupees(item.lineTotal),
+      imageUrl: item.imageUrl,
+    })),
+    rows: [
+      ["Subtotal", rupees(order.subtotal)],
+      ...(toDecimal(order.discount).isZero()
+        ? []
+        : [[order.couponCode ? `Discount (${order.couponCode})` : "Discount", `−${rupees(order.discount)}`]]),
+      ["Delivery", free ? "Free" : rupees(order.shippingFee)],
+      ...(toDecimal(order.tax).isZero() ? [] : [["Tax", rupees(order.tax)]]),
+      [isPaid(order) ? "Total paid" : "Total", rupees(order.total)],
+    ],
+    details: [
+      ["Order number", order.orderNumber],
+      ["Order date", fullDay(order.placedAt)],
+    ],
+    contact: "Questions about your order?",
+    // The worker looks the address up, so it does not lie around in the queue.
+    orderId: order.id,
+  };
+}
+
 // ------------------------------ for customers ------------------------------
 
-// status: [event, title, line on the bell, sentence in the email]
+// status: [event, title (also the email's subject), line on the bell, heading and text of the email]
 const ORDER_WORDS = {
-  CONFIRMED: ["order.confirmed", "Order confirmed", (o) => line(arriving(o), goods(o)), (o) => `Your payment for order ${o.orderNumber} went through.${sentence(o)}`],
-  PACKED: ["order.packed", "Order packed", (o) => line(arriving(o), goods(o)), (o) => `Order ${o.orderNumber} is packed and will leave soon.${sentence(o)}`],
-  SHIPPED: ["order.shipped", "Order shipped", (o) => line(arriving(o), goods(o)), (o) => `Order ${o.orderNumber} is on its way.${sentence(o)}`],
-  DELIVERED: ["order.delivered", "Order delivered", goods, (o) => `Order ${o.orderNumber} has been delivered. We hope you like it.`],
+  CONFIRMED: ["order.confirmed", "Order confirmed", (o) => line(arriving(o), goods(o)), "Thank you for your order", () => "We have received your payment and are getting your order ready. We will email you again when it ships."],
+  PACKED: ["order.packed", "Order packed", (o) => line(arriving(o), goods(o)), "Your order is packed", () => "Your order is packed and will leave soon. We will email you again when it ships."],
+  SHIPPED: ["order.shipped", "Order shipped", (o) => line(arriving(o), goods(o)), "Your order is on its way", () => "Good news: your order has left us and is on its way to you."],
+  DELIVERED: ["order.delivered", "Order delivered", goods, "Your order has been delivered", () => "Your order has been delivered. We hope you like it."],
   CANCELLED: [
     "order.cancelled",
     "Order cancelled",
     (o) => line(isPaid(o) && `We will check your refund of ${rupees(o.total)}`, goods(o)),
+    "Your order is cancelled",
     (o) =>
       `Order ${o.orderNumber} is cancelled.${isPaid(o) ? ` We will check the refund of ${rupees(o.total)} and send it back the way you paid.` : ""}`,
   ],
@@ -112,6 +155,7 @@ const ORDER_WORDS = {
     "order.returned",
     "Return received",
     (o) => line("We will check your refund", goods(o)),
+    "We have your return",
     (o) => `We have your return for order ${o.orderNumber}. We will check it and then your refund.`,
   ],
 };
@@ -122,7 +166,7 @@ const statusKey = (order, status) => `${ORDER_WORDS[status][0]}:${order.id}`;
 async function tellCustomer(order) {
   // An order placed without an account, or by one that is gone.
   if (!order.userId || !ORDER_WORDS[order.status]) return;
-  const [event, title, message, inFull] = ORDER_WORDS[order.status];
+  const [event, title, message, heading, text] = ORDER_WORDS[order.status];
   await notifications.create(
     event,
     { userId: order.userId },
@@ -133,10 +177,7 @@ async function tellCustomer(order) {
       entity: { type: "order", id: order.id },
       metadata: { orderNumber: order.orderNumber, status: order.status },
       dedupeKey: statusKey(order, order.status),
-      mail: {
-        ...orderMail(order, ["CONFIRMED", "PACKED", "SHIPPED"].includes(order.status) ? "Track your order" : "See your order"),
-        paragraphs: [inFull(order)],
-      },
+      mail: customerOrderMail(order, { subject: title, heading, text: text(order) }),
     },
   );
 }
@@ -198,8 +239,7 @@ async function orderPaid(order) {
       actorId: order.userId,
       dedupeKey: `order.new:${order.id}`,
       mail: {
-        ...orderMail(order, "Open the order"),
-        steps: undefined,
+        ...shopOrderMail(order),
         paragraphs: [`Order ${order.orderNumber} is paid and ready to pack.`],
       },
     }),
@@ -246,10 +286,10 @@ async function deliveryChanged(order) {
       actionUrl: `/orders/${order.id}`,
       entity: { type: "order", id: order.id },
       metadata: { orderNumber: order.orderNumber, from: order.delivery.from, to: order.delivery.to },
-      mail: {
-        ...orderMail(order, "Track your order"),
-        paragraphs: [`Order ${order.orderNumber} is now expected ${dates(order.delivery)}.`],
-      },
+      mail: customerOrderMail(order, {
+        heading: "New delivery dates",
+        text: `The delivery dates of your order have changed. It is now expected ${dates(order.delivery)}.`,
+      }),
     },
   );
 }

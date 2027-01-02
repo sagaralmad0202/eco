@@ -20,11 +20,34 @@ const logger = require("../lib/logger");
 const env = require("../config/env");
 const prisma = require("../lib/prisma");
 
+/** Where an order goes, as the lines of an address. Null when the order is gone or belongs to somebody else. */
+async function deliveryAddress(orderId, userId) {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: {
+      userId: true,
+      shippingName: true,
+      shippingLine1: true,
+      shippingLine2: true,
+      shippingCity: true,
+      shippingState: true,
+      shippingPostalCode: true,
+    },
+  });
+  if (order?.userId !== userId) return null;
+  return [
+    order.shippingName,
+    order.shippingLine1,
+    order.shippingLine2,
+    `${order.shippingCity}, ${order.shippingState} ${order.shippingPostalCode}`,
+  ].filter(Boolean);
+}
+
 /**
  * The address is looked up now, not when the job was made: the account may
  * have been deleted, switched off or given another address since.
  */
-async function sendNotification({ notificationId, userId, mail }) {
+async function sendNotification({ notificationId, userId, mail: { orderId, ...mail } }) {
   const [user, notification] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
@@ -35,6 +58,9 @@ async function sendNotification({ notificationId, userId, mail }) {
   if (!user?.isActive || !user.emailVerifiedAt) return "no verified address";
   // A retry after the mail server had already taken it.
   if (notification?.emailedAt) return "already sent";
+
+  const address = orderId && (await deliveryAddress(orderId, userId));
+  if (address) mail.details = [...(mail.details ?? []), ["Delivery address", address]];
 
   const { delivered } = await sendNotificationEmail({ ...mail, to: user.email, fullName: user.fullName });
   // Only printed in the log, so it must not count as sent.

@@ -7,17 +7,17 @@ const firstOrigin = (list) => (list || "").split(",")[0].trim().replace(/\/$/, "
 const ORIGINS = { shop: () => firstOrigin(env.CLIENT_ORIGIN), admin: () => firstOrigin(env.ADMIN_ORIGIN) };
 
 /** What the email for a notification says, ready for lib/emailTemplate.js. */
-function emailFor(notification, role, { heading, paragraphs, steps, rows, buttonLabel = "Open eco" } = {}) {
+function emailFor(notification, role, { subject, heading, paragraphs, buttonLabel = "Open eco", contact, ...more } = {}) {
   const category = CATEGORIES[notification.category];
   const path = notification.actionUrl;
   const origin = ORIGINS[category.app ?? (role === "ADMIN" ? "admin" : "shop")]();
   return {
-    subject: notification.title,
+    ...more, // preview, delivery, steps, items, rows, details, orderId
+    subject: subject ?? notification.title,
     heading: heading ?? notification.title,
     paragraphs: paragraphs ?? [notification.message],
-    steps,
-    rows,
     button: path && origin ? { label: buttonLabel, url: `${origin}${path}` } : undefined,
+    help: contact && origin ? { question: contact, label: "Contact us", url: `${origin}/contact` } : undefined,
     notes: category.locked
       ? []
       : ["You can choose which emails you get on your account page, under Notifications."],

@@ -2,8 +2,8 @@
 
 What happens in the shop reaches the person it is for in three ways: on the bell
 (live), in the notification centre, and by email. Customers see theirs in the shop,
-admins theirs in the admin. The mobile app does not show them yet; it can use the
-same API.
+admins theirs in the admin. The mobile app shows customers the same ones while it is
+open; it gets no push messages when it is closed.
 
 ## How it flows
 
@@ -142,6 +142,11 @@ Account and security news cannot be switched off. Without SMTP settings the text
 written to the log instead. Only a server that has a mailbox takes jobs from the
 shared queue, so a developer's computer without one cannot swallow them.
 
+Customers' emails about an order are a receipt: pictures, delivery dates, how far it
+is, totals and the address (`customerOrderMail` in `events.js`, drawn by
+`lib/emailTemplate.js`). The address is read when the email is sent, so it is never
+stored in the queue. Admins get a short list to pack from instead (`shopOrderMail`).
+
 ## Settings
 
 | Variable | |
@@ -161,6 +166,13 @@ The two websites need no new settings.
 stands alone. They are in `src/components/notifications` of each app. The admin keeps
 its data in TanStack Query (`src/lib/notifications.js`), the shop in Redux
 (`src/redux/slices/notificationsSlice.js`, `src/hooks/useLiveNotifications.js`).
+
+The mobile app has the bell in its header, a banner for news, and the screens
+`src/app/notifications.tsx` and `notification-settings.tsx`. The count and the live
+connection are in `src/context/notifications-context.tsx`; its own `src/services/live.ts`
+disconnects in the background and connects again when the app is opened. `linkOf` in
+`src/components/notifications/notification-look.tsx` turns an `actionUrl` into a screen:
+a new kind of link must be added there.
 
 ## Try it
 

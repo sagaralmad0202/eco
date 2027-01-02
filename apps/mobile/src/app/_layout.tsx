@@ -6,9 +6,11 @@ import { StyleSheet, View } from 'react-native';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import AppTabs from '@/components/app-tabs';
 import { BiometricLock } from '@/components/auth/BiometricLock';
+import { NotificationBanner } from '@/components/notifications/notification-banner';
 import { KeyboardSafeInsets } from '@/components/ui/keyboard-safe-insets';
 import { AuthProvider, useAuth } from '@/context/auth-context';
 import { CartProvider } from '@/context/cart-context';
+import { NotificationsProvider } from '@/context/notifications-context';
 import { AppThemeProvider, appFonts, useThemePreference } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -23,11 +25,13 @@ export default function RootLayout() {
     <AppThemeProvider>
       <AuthProvider>
         <CartProvider>
-          <SplashGate />
-          <AnimatedSplashOverlay />
-          <KeyboardSafeInsets>
-            <LockableApp />
-          </KeyboardSafeInsets>
+          <NotificationsProvider>
+            <SplashGate />
+            <AnimatedSplashOverlay />
+            <KeyboardSafeInsets>
+              <LockableApp />
+            </KeyboardSafeInsets>
+          </NotificationsProvider>
         </CartProvider>
       </AuthProvider>
     </AppThemeProvider>
@@ -74,6 +78,7 @@ function LockableApp() {
       >
         <AppTabs />
       </View>
+      {locked ? null : <NotificationBanner />}
       <BiometricLock />
     </>
   );

@@ -48,7 +48,7 @@ import { addRecentSearch } from '@/utils/recent-searches';
 
 /**
  * Shop in the HiFashion kit's category style (Figma 969:9556): the kit header, "COUNT LABEL"
- * with a sort pill, a view switch and a filter button, removable chips for what is applied,
+ * under eco's department and category rows, with a sort pill, a view switch and a filter button, removable chips for what is applied,
  * full-width product photos (or a two-column grid), numbered pages and the kit footer.
  * Search, filters, sort, the wishlist hearts and `/shop?category=…` links are eco's own.
  */
@@ -311,6 +311,38 @@ function AppliedChip({ label, onRemove }: { label: string; onRemove: () => void 
   );
 }
 
+/** The department row's order; a department not listed here follows these. */
+const DEPARTMENT_ORDER = ['women', 'men', 'kids', 'accessories'];
+const departmentRank = (slug: string) => {
+  const index = DEPARTMENT_ORDER.indexOf(slug);
+  return index < 0 ? DEPARTMENT_ORDER.length : index;
+};
+
+/** One choice in the department row (filled) or the category row below it (outlined). */
+function CategoryPill({ label, selected, outlined, onPress }: { label: string; selected: boolean; outlined?: boolean; onPress: () => void }) {
+  const { colors } = useAppTheme();
+  const { s, fs } = useEditorialLayout();
+  const background = selected ? colors.editorial.button : outlined ? 'transparent' : colors.editorial.chip;
+  return (
+    <Touchable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      activeOpacity={0.65}
+      hitSlop={{ top: 4, bottom: 4 }}
+      onPress={onPress}
+      style={[styles.row, styles.chip, {
+        backgroundColor: background,
+        borderColor: outlined && !selected ? colors.editorial.rule : background,
+        minHeight: s(outlined ? 32 : 36),
+        paddingHorizontal: s(outlined ? 12 : 16),
+      }]}
+    >
+      <Text maxFontSizeMultiplier={1.4} style={[headingFace, { color: selected ? colors.editorial.onButton : colors.editorial.label, fontSize: fs(outlined ? 13 : 14) }]}>{label}</Text>
+    </Touchable>
+  );
+}
+
 // `searchAt` comes with a search from Home, so the same words searched again still apply.
 type Params = { category?: string; collection?: string; search?: string; searchAt?: string };
 
@@ -480,6 +512,22 @@ export default function ShopScreen() {
   // Department → category → product type for the current position.
   const path = useMemo(() => (categorySlug === 'all' ? [] : findCategoryPath(tree, categorySlug)), [tree, categorySlug]);
 
+  const departments = useMemo(() => [...tree].sort((a, b) => departmentRank(a.slug) - departmentRank(b.slug)), [tree]);
+
+  // The route keeps the choice too, so picking the same category from the menu later still applies.
+  const pickCategory = (slug: string, nextCollection = collection) => {
+    setCategorySlug(slug);
+    router.setParams({ category: slug, collection: nextCollection });
+  };
+  const tapCategory = (slug: string) => {
+    if (slug === categorySlug) return;
+    haptics.selection();
+    Keyboard.dismiss();
+    // The old count would sit beside the new name until the server answers.
+    setTotal(null);
+    pickCategory(slug);
+  };
+
   const sortOption = effectiveSort === 'relevance' ? RELEVANCE : SORTS.find((o) => o.key === effectiveSort) ?? SORTS[0];
   const showSort = () => {
     Keyboard.dismiss();
@@ -547,19 +595,20 @@ export default function ShopScreen() {
     setSelection(EMPTY_SELECTION);
     clearSearch();
     setCollection('');
-    if (notice) setCategorySlug('all');
+    if (notice) pickCategory('all', '');
   };
 
   const collectionLabel = collection === 'new-arrivals' ? 'New arrivals' : collection === 'sale' ? 'Sale' : collection;
   const countLabel = (path[path.length - 1]?.name || collectionLabel || (total === 1 ? 'product' : 'products')).toUpperCase();
 
-  // What is applied, as the kit's removable chips: the category path, the collection, the
-  // search and each filter. Taking off a category steps up to its parent.
+  // What is applied, as the kit's removable chips: the product type, the collection and
+  // each filter. The department and category show in their own rows; taking off a product
+  // type steps up to its category.
   const applied = [
-    ...path.map((node, i) => ({
+    ...path.slice(2).map((node, i) => ({
       key: `cat-${node.slug}`,
       label: node.name,
-      remove: () => setCategorySlug(i === 0 ? 'all' : path[i - 1].slug),
+      remove: () => pickCategory(path[i + 1].slug),
     })),
     ...(collectionLabel ? [{ key: 'collection', label: collectionLabel, remove: () => setCollection('') }] : []),
     ...filterChips.map((chip) => ({ key: chip.key, label: chip.label, remove: () => setSelection(chip.remove(selection)) })),
@@ -599,7 +648,23 @@ export default function ShopScreen() {
         </View>
       ) : null}
 
-      <View style={[styles.row, { gap: s(8) }]}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" accessibilityLabel="Departments" style={{ marginHorizontal: -gutter }} contentContainerStyle={{ paddingHorizontal: gutter, gap: s(8) }}>
+        <CategoryPill label="All" selected={categorySlug === 'all'} onPress={() => tapCategory('all')} />
+        {departments.map((dept) => (
+          <CategoryPill key={dept.slug} label={dept.name} selected={path[0]?.slug === dept.slug} onPress={() => tapCategory(dept.slug)} />
+        ))}
+      </ScrollView>
+      {path[0]?.children.length ? (
+        <ScrollView key={path[0].slug} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" accessibilityLabel={`${path[0].name} categories`} style={{ marginTop: s(10), marginHorizontal: -gutter }} contentContainerStyle={{ paddingHorizontal: gutter, gap: s(7) }}>
+          {path[0].children.map((cat) => {
+            const selected = path[1]?.slug === cat.slug;
+            // Tapping the chosen category again goes back to the whole department.
+            return <CategoryPill key={cat.slug} outlined label={cat.name} selected={selected} onPress={() => tapCategory(selected ? path[0].slug : cat.slug)} />;
+          })}
+        </ScrollView>
+      ) : null}
+
+      <View style={[styles.row, { gap: s(8), marginTop: s(14) }]}>
         <Text numberOfLines={1} accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.4} style={[headingFace, styles.flex, { paddingTop: s(4), color: colors.editorial.body, fontSize: fs(14), lineHeight: fs(14) * 1.15 }]}>
           {total === null ? ' ' : search ? `${total} ${total === 1 ? 'RESULT' : 'RESULTS'} OF ${search.toUpperCase()}` : `${total} ${countLabel}`}
         </Text>

@@ -7,8 +7,8 @@ import { KitButton } from '@/components/auth/kit-auth';
 import { KitFormScreen, KitPageTitle } from '@/components/auth/kit-form-screen';
 import { KitBlackBar } from '@/components/home/editorial/kit-bag';
 import { headingFace, useEditorialLayout } from '@/components/home/editorial/primitives';
+import { KitToggle } from '@/components/profile/kit-toggle';
 import { Text } from '@/components/ui/text';
-import { Touchable } from '@/components/ui/touchable';
 import { useAuth } from '@/context/auth-context';
 import { privacyApi } from '@/services/privacy-api';
 import { useBackTo } from '@/hooks/use-back-to';
@@ -116,30 +116,6 @@ function Row({ title, detail, value, onChange, available = false }: { title: str
       </View>
       <KitToggle label={`${title}. ${detail}`} value={value} onChange={onChange} dim={!available} />
     </View>
-  );
-}
-
-/** The kit's switch: 56 × 30, a 24 knob, the accent colour when on. */
-function KitToggle({ label, value, onChange, dim }: { label: string; value: boolean; onChange?: (next: boolean) => void; dim: boolean }) {
-  const { colors } = useAppTheme();
-  const { s } = useEditorialLayout();
-  const { accent, rule } = colors.editorial;
-  return (
-    <Touchable
-      accessibilityRole="switch"
-      accessibilityLabel={label}
-      accessibilityState={{ checked: value, disabled: !onChange }}
-      // react-native-web reads the ARIA prop, not accessibilityState.
-      aria-checked={value}
-      disabled={!onChange}
-      haptic="selection"
-      scaleTo={1}
-      hitSlop={10}
-      onPress={() => onChange?.(!value)}
-      style={{ width: s(56), height: s(30), borderRadius: s(21), padding: s(3), alignItems: value ? 'flex-end' : 'flex-start', backgroundColor: value ? accent : rule, opacity: dim ? 0.5 : 1 }}
-    >
-      <View style={{ width: s(24), height: s(24), borderRadius: s(12), backgroundColor: '#F9F9F9' }} />
-    </Touchable>
   );
 }
 

@@ -99,6 +99,44 @@ it("does not write to an account that is switched off or not confirmed", async (
   expect(mockSend).not.toHaveBeenCalled();
 });
 
+it("adds the delivery address of the person's own order, and of nobody else's", async () => {
+  const order = {
+    userId: user.id,
+    shippingName: "Asha Rao",
+    shippingLine1: "12 Lake Road",
+    shippingLine2: null,
+    shippingCity: "Pune",
+    shippingState: "Maharashtra",
+    shippingPostalCode: "411001",
+  };
+  job.data.mail = { ...mail, orderId: "order-1" };
+  mockStore.prisma.order.findUnique.mockResolvedValueOnce({ ...order, userId: "somebody-else" });
+  await handleEmailJob(job);
+  expect(mockSend.mock.calls[0][0].text).not.toContain("12 Lake Road");
+  mockStore.db.notifications[0].emailedAt = null;
+  mockStore.prisma.order.findUnique.mockResolvedValueOnce(order);
+  await handleEmailJob(job);
+  expect(mockSend.mock.calls[1][0].text).toContain("12 Lake Road\nPune, Maharashtra 411001");
+  expect(mockSend.mock.calls[1][0].html).toContain("12 Lake Road");
+});
+
+it("shows what was bought, with small pictures and only ones a mail program can load", () => {
+  const item = { name: "Top <i>", variant: "Charcoal / XS", quantity: 3, price: "₹723" };
+  const { html, text } = buildEmail({
+    ...mail,
+    delivery: "6 to 9 January",
+    items: [
+      { ...item, imageUrl: "https://res.cloudinary.com/x/image/upload/v1/top.png" },
+      { ...item, imageUrl: "http://localhost:5050/top.png" },
+    ],
+  });
+  expect(html).toContain("/image/upload/c_fill,w_144,h_180,f_jpg,q_auto/v1/top.png");
+  expect(html).not.toContain("localhost");
+  expect(html).toContain("Top &lt;i&gt;");
+  expect(text).toContain("Top <i>, Charcoal / XS × 3: ₹723");
+  expect(text).toContain("Estimated delivery: 6 to 9 January");
+});
+
 it("fails the job when the mail server is away, so it is tried again", async () => {
   mockSend.mockRejectedValueOnce(new Error("connection refused"));
   await expect(handleEmailJob(job)).rejects.toMatchObject({

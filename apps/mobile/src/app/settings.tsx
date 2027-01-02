@@ -32,7 +32,8 @@ const APPEARANCE: { value: ThemePreference; label: string }[] = [
 
 /**
  * Setting (Figma 417:615, "Setting"): profile, password and email notifications, then eco's own
- * settings in the same list. The kit's Push Notifications row is left out: eco sends none.
+ * settings in the same list. "Notifications" stands for the kit's Push Notifications row: eco
+ * shows news while the app is open and by email, but sends no push messages yet.
  */
 export default function SettingsScreen() {
   const router = useRouter();
@@ -145,6 +146,7 @@ export default function SettingsScreen() {
       ? [
           { title: 'Profile', lines: [user.fullName, user.email, phone].filter((line): line is string => Boolean(line)), route: { pathname: '/profile-details' as const, params: { from: '/settings' } } },
           { title: 'Password', lines: ['Change your password'], route: { pathname: '/change-password' as const, params: { from: '/settings' } } },
+          { title: 'Notifications', lines: ['Orders, delivery and payments'], route: { pathname: '/notification-settings' as const, params: { from: '/settings' } } },
           {
             title: 'Email Notifications',
             lines: privacy ? [privacy.marketing.granted ? 'Subscribed to offers' : 'Unsubscribed from all'] : [],
