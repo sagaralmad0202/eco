@@ -3,6 +3,7 @@ const { usualDelivery } = require("../utils/delivery");
 const ApiError = require("../utils/ApiError");
 const { calculateTotals, serialiseTaxes } = require("../utils/checkoutTotals");
 const publicMediaUrl = require("../utils/publicMediaUrl");
+const variantPhoto = require("../utils/variantPhoto");
 const { toMoneyString, multiply } = require("../utils/money");
 const { chooseDiscount, serialiseOffer } = require("./offer.service");
 
@@ -41,7 +42,7 @@ const cartInclude = {
               image: true,
               isActive: true,
               category: { select: { slug: true } }, // decides the GST rate
-              images: { orderBy: { position: "asc" }, take: 1 },
+              images: { orderBy: { position: "asc" }, select: { url: true, colorName: true } },
             },
           },
         },
@@ -95,9 +96,7 @@ function serialiseItem(item) {
       name: variant.product.name,
       slug: variant.product.slug,
       brand: variant.product.brand,
-      image: publicMediaUrl(
-        variant.product.image || variant.product.images[0]?.url || null,
-      ),
+      image: publicMediaUrl(variantPhoto(variant)),
     },
     lineTotal: toMoneyString(lineTotal),
     // Flagged rather than hidden. Silently dropping a line the customer put

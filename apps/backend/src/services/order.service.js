@@ -20,6 +20,7 @@ const { chooseDiscount } = require("./offer.service");
 const { takeStock, returnStock, showStock } = require("./inventory.service");
 const { expectedDelivery } = require("../utils/delivery");
 const publicMediaUrl = require("../utils/publicMediaUrl");
+const variantPhoto = require("../utils/variantPhoto");
 
 const CANCELLABLE_STATUSES = ["PENDING", "CONFIRMED"];
 
@@ -221,8 +222,7 @@ async function createOrder(userId, { addressId, couponCode }) {
                     category: { select: { slug: true } }, // decides the GST rate
                     images: {
                       orderBy: [{ position: "asc" }, { id: "asc" }],
-                      take: 1,
-                      select: { url: true },
+                      select: { url: true, colorName: true },
                     },
                   },
                 },
@@ -266,8 +266,7 @@ async function createOrder(userId, { addressId, couponCode }) {
       return {
         variantId: variant.id,
         productName: variant.product.name,
-        imageUrl:
-          variant.product.image ?? variant.product.images[0]?.url ?? null,
+        imageUrl: variantPhoto(variant),
         variantTitle: variant.title,
         sku: variant.sku,
         unitPrice: variant.price,

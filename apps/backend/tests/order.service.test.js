@@ -256,6 +256,19 @@ describe("createOrder", () => {
     );
   });
 
+  test("saves the photo of the colour that was bought", async () => {
+    const { variant } = makeCartItem();
+    const images = ["White", "Black"].map((colorName) => ({ url: `https://images.example/${colorName}.jpg`, colorName }));
+    mockTx.cart.findUnique.mockResolvedValue(
+      makeCart([makeCartItem({ variant: { ...variant, colorName: "Black", product: { ...variant.product, images } } })]),
+    );
+
+    await orderService.createOrder(USER_ID, { addressId: ADDRESS_ID });
+
+    const [item] = mockTx.order.create.mock.calls[0][0].data.items.create;
+    expect(item.imageUrl).toBe("https://images.example/Black.jpg");
+  });
+
   test("rejects a missing address without leaking ownership", async () => {
     mockTx.address.findFirst.mockResolvedValue(null);
 

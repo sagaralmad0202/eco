@@ -4,6 +4,7 @@ const logger = require("../../lib/logger");
 const ApiError = require("../../utils/ApiError");
 const pagination = require("../../utils/pagination");
 const publicMediaUrl = require("../../utils/publicMediaUrl");
+const variantPhoto = require("../../utils/variantPhoto");
 const { toMoneyString } = require("../../utils/money");
 const { clearProductCaches } = require("../product.service");
 
@@ -43,13 +44,12 @@ const SORTS = {
 };
 
 function serialise({ product, ...variant }) {
-  const photo = product.images.find((i) => i.colorName && i.colorName === variant.colorName);
   return {
     ...variant,
     price: toMoneyString(variant.price),
     level: variant.stock <= 0 ? "out" : variant.stock <= LOW_STOCK ? "low" : "ok",
     product: { id: product.id, name: product.name },
-    image: publicMediaUrl(photo?.url ?? product.image ?? product.images[0]?.url ?? null),
+    image: publicMediaUrl(variantPhoto({ ...variant, product })),
   };
 }
 

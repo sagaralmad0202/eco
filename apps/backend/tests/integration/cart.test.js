@@ -1,6 +1,6 @@
 const request = require("supertest");
 const { app, as, prisma, statementsOf, emptyDatabase, closeConnections } = require("./helpers/app");
-const { PASSWORD, createUser, createProduct, fillCart } = require("./helpers/data");
+const { PASSWORD, createUser, createAddress, createProduct, fillCart, key } = require("./helpers/data");
 const cartService = require("../../src/services/cart.service");
 
 const browser = () => {
@@ -84,6 +84,36 @@ test("never holds more than there is, and says what it changed before paying", a
     ["clamped", "insufficient_stock"],
     ["removed", "unavailable"],
   ]);
+});
+
+test("cart and order show the photo of the chosen colour", async () => {
+  const photo = (name) => `https://res.cloudinary.com/demo/image/upload/v1/${name}.png`;
+  const { variants } = await createProduct({
+    image: photo("navy-front"),
+    images: {
+      create: [
+        { url: photo("navy-front"), colorName: "Navy", position: 0 },
+        { url: photo("size-chart"), position: 1 },
+        { url: photo("black-front"), colorName: "Black", position: 2 },
+        { url: photo("black-back"), colorName: "Black", position: 3 },
+      ],
+    },
+    sizes: ["Navy", "Black", "Olive"].map((colorName) => ({ colorName, title: `${colorName} / M` })),
+  });
+  const user = await createUser();
+  await fillCart(user, variants.map((variant) => [variant, 1]));
+  const photos = {
+    "Navy / M": photo("navy-front"),
+    "Black / M": photo("black-front"),
+    "Olive / M": photo("navy-front"), // nobody took one of it, so the main one
+  };
+
+  const cart = await as(user).get("/cart").expect(200);
+  expect(Object.fromEntries(cart.body.data.items.map((item) => [item.variant.title, item.product.image]))).toEqual(photos);
+
+  const { id: addressId } = await createAddress(user);
+  const order = await as(user).post("/orders").set("Idempotency-Key", key()).send({ addressId }).expect(201);
+  expect(Object.fromEntries(order.body.data.items.map((item) => [item.variantTitle, item.imageUrl]))).toEqual(photos);
 });
 
 test("two visitors never share a cart", async () => {
